@@ -4,18 +4,21 @@
 {% block title %}Today | KhetSaathi{% endblock %}
 
 {% block content %}
-<div class="today">
-    <header>
+<header class="head">
+    <div>
         <span class="eyebrow">{{ opened_at|date:"l, j F" }}</span>
-        <h1 class="h1">
+        <h1 class="h1">Today</h1>
+        <p class="head-sub">
             {% if not machine_rows %}
                 No work booked today. Start by setting up your business below.
             {% else %}
                 {% if assignments %}{{ assignments|length }} job{{ assignments|length|pluralize }} today.{% else %}No work booked today.{% endif %}
                 {% if machines_needing_attention %}{{ machines_needing_attention }} machine{{ machines_needing_attention|pluralize }} need{{ machines_needing_attention|pluralize:"s," }} attention.{% elif all_machines_ready %}All machines are ready.{% endif %}
             {% endif %}
-        </h1>
-    </header>
+        </p>
+    </div>
+    <div class="head-actions"><a class="btn btn-primary" href="{% url 'bookings:new' %}">{% include "includes/icon_plus.html" %}New booking</a></div>
+</header>
 
     {% if setup_steps %}
         <section aria-labelledby="setup-title">
@@ -110,5 +113,4 @@
             </section>
         </div>
     {% endif %}
-</div>
 {% endblock %}

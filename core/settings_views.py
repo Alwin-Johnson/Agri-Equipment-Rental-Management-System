@@ -276,7 +276,7 @@ def staff_edit(request, pk):
     target_user = get_object_or_404(User.objects.prefetch_related("groups"), pk=pk)
     if target_user.is_superuser:
         if request.method == "POST":
-            messages.warning(request, "Superusers are managed in raw records.")
+            messages.warning(request, "Superusers can't be changed here.")
         return render(request, "core/settings/staff_edit.html", {
             "target_user": target_user,
             "role_label": "Superuser",

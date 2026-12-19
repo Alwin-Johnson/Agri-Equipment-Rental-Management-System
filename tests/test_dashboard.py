@@ -240,3 +240,39 @@ def test_motion_is_guarded_for_reduced_motion():
     for rule in ("@view-transition", "view-transition-name: seg-active", "view-transition-name: tab-active"):
         assert motion.index("@media (prefers-reduced-motion: no-preference)") < motion.index(rule)
     assert "transition: all" not in css
+
+
+def test_today_uses_standard_header(staff_client):
+    html = staff_client.get("/").content.decode()
+    assert '<h1 class="h1">Today</h1>' in html
+    assert "No work booked today. Start by setting up your business below." in html.split('<h1 class="h1">Today</h1>')[1].split("</header>")[0]
+    head = html.split("<header")[1].split("</header>")[0]
+    assert 'class="btn btn-primary"' in head and 'href="/bookings/new/"' in head and "New booking" in head
+    assert 'class="today"' not in html
+
+
+def test_today_subtitle_holds_job_sentence(staff_client, farmer, machine_type):
+    today = timezone.localdate()
+    machine = Machine.objects.create(name="Seed drill 1", machine_type=machine_type)
+    operator = Operator.objects.create(name="Ravi Solanki", phone="9000000011", hourly_pay=200)
+    add_assignment(today, farmer, machine, operator, 7, 10)
+    head = staff_client.get("/").content.decode().split("<header")[1].split("</header>")[0]
+    assert '<h1 class="h1">Today</h1>' in head
+    sub = head.split('class="head-sub"')[1]
+    assert "1 job today." in sub
+
+
+def _slot(lower, upper, bounds="[)"):
+    return DateTimeTZRange(lower, upper, bounds)
+
+
+def test_clock_range_cases():
+    from dashboard.templatetags.ks import clock_range
+    tz = timezone.get_default_timezone()
+    d = lambda day, h, m=0: datetime(2026, 12, day, h, m, tzinfo=tz)
+    assert clock_range(_slot(d(20, 7), d(20, 10))) == "07:00–10:00"
+    assert clock_range(_slot(d(20, 17, 32), d(20, 17, 32), "[]")) == "17:32"
+    assert clock_range(_slot(d(20, 22), d(21, 2))) == "22:00 – 21 Dec 02:00"
+    assert clock_range(_slot(d(20, 7), None)) == "From 07:00"
+    assert clock_range(_slot(None, d(20, 7))) == "Until 07:00"
+    assert clock_range(_slot(None, None)) == "Any time"

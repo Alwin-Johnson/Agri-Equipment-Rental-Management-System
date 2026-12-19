@@ -321,7 +321,8 @@ def test_staff_safety_rules_and_set_password(client, make_user):
     su_edit = reverse("settings:staff-edit", args=[superuser.pk])
     su_get = client.get(su_edit)
     assert su_get.status_code == 200
-    assert b"Managed in raw records." in su_get.content
+    assert b"Superuser: can" in su_get.content
+    assert b"raw records" not in su_get.content
     assert b"Save login" not in su_get.content
     assert b"Set password" not in su_get.content
     su_post = client.post(su_edit, {"role": "Admin", "is_active": ""})
@@ -531,3 +532,70 @@ def test_render_settings_previews(django_user_model, settings, monkeypatch):
         '<link rel="stylesheet" href="/static/css/admin.css">', f"<style>\n{admin_css}</style>",
     ).replace('"/static/admin/', f'"{admin_static_uri}/')
     (target / "admin-header.html").write_text(admin_html, encoding="utf-8")
+
+
+TAB_LABELS = [
+    "Overview", "Machine types and rates", "Districts and villages",
+    "Operators", "Staff logins", "Telegram booking limits",
+]
+
+
+def _settings_tabs(html):
+    import re
+    nav = re.search(r'<nav class="tabs" aria-label="Settings areas">(.*?)</nav>', html, re.S)
+    assert nav, "settings tabs missing"
+    return re.findall(r'<a href="[^"]+"( aria-current="page")?>([^<]+)</a>', nav.group(1))
+
+
+@pytest.mark.parametrize("url_name, args, active", [
+    ("settings:home", [], "Overview"),
+    ("settings:machine-types", [], "Machine types and rates"),
+    ("settings:machine-type-new", [], "Machine types and rates"),
+    ("settings:places", [], "Districts and villages"),
+    ("settings:district-new", [], "Districts and villages"),
+    ("settings:village-new", [], "Districts and villages"),
+    ("settings:operators", [], "Operators"),
+    ("settings:operator-new", [], "Operators"),
+    ("settings:staff", [], "Staff logins"),
+    ("settings:staff-new", [], "Staff logins"),
+    ("settings:telegram-booking-limits", [], "Telegram booking limits"),
+])
+def test_settings_pages_show_tabs_with_active_area(owner_client, url_name, args, active):
+    own_client, _ = owner_client
+    html = own_client.get(reverse(url_name, args=args)).content.decode()
+    tabs = _settings_tabs(html)
+    assert [label for _, label in tabs] == TAB_LABELS
+    assert [label for current, label in tabs if current] == [active]
+    assert "settings-nav" not in html and "settings-layout" not in html and "settings-pane" not in html
+
+
+def test_settings_edit_pages_mark_parent_tab(owner_client, machine_type, operator_record, make_user):
+    own_client, owner = owner_client
+    for url_name, pk, active in (
+        ("settings:machine-type-edit", machine_type.pk, "Machine types and rates"),
+        ("settings:operator-edit", operator_record.pk, "Operators"),
+        ("settings:staff-edit", owner.pk, "Staff logins"),
+    ):
+        html = own_client.get(reverse(url_name, args=[pk])).content.decode()
+        assert [label for current, label in _settings_tabs(html) if current] == [active]
+
+
+def test_settings_home_keeps_overview_rows_and_machines_link(owner_client):
+    own_client, _ = owner_client
+    html = own_client.get(reverse("settings:home")).content.decode()
+    assert '<ul class="rows" aria-label="Settings areas">' in html
+    assert f'href="{reverse("core:machines")}"' in html
+    assert "<h1 class=\"h1\">Settings</h1>" in html
+
+
+def test_staff_edit_has_no_raw_records_button(owner_client, make_user):
+    own_client, owner = owner_client
+    html = own_client.get(reverse("settings:staff-edit", args=[owner.pk])).content.decode()
+    assert "raw records" not in html.lower()
+
+
+def test_machine_type_rate_label_is_not_doubled(owner_client, machine_type):
+    own_client, _ = owner_client
+    html = own_client.get(reverse("settings:machine-types")).content.decode()
+    assert "per per" not in html
+    assert f"per {machine_type.get_billing_unit_display().removeprefix('per ')}" in html

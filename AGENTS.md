@@ -153,8 +153,8 @@ Both office roles use `/login/`. The `Owner` group and superusers land on `/busi
 - **(built)** Tractor loan EMIs: what is due this month and what has been paid.
 - **(built)** The 40% subsidy claim status for each machine.
 - **(built)** Operator pay for their hours in the period (hours × `hourly_pay`, from active assignments' jobs).
-- **(built)** Set rates and setup (machine types, rates, districts and bigha factors, villages, operators) in **Settings**, with raw records (Django admin) as the advanced fallback.
-- **(built)** Add staff logins and choose their role in **Settings → Staff logins**, with raw records as the advanced fallback.
+- **(built)** Set rates and setup (machine types, rates, districts and bigha factors, villages, operators) in **Settings**, with Django admin at `/admin/` as the advanced fallback.
+- **(built)** Add staff logins and choose their role in **Settings → Staff logins**, with Django admin at `/admin/` as the advanced fallback.
 - **(built)** Share the numbers with a print-friendly business page using `@media print`. **(planned)** CSV export.
 
 | Page / URL | Owner | Admin |

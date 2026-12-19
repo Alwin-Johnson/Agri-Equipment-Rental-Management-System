@@ -1,6 +1,6 @@
 {% with name=request.resolver_match.url_name %}
-<nav class="settings-nav" aria-label="Settings areas">
-    <p class="eyebrow">Settings</p>
+<nav class="tabs" aria-label="Settings areas">
+    <a href="{% url 'settings:home' %}"{% if name == "home" %} aria-current="page"{% endif %}>Overview</a>
     <a href="{% url 'settings:machine-types' %}"{% if "machine-type" in name %} aria-current="page"{% endif %}>Machine types and rates</a>
     <a href="{% url 'settings:places' %}"{% if name == "places" or "district" in name or "village" in name %} aria-current="page"{% endif %}>Districts and villages</a>
     <a href="{% url 'settings:operators' %}"{% if "operator" in name %} aria-current="page"{% endif %}>Operators</a>

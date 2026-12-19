@@ -51,6 +51,8 @@ def clock_range(slot):
         return f"Until {end:%H:%M}"
     if end is None:
         return f"From {start:%H:%M}"
+    if start == end:
+        return f"{start:%H:%M}"
     if start.date() != end.date():
         return f"{start:%H:%M} – {end.day} {end:%b} {end:%H:%M}"
     return f"{start:%H:%M}–{end:%H:%M}"

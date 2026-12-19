@@ -9,6 +9,7 @@
     </div>
     <div class="head-actions">{% block head_actions %}{% endblock %}{% if action_url %}<a class="btn btn-primary" href="{{ action_url }}">{% include "includes/icon_plus.html" %}{{ action_label }}</a>{% endif %}</div>
 </header>
+{% if nav_section == "Settings" %}{% include "core/settings/nav.html" %}{% endif %}
 {% endblock %}
 {% block overview %}{% endblock %}
 {% block toolbar %}{% include "includes/toolbar.html" %}{% endblock %}

@@ -69,13 +69,13 @@ Today is at `/`, with Bookings at `/bookings/`, Booking groups (sarpanch and vil
 
 ## Logins and roles
 
-Owners and office staff sign in at `/login/`. Owners land on Business and Admins land on Today. An owner adds real staff in **Settings → Staff logins**, assigns their role (`Owner`, `Admin`, `Operator` or `Mechanic`), and the app sets staff status automatically (Owners get `is_staff=True` for advanced raw records; others get `is_staff=False`).
+Owners and office staff sign in at `/login/`. Owners land on Business and Admins land on Today. An owner adds real staff in **Settings → Staff logins**, assigns their role (`Owner`, `Admin`, `Operator` or `Mechanic`), and the app sets staff status automatically (Owners get `is_staff=True` so they can use Django admin at `/admin/`; others get `is_staff=False`).
 
 ### What each role means
 
 | Role | Who it is | Signs in to | Can do | Can't do |
 | --- | --- | --- | --- | --- |
-| **Owner** | The owner of Dharti Agri Rentals | The web app; lands on Business | Everything an Admin can do, plus: the Business page (income, running cost and net per machine, how busy each machine is, money owed by village); loan EMIs; subsidy claims; operator pay; print the numbers; set rates, villages, bigha factors and operators and manage staff logins in Settings (with raw records in Django admin as the advanced fallback) | n/a |
+| **Owner** | The owner of Dharti Agri Rentals | The web app; lands on Business | Everything an Admin can do, plus: the Business page (income, running cost and net per machine, how busy each machine is, money owed by village); loan EMIs; subsidy claims; operator pay; print the numbers; set rates, villages, bigha factors and operators and manage staff logins in Settings (Django admin at `/admin/` stays as the advanced fallback) | n/a |
 | **Admin** | The office manager who runs the day | The web app; lands on Today | Take bookings; work the queue; assign and re-plan machines and operators; add farmers; record service and breakdowns; record payments | See the Business page or business numbers; open Settings or raw records (Django admin) |
 | **Operator** | A tractor or harvester driver | The Telegram bot (planned), not the web app | Get jobs and record meter readings, area and a photo (planned) | Use the web app (gets a "use the Telegram bot" page) |
 | **Mechanic** | Keeps the machines running | The Telegram bot (planned) | Get breakdown alerts (planned) | Use the web app |

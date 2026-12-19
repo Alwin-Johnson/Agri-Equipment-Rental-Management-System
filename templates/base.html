@@ -29,9 +29,7 @@
             <div class="guest-top">{% include "includes/theme_toggle.html" %}</div>
         {% endif %}
         <main id="main" class="main" tabindex="-1">
-            {% if nav_section == "Settings" %}<div class="settings-layout">{% include "core/settings/nav.html" %}<div class="settings-pane">{% endif %}
             {% block content %}{% endblock %}
-            {% if nav_section == "Settings" %}</div></div>{% endif %}
         </main>
         {% if office_role %}
             <nav class="bottom-nav" aria-label="Main (mobile)">{% include "includes/bottom_nav.html" %}</nav>
