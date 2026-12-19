@@ -1,0 +1,5 @@
+{% if row.status == "Broken" or row.status == "Service overdue" %}
+    <span class="status status--urgent">{{ row.status }}</span>
+{% else %}
+    <span class="status status--{{ row.status|slugify }}">{{ row.status }}</span>
+{% endif %}

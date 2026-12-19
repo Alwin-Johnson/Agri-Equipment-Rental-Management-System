@@ -2,7 +2,7 @@
 {% block title %}{{ heading }} · KhetSaathi{% endblock %}
 {% block content %}
 <div class="page-stack">
-    {% include "includes/page_header.html" %}
+    {% block page_header %}{% include "includes/page_header.html" %}{% endblock %}
     <section class="panel">
         {% if unavailable %}
             <p>{{ unavailable }} <a href="{{ setup_url }}">{{ setup_label }}</a></p>

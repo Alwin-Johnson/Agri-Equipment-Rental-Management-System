@@ -6,7 +6,7 @@
 <div class="page-stack">
     {% url 'bookings:new' as new_url %}
     <header class="page-header">
-        <div><h1>{{ farmer }}</h1><p>Review contact details, rental work and bills.</p></div>
+        <div><h1>{{ farmer }}</h1><p>{% if owed %}Owes {{ owed|inr }}{% else %}No dues{% endif %}</p></div>
         <a class="btn btn--primary" href="{{ new_url }}?farmer={{ farmer.pk }}">New booking for this farmer</a>
     </header>
     <section class="panel">
@@ -16,7 +16,7 @@
             <div><dt>Village</dt><dd>{{ farmer.village }}</dd></div>
             <div><dt>Preferred language</dt><dd>{{ farmer.get_preferred_language_display }}</dd></div>
             <div><dt>Telegram linked</dt><dd>{{ farmer.telegram_chat_id|yesno:"Yes,No" }}</dd></div>
-            {% if farmer.is_sarpanch %}<div><dt>Village role</dt><dd><span class="pill pill--ready">Sarpanch</span></dd></div>{% endif %}
+            {% if farmer.is_sarpanch %}<div><dt>Village role</dt><dd><span class="tag">Sarpanch</span></dd></div>{% endif %}
             <div><dt>Total owed</dt><dd class="num"><strong>{{ owed|inr }}</strong></dd></div>
         </dl>
         <a class="btn btn--action" href="{% url 'core:farmer-edit' farmer.pk %}">Edit</a>
@@ -25,7 +25,7 @@
         <h2 class="panel__title">Bookings</h2>
         <ul class="related-list">
             {% for booking in bookings %}
-                <li><a href="{% url 'bookings:detail' booking.pk %}">{{ booking.machine_type }} · {{ booking.preferred_from|date:"j M Y" }}</a> {% include "includes/booking_status.html" %}</li>
+                <li><a href="{% url 'bookings:detail' booking.pk %}">{{ booking.machine_type }}</a> <span>{{ booking.preferred_from|date:"j M Y" }}</span> {% include "includes/booking_status.html" %}</li>
             {% empty %}<li>No bookings for this farmer yet.</li>{% endfor %}
         </ul>
     </section>
@@ -41,7 +41,7 @@
         <h2 class="panel__title">Tool checkouts</h2>
         <ul class="related-list">
             {% for checkout in checkouts %}
-                <li><strong>{{ checkout.tool }}</strong> <span>Due {{ checkout.due_back|date:"j M Y" }} · {% if checkout.returned_at %}Returned{% elif checkout.is_overdue %}<span class="pill pill--overdue">Late</span>{% else %}Checked out{% endif %}</span></li>
+                <li><strong>{{ checkout.tool }}</strong> <span>Due {{ checkout.due_back|date:"j M Y" }}</span> <span class="status{% if checkout.is_overdue %} status--late{% endif %}">{% if checkout.returned_at %}Returned{% elif checkout.is_overdue %}Late{% else %}Checked out{% endif %}</span></li>
             {% empty %}<li>No tools checked out by this farmer yet.</li>{% endfor %}
         </ul>
     </section>

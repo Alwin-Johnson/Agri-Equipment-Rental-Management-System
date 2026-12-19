@@ -2,7 +2,7 @@
 {% block title %}Sign in · KhetSaathi{% endblock %}
 {% block content %}
     <section class="panel sign-in">
-        <header class="page-header"><div><h1>Sign in to KhetSaathi</h1><p>Owners and office staff use the same sign-in.</p></div></header>
+        <header class="page-header"><div><h1>Sign in to KhetSaathi</h1></div></header>
         <form method="post">
             {% csrf_token %}
             <input type="hidden" name="next" value="{{ next }}">

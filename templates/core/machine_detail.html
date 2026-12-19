@@ -4,13 +4,19 @@
 {% block content %}
 <div class="page-stack">
     {% url 'core:machine-edit' machine.pk as edit_url %}
-    {% include "includes/page_header.html" with heading=machine.name introduction="Review machine readiness, recent work and maintenance." action_url=edit_url action_label="Edit machine" %}
+    <header class="page-header">
+        <div>
+            <h1>{{ machine.name }}</h1>
+            <p>{{ machine.engine_hours|floatformat:"-2g" }} engine hours. {% if row.remaining < 0 %}Service overdue by {{ row.hours|floatformat:"-2" }} h.{% elif row.remaining == 0 %}Service due now.{% else %}Next service in {{ row.remaining|floatformat:"-2" }} h.{% endif %}</p>
+        </div>
+        <a class="btn btn--primary" href="{{ edit_url }}">Edit machine</a>
+    </header>
     <section class="panel" id="service">
         <h2 class="panel__title">Machine summary</h2>
         <dl class="detail-grid">
             <div><dt>Type</dt><dd>{{ machine.machine_type }}</dd></div>
             <div><dt>Registration number</dt><dd>{{ machine.registration_no|default:"Not recorded" }}</dd></div>
-            <div><dt>Status</dt><dd><span class="pill {{ row.status_class }}">{{ row.status }}</span></dd></div>
+            <div><dt>Status</dt><dd>{% include "includes/machine_status.html" %}</dd></div>
             <div><dt>Engine hours</dt><dd class="num">{{ machine.engine_hours|floatformat:"-2" }} h</dd></div>
             <div><dt>Hours at last service</dt><dd class="num">{{ machine.last_service_engine_hours|floatformat:"-2" }} h</dd></div>
             <div><dt>Service meter</dt><dd>{% include "core/service_meter.html" %}</dd></div>
@@ -29,8 +35,15 @@
         <h2 class="panel__title">Recent assignments</h2>
         <ul class="related-list">
             {% for assignment in assignments %}
-                <li><a href="{% url 'bookings:detail' assignment.booking_id %}">{{ assignment.booking.farmer }}</a>
-                    <span>{{ assignment.slot.lower|date:"j M Y"|default:"Open start" }} · {{ assignment.slot|compact_time_range }} · {{ assignment.operator }}{% if not assignment.is_active %} · Previous assignment{% endif %}</span></li>
+                <li>
+                    <a href="{% url 'bookings:detail' assignment.booking_id %}">{{ assignment.booking.farmer }}</a>
+                    {% if not assignment.is_active %}<span>Previous assignment</span>{% endif %}
+                    <dl class="detail-grid detail-grid--history">
+                        <div><dt>Date</dt><dd>{{ assignment.slot.lower|date:"j M Y"|default:"Open start" }}</dd></div>
+                        <div><dt>Time</dt><dd>{{ assignment.slot|compact_time_range }}</dd></div>
+                        <div><dt>Operator</dt><dd>{{ assignment.operator }}</dd></div>
+                    </dl>
+                </li>
             {% empty %}<li>No assignments for this machine yet.</li>{% endfor %}
         </ul>
     </section>
@@ -38,7 +51,14 @@
         <h2 class="panel__title">Service history</h2>
         <ul class="related-list">
             {% for log in services %}
-                <li><strong>{{ log.done_on|date:"j M Y" }}</strong><span class="num">{{ log.engine_hours_at_service|floatformat:"-2" }} h · {{ log.cost|inr }}</span>{% if log.notes %}<p>{{ log.notes }}</p>{% endif %}</li>
+                <li>
+                    <strong>{{ log.done_on|date:"j M Y" }}</strong>
+                    <dl class="detail-grid detail-grid--history">
+                        <div><dt>Engine hours</dt><dd class="num">{{ log.engine_hours_at_service|floatformat:"-2" }} h</dd></div>
+                        <div><dt>Cost</dt><dd class="num">{{ log.cost|inr }}</dd></div>
+                    </dl>
+                    {% if log.notes %}<p>{{ log.notes }}</p>{% endif %}
+                </li>
             {% empty %}<li>No service recorded yet.</li>{% endfor %}
         </ul>
     </section>
@@ -46,7 +66,8 @@
         <h2 class="panel__title">Breakdowns</h2>
         <ul class="related-list">
             {% for breakdown in breakdowns %}
-                <li><strong>{{ breakdown.description }}</strong><span>{{ breakdown.reported_at|date:"j M Y, g:i A" }} · {% if breakdown.resolved_at %}Fixed {{ breakdown.resolved_at|date:"j M Y" }}{% else %}<span class="pill pill--broken">Open</span>{% endif %}</span></li>
+                <li><strong>{{ breakdown.description }}</strong><span>{{ breakdown.reported_at|date:"j M Y, g:i A" }}</span>
+                    {% if breakdown.resolved_at %}<span>Fixed {{ breakdown.resolved_at|date:"j M Y" }}</span>{% else %}<span class="status status--open">Open</span>{% endif %}</li>
             {% empty %}<li>No breakdowns reported.</li>{% endfor %}
         </ul>
     </section>
@@ -54,7 +75,13 @@
         <h2 class="panel__title">Diesel fills</h2>
         <ul class="related-list">
             {% for fill in diesel %}
-                <li><strong>{{ fill.filled_at|date:"j M Y, g:i A" }}</strong><span class="num">{{ fill.litres|floatformat:"-2" }} L · {{ fill.cost|inr }}</span></li>
+                <li>
+                    <strong>{{ fill.filled_at|date:"j M Y, g:i A" }}</strong>
+                    <dl class="detail-grid detail-grid--history">
+                        <div><dt>Diesel</dt><dd class="num">{{ fill.litres|floatformat:"-2" }} L</dd></div>
+                        <div><dt>Cost</dt><dd class="num">{{ fill.cost|inr }}</dd></div>
+                    </dl>
+                </li>
             {% empty %}<li>No diesel fills recorded yet.</li>{% endfor %}
         </ul>
     </section>

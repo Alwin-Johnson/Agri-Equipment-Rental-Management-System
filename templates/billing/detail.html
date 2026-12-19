@@ -3,15 +3,25 @@
 {% block title %}{{ bill }} · KhetSaathi{% endblock %}
 {% block content %}
 <div class="page-stack">
-    {% if form %}{% include "includes/page_header.html" with heading=bill.number introduction="Review the charges and payments for this bill." action_url="#payment" action_label="Record payment" %}
-    {% else %}{% include "includes/page_header.html" with heading=bill.number introduction="Review the charges and payments for this bill." %}{% endif %}
+    <header class="page-header">
+        <div>
+            <h1>{{ bill.number }}</h1>
+            {% if bill.status == "PAID" %}
+                <p>Paid in full</p>
+            {% elif form %}
+                <p>{{ bill.outstanding|inr }} still to pay, due {{ bill.due_date|date:"j M" }}</p>
+            {% endif %}
+        </div>
+        {% if form %}<a class="btn btn--primary" href="#payment">Record payment</a>{% endif %}
+    </header>
     <section class="panel">
         <h2 class="panel__title">Bill summary</h2>
         <dl class="detail-grid">
-            <div><dt>Farmer</dt><dd><a href="{% url 'core:farmer-detail' bill.farmer_id %}">{{ bill.farmer }}</a> · {{ bill.farmer.village.name }}</dd></div>
+            <div><dt>Farmer</dt><dd><a href="{% url 'core:farmer-detail' bill.farmer_id %}">{{ bill.farmer }}</a></dd></div>
+            <div><dt>Village</dt><dd>{{ bill.farmer.village.name }}</dd></div>
             <div><dt>Status</dt><dd>{% include "includes/bill_status.html" %}</dd></div>
             <div><dt>Issued</dt><dd>{{ bill.issued_on|date:"j M Y" }}</dd></div>
-            <div><dt>Due</dt><dd>{{ bill.due_date|date:"j M Y" }} {% if overdue %}<span class="pill pill--overdue">Overdue</span>{% endif %}</dd></div>
+            <div><dt>Due</dt><dd>{{ bill.due_date|date:"j M Y" }} {% if overdue %}<span class="status status--urgent">Overdue</span>{% endif %}</dd></div>
         </dl>
         <dl class="detail-grid detail-grid--totals num">
             <div><dt>Total</dt><dd>{{ bill.total_amount|inr }}</dd></div>

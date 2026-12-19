@@ -39,3 +39,12 @@ def compact_time_range(slot):
     if start.strftime("%p") == end.strftime("%p"):
         start_label = start_label.rsplit(" ", 1)[0]
     return f"{start_label} – {clock(end)}"
+
+
+@register.simple_tag
+def form_input(field):
+    attrs = {"aria-required": "true"} if field.field.required else None
+    widget = field.as_widget(attrs=attrs)
+    if field.field.show_hidden_initial:
+        widget += field.as_hidden(only_initial=True)
+    return widget

@@ -32,7 +32,7 @@ def record_service(request, pk):
             messages.success(request, f"Service recorded for {machine}.")
             return redirect("core:machine-detail", pk=pk)
     return render(request, "operations/log_form.html", {
-        "form": form, "heading": "Record service", "introduction": f"Enter the service details for {machine}.",
+        "form": form, "heading": "Record service", "machine": machine,
         "save_label": "Save service", "cancel_url": reverse("core:machine-detail", args=[pk]),
     })
 
@@ -53,7 +53,7 @@ def report_breakdown(request, pk):
         messages.success(request, f"Breakdown reported for {machine}.")
         return redirect("core:machine-detail", pk=pk)
     return render(request, "operations/log_form.html", {
-        "form": form, "heading": "Report breakdown", "introduction": f"Describe what went wrong with {machine}.",
+        "form": form, "heading": "Report breakdown", "machine": machine,
         "save_label": "Save breakdown", "cancel_url": reverse("core:machine-detail", args=[pk]),
     })
 

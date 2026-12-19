@@ -4,16 +4,21 @@
 {% block content %}
 <div class="page-stack">
     {% url 'bookings:edit' booking.pk as edit_url %}
-    {% with heading=booking.farmer.name|add:"’s booking" %}
-        {% include "includes/page_header.html" with introduction="Review the rental request and plan the machine and operator." action_url=edit_url action_label="Edit booking" %}
-    {% endwith %}
+    <header class="page-header">
+        <div>
+            <h1>{{ booking.farmer.name }}’s booking</h1>
+            <p>{{ booking.area_acres|floatformat:2 }} acres in {{ booking.village.name }}</p>
+        </div>
+        <a class="btn btn--primary" href="{{ edit_url }}">Edit booking</a>
+    </header>
     <section class="panel">
         <h2 class="panel__title">Rental request</h2>
         <dl class="detail-grid">
             <div><dt>Farmer</dt><dd><a href="{% url 'core:farmer-detail' booking.farmer_id %}">{{ booking.farmer }}</a></dd></div>
             <div><dt>Village</dt><dd>{{ booking.village.name }}</dd></div>
             <div><dt>Machine type</dt><dd>{{ booking.machine_type }}</dd></div>
-            <div><dt>Area</dt><dd>{{ booking.area_value|floatformat:"-2" }} {{ booking.get_area_unit_display }} · {{ booking.area_acres|floatformat:"-2" }} acres</dd></div>
+            <div><dt>Area</dt><dd>{{ booking.area_value|floatformat:"-2" }} {{ booking.get_area_unit_display }}</dd></div>
+            {% if booking.area_unit == "BIGHA" %}<div><dt>Area in acres</dt><dd>{{ booking.area_acres|floatformat:"-2" }} acres</dd></div>{% endif %}
             <div><dt>Preferred dates</dt><dd>{{ booking.preferred_from|date:"j M Y" }} – {{ booking.preferred_to|date:"j M Y" }}</dd></div>
             <div><dt>Status</dt><dd>{% include "includes/booking_status.html" %}</dd></div>
             <div><dt>Source</dt><dd>{{ booking.get_source_display }}</dd></div>

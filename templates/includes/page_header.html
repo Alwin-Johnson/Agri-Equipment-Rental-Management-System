@@ -1,7 +1,7 @@
 <header class="page-header">
     <div>
         <h1>{{ heading }}</h1>
-        <p>{{ introduction }}</p>
+        {% if subtitle %}<p>{{ subtitle }}</p>{% endif %}
     </div>
     {% if action_url %}<a class="btn btn--primary" href="{{ action_url }}">{{ action_label }}</a>{% endif %}
 </header>
