@@ -1,0 +1,47 @@
+"""Parse typed numbers and dates from Telegram messages."""
+
+import re
+from datetime import date
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+
+_DEVANAGARI_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
+
+
+def parse_meter_reading(raw: str | None) -> Decimal | None:
+    """Parse a non-negative reading with ASCII or Devanagari digits."""
+    if not raw:
+        return None
+    normalized = raw.strip().translate(_DEVANAGARI_DIGITS).replace(",", ".")
+    if not re.fullmatch(r"\d+(?:\.\d+)?", normalized):
+        return None
+    try:
+        value = Decimal(normalized)
+        if not value.is_finite() or value < 0:
+            return None
+        return value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    except InvalidOperation:
+        return None
+
+
+def parse_area_number(raw: str | None) -> Decimal | None:
+    """A field area must be positive after rounding to two decimal places."""
+    value = parse_meter_reading(raw)
+    return value if value is not None and value > 0 else None
+
+
+def parse_custom_date(raw: str | None, today: date) -> date | None:
+    """Parse day/month with an optional year, otherwise use the next occurrence."""
+    if not raw:
+        return None
+    normalized = raw.strip().translate(_DEVANAGARI_DIGITS)
+    match = re.fullmatch(r"(\d{1,2})\s*[-/]\s*(\d{1,2})(?:\s*[-/]\s*(\d{4}))?", normalized)
+    if not match:
+        return None
+    day, month = int(match[1]), int(match[2])
+    try:
+        if match[3]:
+            return date(int(match[3]), month, day)
+        candidate = date(today.year, month, day)
+        return candidate if candidate >= today else date(today.year + 1, month, day)
+    except ValueError:
+        return None

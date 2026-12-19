@@ -92,16 +92,20 @@ class Booking(models.Model):
         if errors:
             raise ValidationError(errors)
 
+    @staticmethod
+    def calculate_acres(area_value, area_unit, village):
+        acres = Decimal(area_value)
+        if area_unit == Booking.AreaUnit.BIGHA:
+            acres *= village.district.bigha_to_acre
+        return acres.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
     def save(self, *, force_insert=False, force_update=False, using=None, update_fields=None):
         if self._state.adding and self.requires_rain is None:
             self.requires_rain = self.machine_type.needs_rain_to_open
 
         area_fields = {"area_value", "area_unit", "village", "village_id", "area_acres"}
         if update_fields is None or area_fields.intersection(update_fields):
-            acres = Decimal(self.area_value)
-            if self.area_unit == self.AreaUnit.BIGHA:
-                acres *= self.village.district.bigha_to_acre
-            self.area_acres = acres.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            self.area_acres = self.calculate_acres(self.area_value, self.area_unit, self.village)
             if update_fields is not None:
                 update_fields = set(update_fields) | {"area_acres"}
 

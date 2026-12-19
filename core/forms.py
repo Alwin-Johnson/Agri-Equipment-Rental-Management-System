@@ -1,18 +1,16 @@
-import re
-
 from django import forms
 
 from .machine_status import MACHINE_STATUSES
 from .models import Farmer, Machine, MachineType, Village
+from .phones import matching_mobile_numbers, normalize_indian_phone
 
 
 def clean_indian_phone(raw_phone, model_class, instance_pk, duplicate_message):
     """Normalize an Indian 10-digit mobile number and verify uniqueness."""
-    phone = re.sub(r"\s+", "", raw_phone).removeprefix("+91")
-    if not re.fullmatch(r"[6-9][0-9]{9}", phone):
+    phone = normalize_indian_phone(raw_phone)
+    if phone is None:
         raise forms.ValidationError("Enter a valid 10-digit Indian mobile number.")
-    variants = (phone, f"+91{phone}")
-    if model_class.objects.filter(phone__in=variants).exclude(pk=instance_pk).exists():
+    if matching_mobile_numbers(model_class.objects.all(), phone).exclude(pk=instance_pk).exists():
         raise forms.ValidationError(duplicate_message)
     return phone
 

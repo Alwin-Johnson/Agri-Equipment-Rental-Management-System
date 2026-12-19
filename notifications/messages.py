@@ -1,16 +1,9 @@
-import re
 from urllib.parse import urlencode
 
 from django.utils import timezone
 
-
-def normalize_phone(phone):
-    digits = re.sub(r"[\s().-]", "", phone or "")
-    if digits.startswith("+91"):
-        digits = digits[3:]
-    elif len(digits) == 12 and digits.startswith("91"):
-        digits = digits[2:]
-    return digits if re.fullmatch(r"[6-9][0-9]{9}", digits) else None
+from core.formatting import format_decimal
+from core.phones import normalize_indian_phone as normalize_phone
 
 
 def whatsapp_url(phone, text):
@@ -73,15 +66,10 @@ def job_tomorrow(assignment):
     )
 
 
-def _fmt_number(value):
-    text = f"{value:.2f}".rstrip("0").rstrip(".")
-    return text or "0"
-
-
 def job_completed(job, bill, vpa=""):
     booking = job.assignment.booking
-    hours = _fmt_number(job.hours_worked) if job.hours_worked is not None else "0"
-    acres = _fmt_number(job.acres_covered) if job.acres_covered is not None else "0"
+    hours = format_decimal(job.hours_worked) if job.hours_worked is not None else "0"
+    acres = format_decimal(job.acres_covered) if job.acres_covered is not None else "0"
     if booking.farmer.preferred_language == "en":
         text = (
             f"Hello {booking.farmer.name}, your {booking.machine_type} job is complete. "

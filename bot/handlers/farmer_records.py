@@ -1,0 +1,168 @@
+"""Farmer booking history, cancellations and unpaid bills."""
+
+from asgiref.sync import sync_to_async
+from django.conf import settings
+from django.core.exceptions import ValidationError
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
+from telegram.ext import ContextTypes
+
+from billing.models import Bill
+from billing.queries import UNPAID, with_balances
+from bookings.models import Booking
+from bookings.services import booking_summary_text, farmer_bookings, farmer_cancel_booking
+from bookings.status import InvalidTransition
+from bot.handlers.access import require_linked_farmer, farmer_language
+from bot.language import pick
+from core.models import Farmer
+from dashboard.templatetags.ks import inr
+
+
+def _own_cancellable_booking(farmer_id: int, booking_id: int) -> Booking | None:
+    return Booking.objects.filter(
+        pk=booking_id,
+        farmer_id=farmer_id,
+        status__in=(Booking.Status.REQUESTED, Booking.Status.QUEUED),
+    ).first()
+
+
+def _cancel_booking_sync(farmer_id: int, booking_id: int) -> tuple[bool, str]:
+    farmer = Farmer.objects.get(pk=farmer_id)
+    booking = Booking.objects.filter(pk=booking_id).first()
+    if booking is None:
+        return False, "not_found"
+    try:
+        farmer_cancel_booking(farmer, booking)
+    except (ValidationError, InvalidTransition):
+        return False, "not_allowed"
+    return True, "cancelled"
+
+
+def _unpaid_bills_for_farmer(farmer_id: int) -> list[Bill]:
+    return list(
+        with_balances(Bill.objects.filter(farmer_id=farmer_id, status__in=UNPAID))
+        .filter(outstanding__gt=0)
+        .order_by("due_date", "pk")
+    )
+
+
+async def show_my_bookings(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """List the farmer's recent bookings with cancel buttons for open ones."""
+    farmer = await require_linked_farmer(update, context)
+    if farmer is None:
+        return
+    lang = farmer_language(context)
+    bookings = await sync_to_async(farmer_bookings, thread_sensitive=True)(farmer)
+    if not bookings:
+        await context.bot.send_message(
+            chat_id=update.effective_chat.id,
+            text=pick(lang, "अभी आपकी कोई बुकिंग नहीं है।", "You have no bookings yet."),
+        )
+        return
+
+    lines = [pick(lang, "आपकी बुकिंग:", "Your bookings:")]
+    buttons = []
+    for booking in bookings:
+        lines.append(booking_summary_text(booking, lang))
+        if booking.status in (Booking.Status.REQUESTED, Booking.Status.QUEUED):
+            buttons.append([
+                InlineKeyboardButton(
+                    pick(lang, f"रद्द करें #{booking.pk}", f"Cancel #{booking.pk}"),
+                    callback_data=f"bk:cancel:{booking.pk}",
+                )
+            ])
+    await context.bot.send_message(
+        chat_id=update.effective_chat.id,
+        text="\n".join(lines),
+        reply_markup=InlineKeyboardMarkup(buttons) if buttons else None,
+    )
+
+
+async def booking_cancel_action(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Handle bk:cancel:<id>, bk:cancel_yes:<id>, and bk:cancel_no:<id> callbacks."""
+    query = update.callback_query
+    await query.answer()
+
+    farmer = await require_linked_farmer(update, context)
+    if farmer is None:
+        return
+    lang = farmer_language(context)
+    _, action, raw_id = query.data.split(":")
+    booking_id = int(raw_id)
+
+    if action == "cancel":
+        booking = await sync_to_async(_own_cancellable_booking, thread_sensitive=True)(
+            farmer.pk, booking_id
+        )
+        if booking is None:
+            await context.bot.send_message(
+                chat_id=update.effective_chat.id,
+                text=pick(lang, "यह बुकिंग रद्द नहीं की जा सकती।", "This booking cannot be cancelled."),
+            )
+            return
+        await context.bot.send_message(
+            chat_id=update.effective_chat.id,
+            text=pick(
+                lang,
+                f"क्या आप वाकई बुकिंग #{booking.pk} रद्द करना चाहते हैं?",
+                f"Are you sure you want to cancel booking #{booking.pk}?",
+            ),
+            reply_markup=InlineKeyboardMarkup([
+                [
+                    InlineKeyboardButton(pick(lang, "हाँ", "Yes"), callback_data=f"bk:cancel_yes:{booking.pk}"),
+                    InlineKeyboardButton(pick(lang, "नहीं", "No"), callback_data=f"bk:cancel_no:{booking.pk}"),
+                ]
+            ]),
+        )
+        return
+
+    if action == "cancel_yes":
+        ok, _ = await sync_to_async(_cancel_booking_sync, thread_sensitive=True)(
+            farmer.pk, booking_id
+        )
+        if ok:
+            text = pick(
+                lang,
+                f"बुकिंग #{booking_id} रद्द कर दी गई है।",
+                f"Booking #{booking_id} has been cancelled.",
+            )
+        else:
+            text = pick(lang, "यह बुकिंग रद्द नहीं की जा सकती।", "This booking cannot be cancelled.")
+        await context.bot.send_message(chat_id=update.effective_chat.id, text=text)
+        return
+
+    await context.bot.send_message(
+        chat_id=update.effective_chat.id,
+        text=pick(lang, f"बुकिंग #{booking_id} बनी रहेगी।", f"Booking #{booking_id} is kept."),
+    )
+
+
+async def show_my_bills(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """List unpaid bills and the configured UPI ID (read-only)."""
+    farmer = await require_linked_farmer(update, context)
+    if farmer is None:
+        return
+    lang = farmer_language(context)
+    bills = await sync_to_async(_unpaid_bills_for_farmer, thread_sensitive=True)(farmer.pk)
+    if not bills:
+        await context.bot.send_message(
+            chat_id=update.effective_chat.id,
+            text=pick(lang, "आपका कोई बिल बाकी नहीं है।", "You have no unpaid bills."),
+        )
+        return
+
+    lines = [pick(lang, "आपके बाकी बिल:", "Your unpaid bills:")]
+    for bill in bills:
+        balance = inr(bill.outstanding)
+        if lang.lower().startswith("hi"):
+            lines.append(f"• {bill.number}: {balance} बाकी (देय तिथि {bill.due_date:%d/%m/%Y})")
+        else:
+            lines.append(f"• {bill.number}: {balance} due (due {bill.due_date:%d/%m/%Y})")
+    if settings.UPI_VPA:
+        lines.append(
+            pick(
+                lang,
+                f"UPI से भुगतान करें: {settings.UPI_VPA}",
+                f"Pay via UPI: {settings.UPI_VPA}",
+            )
+        )
+    await context.bot.send_message(chat_id=update.effective_chat.id, text="\n".join(lines))

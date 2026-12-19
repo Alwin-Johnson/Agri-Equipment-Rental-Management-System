@@ -19,8 +19,7 @@ from ai import ai
 from billing.models import Bill, BillLine, Payment
 from bookings.models import Booking
 from bot.app import build_application, on_error
-from bot.handlers import booking as booking_handlers
-from bot.handlers.booking import booking_cancel_action
+from bot.handlers.farmer_records import booking_cancel_action
 from bot.handlers.contact import handle_contact
 from bot.handlers.menu import COMING_SOON_EN, COMING_SOON_HI, menu_action
 from bot.handlers.start import (
@@ -35,7 +34,7 @@ from bot.handlers.start import (
 )
 from bot.keyboards import FARMER_BUTTONS, OPERATOR_BUTTONS
 from bot.management.commands import run_telegram_bot as command_module
-from bot.services import identity
+from bot.services import identity, voice as voice_service
 from core.models import District, Farmer, Machine, MachineType, Operator, Village
 
 
@@ -802,7 +801,7 @@ def test_voice_booking_prefills_partial_and_full_and_falls_back_on_error(monkeyp
 
     # Case 1: Full match using aliases configured on the database records.
     monkeypatch.setattr(
-        booking_handlers,
+        voice_service,
         "voice_to_booking",
         lambda audio: {
             "machine_type_code": "बोनी मशीन",
@@ -832,7 +831,7 @@ def test_voice_booking_prefills_partial_and_full_and_falls_back_on_error(monkeyp
 
     # Case 2: Partial match (missing dates) lands directly on WHEN step.
     monkeypatch.setattr(
-        booking_handlers,
+        voice_service,
         "voice_to_booking",
         lambda audio: {
             "machine_type_code": "Seed drill",
@@ -857,7 +856,7 @@ def test_voice_booking_prefills_partial_and_full_and_falls_back_on_error(monkeyp
     def fail_ai(_audio):
         raise ai.AIUnavailable("down")
 
-    monkeypatch.setattr(booking_handlers, "voice_to_booking", fail_ai)
+    monkeypatch.setattr(voice_service, "voice_to_booking", fail_ai)
     ctx3 = make_context()
     async_to_sync(dispatch_update)(application, make_voice_update(), ctx3)
     assert ctx3.bot.send_message.call_count == 2

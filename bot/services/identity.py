@@ -8,9 +8,8 @@ import re
 
 from asgiref.sync import sync_to_async
 from django.db import connection, transaction
-from django.db.models import F, Func, Value
-
 from core.models import Farmer, Operator
+from core.phones import matching_mobile_numbers, normalize_indian_phone
 
 LINKED = "linked"
 ALREADY_LINKED = "already_linked"
@@ -21,9 +20,7 @@ IN_USE = "in_use"
 
 def normalize_phone(raw: str) -> str:
     """Strip formatting and a recognised prefix from an Indian mobile."""
-    digits = re.sub(r"[^0-9]", "", raw)
-    match = re.fullmatch(r"(?:0091|91|0)?([6-9][0-9]{9})", digits)
-    return match[1] if match else digits
+    return normalize_indian_phone(raw) or re.sub(r"[^0-9]", "", raw)
 
 
 def _get_linked_account(chat_id: int) -> tuple[str, Farmer | Operator] | None:
@@ -37,7 +34,7 @@ def _get_linked_account(chat_id: int) -> tuple[str, Farmer | Operator] | None:
 
 
 def _link_by_phone(chat_id: int, raw_phone: str) -> tuple[str, Farmer | Operator | None]:
-    phone = normalize_phone(raw_phone)
+    phone = normalize_indian_phone(raw_phone)
     with transaction.atomic():
         # Row locks cannot protect an unlinked chat across the two tables.
         with connection.cursor() as cursor:
@@ -51,17 +48,13 @@ def _link_by_phone(chat_id: int, raw_phone: str) -> tuple[str, Farmer | Operator
                 return (IN_USE, None)
             return (ALREADY_LINKED, existing)
 
-        if not re.fullmatch(r"[6-9][0-9]{9}", phone):
+        if phone is None:
             return (NOT_FOUND, None)
 
         # Staff forms normalise new farmer numbers. Admin and older records can
         # retain prefixes and separators, so compare digits for both models.
-        digits = Func(F("phone"), Value("[^0-9]"), Value(""), Value("g"), function="regexp_replace")
-        variants = (phone, f"0{phone}", f"91{phone}", f"0091{phone}")
-        farmers = Farmer.objects.alias(phone_digits=digits).filter(phone_digits__in=variants)
-        operators = Operator.objects.alias(phone_digits=digits).filter(
-            phone_digits__in=variants, is_active=True,
-        )
+        farmers = matching_mobile_numbers(Farmer.objects.all(), phone)
+        operators = matching_mobile_numbers(Operator.objects.filter(is_active=True), phone)
         matches = list(farmers.select_for_update().order_by("pk")[:2])
         matches.extend(operators.select_for_update().order_by("pk")[:2])
         if len(matches) > 1:

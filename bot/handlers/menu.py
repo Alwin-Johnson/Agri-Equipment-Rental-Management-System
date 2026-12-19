@@ -3,7 +3,7 @@
 from telegram import Update
 from telegram.ext import ContextTypes
 
-from bot.handlers.booking import show_my_bills, show_my_bookings
+from bot.handlers.farmer_records import show_my_bills, show_my_bookings
 from bot.handlers.language import CHOOSE_EN, CHOOSE_HI
 from bot.handlers.operator import show_todays_jobs
 from bot.handlers.start import welcome_text

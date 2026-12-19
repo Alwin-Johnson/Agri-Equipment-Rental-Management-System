@@ -14,6 +14,12 @@ from .models import Bill, BillLine
 BILL_DUE_DAYS = 7
 
 
+def get_bill_for_job(job: Job) -> Bill | None:
+    """Return the existing bill for a job, if one has been issued."""
+    line = BillLine.objects.select_related("bill").filter(job=job).first()
+    return line.bill if line is not None else None
+
+
 def create_bill_for_job(job: Job) -> Bill:
     """Create and issue a bill for a completed job, or return its existing bill."""
     tz = timezone.get_default_timezone()
@@ -26,9 +32,9 @@ def create_bill_for_job(job: Job) -> Bill:
             "assignment__booking__group",
         ).get(pk=job.pk)
 
-        existing = BillLine.objects.select_related("bill").filter(job=locked_job).first()
+        existing = get_bill_for_job(locked_job)
         if existing is not None:
-            return existing.bill
+            return existing
 
         if locked_job.started_at is None or locked_job.ended_at is None:
             raise ValidationError("The job must be completed before billing.")
