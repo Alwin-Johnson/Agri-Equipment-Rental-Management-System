@@ -1,0 +1,48 @@
+import re
+from urllib.parse import urlencode
+
+from django.utils import timezone
+
+
+def normalize_phone(phone):
+    digits = re.sub(r"[\s().-]", "", phone or "")
+    if digits.startswith("+91"):
+        digits = digits[3:]
+    elif len(digits) == 12 and digits.startswith("91"):
+        digits = digits[2:]
+    return digits if re.fullmatch(r"[6-9][0-9]{9}", digits) else None
+
+
+def whatsapp_url(phone, text):
+    number = normalize_phone(phone)
+    return f"https://wa.me/91{number}?{urlencode({'text': text})}" if number else ""
+
+
+def farmer_greeting(farmer):
+    return f"नमस्ते {farmer.name} जी, धरती एग्री रेंटल्स से।"
+
+
+def booking_message(booking, assignment=None, position=None):
+    greeting = f"नमस्ते {booking.farmer.name} जी, "
+    signature = " – धरती एग्री रेंटल्स"
+    if assignment and assignment.slot.lower and assignment.slot.upper:
+        start = timezone.localtime(assignment.slot.lower)
+        end = timezone.localtime(assignment.slot.upper)
+        return (
+            greeting + f"आपकी बुकिंग पक्की है: {booking.machine_type}, {start:%d/%m/%Y} को "
+            f"{start:%H:%M}–{end:%H:%M} बजे, गाँव {booking.village}। "
+            f"ऑपरेटर: {assignment.operator} ({assignment.operator.phone})।" + signature
+        )
+    if position is not None:
+        return (
+            greeting + f"आपकी {booking.machine_type} बुकिंग मिल गई है। कतार में आपका नंबर {position} है। "
+            "मशीन तय होते ही हम बताएँगे।" + signature
+        )
+    return farmer_greeting(booking.farmer)
+
+
+def bill_reminder(bill, balance, vpa):
+    text = f"नमस्ते {bill.farmer.name} जी, बिल {bill.number} के ₹{balance:.2f} बाकी हैं (देय तिथि {bill.due_date:%d/%m/%Y})।"
+    if vpa:
+        text += f" UPI से भुगतान करें: {vpa}।"
+    return text + " धन्यवाद – धरती एग्री रेंटल्स"
