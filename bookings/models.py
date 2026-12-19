@@ -171,3 +171,24 @@ class RainfallReading(models.Model):
 
     def __str__(self):
         return f"{self.village} on {self.date}"
+
+
+class VillageTravel(models.Model):
+    """Road travel between two villages, as OSRM measured it. Straight-line estimates are never stored here.
+
+    A cache: delete rows after correcting a village's coordinates and they are fetched again.
+    """
+
+    from_village = models.ForeignKey("core.Village", on_delete=models.CASCADE, related_name="+")
+    to_village = models.ForeignKey("core.Village", on_delete=models.CASCADE, related_name="+")
+    minutes = models.PositiveIntegerField()
+    km = models.DecimalField(max_digits=8, decimal_places=2)
+    fetched_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("from_village", "to_village"), name="unique_village_travel"),
+        ]
+
+    def __str__(self):
+        return f"{self.from_village} to {self.to_village}"

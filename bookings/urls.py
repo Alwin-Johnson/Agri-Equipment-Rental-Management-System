@@ -20,6 +20,7 @@ urlpatterns = [
     path("<int:pk>/", views.booking_detail, name="detail"),
     path("<int:pk>/edit/", views.booking_edit, name="edit"),
     path("<int:pk>/assign/", views.assign, name="assign"),
+    path("<int:pk>/assign-options/", views.assign_options, name="assign-options"),
     path("<int:pk>/suggest/", scheduler_views.suggest_slot, name="suggest"),
     path("<int:pk>/re-plan/", views.replan, name="replan"),
     path("<int:pk>/cancel/", views.cancel, name="cancel"),

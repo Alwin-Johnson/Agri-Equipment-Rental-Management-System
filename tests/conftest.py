@@ -7,6 +7,12 @@ from core.models import District, Farmer, MachineType, Village
 from django.utils import timezone
 
 
+@pytest.fixture(autouse=True)
+def no_osrm(settings):
+    """Tests never call the OSRM road-travel service. Tests that need it set OSRM_URL and mock httpx."""
+    settings.OSRM_URL = ""
+
+
 @pytest.fixture
 def village(db):
     district = District.objects.create(name="Indore", bigha_to_acre=Decimal("0.6198"))

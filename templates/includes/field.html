@@ -1,0 +1,16 @@
+{% load ks %}
+<div class="f{% if field.errors %} has-error{% endif %}"{% if field.auto_id %} id="{{ field.auto_id }}_field"{% endif %}>
+    {% if field.use_fieldset %}
+        <fieldset id="{{ field.auto_id }}"{% if field.help_text %} aria-describedby="{{ field.auto_id }}_helptext"{% endif %}>
+            <legend>{{ field.label }}{% if not field.field.required and field.widget_type != 'checkboxselectmultiple' %} <span class="optional">(optional)</span>{% endif %}</legend>
+            <div class="opts">{% form_input field %}</div>
+        </fieldset>
+    {% elif field.widget_type == "checkbox" %}
+        {% form_input field %}<label for="{{ field.id_for_label }}">{{ field.label }}</label>
+    {% else %}
+        <label for="{{ field.id_for_label }}">{{ field.label }}{% if not field.field.required %} <span class="optional">(optional)</span>{% endif %}</label>
+        {% form_input field %}
+    {% endif %}
+    {% if field.help_text %}<p class="help" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</p>{% endif %}
+    {% if field.errors %}<div class="errors" id="{{ field.auto_id }}_error">{% for error in field.errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
+</div>
