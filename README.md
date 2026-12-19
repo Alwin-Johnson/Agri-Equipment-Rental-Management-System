@@ -46,23 +46,23 @@ CRON_TZ=Asia/Kolkata
 
 ## Pages
 
-Today is at `/`, with Bookings at `/bookings/`, Machines at `/machines/`, Farmers at `/farmers/` and Money at `/money/`. Owners also have Business at `/business/` and can open Django admin through **All records** when their account has staff status.
+Today is at `/`, with Bookings at `/bookings/`, Machines at `/machines/`, Farmers at `/farmers/` and Money at `/money/`. Owners also have Business at `/business/` and Settings at `/settings/` (with Django admin available as an advanced fallback when their account has staff status).
 
 ## Logins and roles
 
-Owners and office staff sign in at `/login/`. Owners land on Business and Admins land on Today. An owner adds real staff in **All records → Users**, assigns the `Owner` or `Admin` group, and enables **Staff status** only for Owners who need Django admin.
+Owners and office staff sign in at `/login/`. Owners land on Business and Admins land on Today. An owner adds real staff in **Settings → Staff logins**, assigns their role (`Owner`, `Admin`, `Operator` or `Mechanic`), and the app sets staff status automatically (Owners get `is_staff=True` for advanced raw records; others get `is_staff=False`).
 
 ### What each role means
 
 | Role | Who it is | Signs in to | Can do | Can't do |
 | --- | --- | --- | --- | --- |
-| **Owner** | The owner of Dharti Agri Rentals | The web app; lands on Business | Everything an Admin can do, plus: the Business page (income, running cost and net per machine, how busy each machine is, money owed by village); loan EMIs; subsidy claims; operator pay; print the numbers; set rates, villages and bigha factors and add staff logins in All records (Django admin) | n/a |
-| **Admin** | The office manager who runs the day | The web app; lands on Today | Take bookings; work the queue; assign and re-plan machines and operators; add farmers; record service and breakdowns; record payments | See the Business page or business numbers; open All records (Django admin) |
+| **Owner** | The owner of Dharti Agri Rentals | The web app; lands on Business | Everything an Admin can do, plus: the Business page (income, running cost and net per machine, how busy each machine is, money owed by village); loan EMIs; subsidy claims; operator pay; print the numbers; set rates, villages, bigha factors and operators and manage staff logins in Settings (with raw records in Django admin as the advanced fallback) | n/a |
+| **Admin** | The office manager who runs the day | The web app; lands on Today | Take bookings; work the queue; assign and re-plan machines and operators; add farmers; record service and breakdowns; record payments | See the Business page or business numbers; open Settings or raw records (Django admin) |
 | **Operator** | A tractor or harvester driver | The Telegram bot (planned), not the web app | Get jobs and record meter readings, area and a photo (planned) | Use the web app (gets a "use the Telegram bot" page) |
 | **Mechanic** | Keeps the machines running | The Telegram bot (planned) | Get breakdown alerts (planned) | Use the web app |
 | **Superuser** | Whoever set up the system (created with `createsuperuser`) | The web app and Django admin | Everything; counts as an Owner | n/a |
 
-Roles are Django groups (`Owner`, `Admin`, `Operator`, `Mechanic`), and the app checks them on the server for every page, so hiding a menu item is never the only protection. To change someone's role, an Owner opens All records → Users and changes the group.
+Roles are Django groups (`Owner`, `Admin`, `Operator`, `Mechanic`), and the app checks them on the server for every page, so hiding a menu item is never the only protection. To change someone's role, an Owner opens **Settings → Staff logins** and updates their role.
 
 Run `uv run python manage.py seed_demo` to create the demo logins. Set `DEMO_PASSWORD` in `.env` to override the default password `demo1234`. Pass `--reset-passwords` to change existing demo logins.
 
