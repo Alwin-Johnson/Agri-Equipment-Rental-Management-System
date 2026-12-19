@@ -24,6 +24,26 @@ def cancel_button(language_code: str | None, callback_data: str = "book:cancel")
     return InlineKeyboardButton(pick(language_code, "रद्द करें", "Cancel"), callback_data=callback_data)
 
 
+def back_button(language_code: str | None, callback_data: str = "book:back") -> InlineKeyboardButton:
+    return InlineKeyboardButton(pick(language_code, "◀ वापस", "◀ Back"), callback_data=callback_data)
+
+
+def nav_row(language_code: str | None, back_data: str = "book:back") -> list[InlineKeyboardButton]:
+    """Back and Cancel side by side, shown under every booking step."""
+    return [back_button(language_code, back_data), cancel_button(language_code)]
+
+
+def back_only_keyboard(language_code: str | None, callback_data: str = "menu:home") -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup([[back_button(language_code, callback_data)]])
+
+
+def with_back(markup: InlineKeyboardMarkup | None, language_code: str | None, callback_data: str = "menu:home") -> InlineKeyboardMarkup:
+    """Add a Back row (to the menu by default) under an existing inline keyboard."""
+    rows = [list(row) for row in markup.inline_keyboard] if markup else []
+    rows.append([back_button(language_code, callback_data)])
+    return InlineKeyboardMarkup(rows)
+
+
 def share_contact_keyboard(language_code: str | None) -> ReplyKeyboardMarkup:
     label = (
         "मेरा फ़ोन नंबर साझा करें"
@@ -61,7 +81,7 @@ def farmer_menu(language_code: str | None) -> InlineKeyboardMarkup:
 
 
 def cancel_only_keyboard(language_code: str | None) -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup([[cancel_button(language_code)]])
+    return InlineKeyboardMarkup([nav_row(language_code)])
 
 
 def area_unit_keyboard(language_code: str | None) -> InlineKeyboardMarkup:
@@ -70,7 +90,7 @@ def area_unit_keyboard(language_code: str | None) -> InlineKeyboardMarkup:
             InlineKeyboardButton(pick(language_code, "बीघा", "Bigha"), callback_data="book:unit:BIGHA"),
             InlineKeyboardButton(pick(language_code, "एकड़", "Acre"), callback_data="book:unit:ACRE"),
         ],
-        [cancel_button(language_code)],
+        nav_row(language_code),
     ])
 
 
@@ -85,7 +105,7 @@ def when_keyboard(language_code: str | None) -> InlineKeyboardMarkup:
             InlineKeyboardButton(pick(language_code, "अगले हफ्ते", "Next week"), callback_data="book:when:next_week"),
         ],
         [InlineKeyboardButton(pick(language_code, "तारीख लिखें", "Type a date"), callback_data="book:when:custom")],
-        [cancel_button(language_code)],
+        nav_row(language_code),
     ])
 
 
@@ -95,14 +115,14 @@ def confirm_booking_keyboard(language_code: str | None) -> InlineKeyboardMarkup:
             InlineKeyboardButton(pick(language_code, "हाँ, बुक करें", "Yes, book"), callback_data="book:confirm"),
             InlineKeyboardButton(pick(language_code, "बदलें", "Change"), callback_data="book:change"),
         ],
-        [cancel_button(language_code)],
+        nav_row(language_code),
     ])
 
 
 def crop_keyboard(language_code: str | None) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup([
         [InlineKeyboardButton(pick(language_code, "छोड़ें", "Skip"), callback_data="book:crop:skip")],
-        [cancel_button(language_code)],
+        nav_row(language_code),
     ])
 
 

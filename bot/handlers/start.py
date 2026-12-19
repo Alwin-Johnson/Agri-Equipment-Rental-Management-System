@@ -6,6 +6,7 @@ from telegram.ext import ContextTypes
 from bot.keyboards import farmer_menu, share_contact_keyboard
 from bot.language import pick
 from bot.services import identity
+from bot.services.screen import show
 
 WELCOME_HI = (
     "खेतसाथी (KhetSaathi) में आपका स्वागत है! "
@@ -44,6 +45,16 @@ def welcome_text(language_code: str | None) -> str:
     return pick(language_code, WELCOME_HI, WELCOME_EN)
 
 
+async def show_menu(context: ContextTypes.DEFAULT_TYPE, chat_id: int, language_code: str | None) -> None:
+    """Show the farmer menu, replacing the tapped message when there is one."""
+    await show(
+        context,
+        chat_id=chat_id,
+        text=pick(language_code, MENU_PROMPT_HI, MENU_PROMPT_EN),
+        reply_markup=farmer_menu(language_code),
+    )
+
+
 async def send_menu(
     context: ContextTypes.DEFAULT_TYPE,
     chat_id: int,
@@ -54,19 +65,19 @@ async def send_menu(
     """Greet a linked user and show their role menu."""
     context.user_data["lang"] = language_code
     if role == "operator":
-        await context.bot.send_message(
+        await show(context,
             chat_id=chat_id,
             text=pick(language_code, PORTAL_HI, PORTAL_EN),
             reply_markup=ReplyKeyboardRemove(),
         )
         return
-    await context.bot.send_message(
+    await show(context,
         chat_id=chat_id,
         text=welcome_text(language_code),
         reply_markup=ReplyKeyboardRemove() if remove_reply_keyboard else None,
     )
     menu = farmer_menu(language_code)
-    await context.bot.send_message(
+    await show(context,
         chat_id=chat_id,
         text=pick(language_code, MENU_PROMPT_HI, MENU_PROMPT_EN),
         reply_markup=menu,
@@ -79,7 +90,7 @@ async def send_onboarding(
     language_code: str | None,
 ) -> None:
     """Ask an unlinked user to share their contact (with language buttons)."""
-    await context.bot.send_message(
+    await show(context,
         chat_id=chat_id,
         text=pick(language_code, CONTACT_REQUEST_HI, CONTACT_REQUEST_EN),
         reply_markup=share_contact_keyboard(language_code),
@@ -116,10 +127,10 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     language = context.user_data.get("lang") or (user.language_code if user else None)
     account = await identity.get_linked_account(update.effective_chat.id)
     text = pick(language, PORTAL_HI, PORTAL_EN) if account and account[0] == "operator" else welcome_text(language)
-    await context.bot.send_message(
+    await show(context,
         chat_id=update.effective_chat.id,
         text=text,
     )
 
 
-__all__ = ["start", "help_command", "send_menu", "send_onboarding", "welcome_text"]
+__all__ = ["start", "help_command", "send_menu", "send_onboarding", "show_menu", "welcome_text"]

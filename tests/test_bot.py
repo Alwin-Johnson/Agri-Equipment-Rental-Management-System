@@ -26,6 +26,7 @@ from bot.handlers.start import (
     CONTACT_REQUEST_EN,
     CONTACT_REQUEST_HI,
     MENU_PROMPT_HI,
+    PORTAL_HI,
     WELCOME_EN,
     WELCOME_HI,
     help_command,
@@ -186,7 +187,9 @@ def test_registered_menu_button_answers_and_replies(monkeypatch, language, paylo
         expected = WELCOME_HI if language == "hi" else WELCOME_EN
     else:
         expected = COMING_SOON_HI if language == "hi" else COMING_SOON_EN
-    context.bot.send_message.assert_awaited_once_with(chat_id=111, text=expected)
+    kwargs = context.bot.send_message.call_args.kwargs
+    assert (kwargs["chat_id"], kwargs["text"]) == (111, expected)
+    assert kwargs["reply_markup"].inline_keyboard[0][0].callback_data == "menu:home"
 
 
 @pytest.mark.parametrize("raw", ["+91 98765 43210", "919876543210", "09876543210",
@@ -286,7 +289,7 @@ def test_build_application_registers_start_and_help_restricted_to_private_chats(
     assert len(conv_indices) == 1
     assert all(handlers[i].conversation_timeout == timedelta(minutes=7) for i in conv_indices)
     assert max(conv_indices) < min(cb_indices)
-    assert all(i < menu_index for i in cb_indices if handlers[i].callback is not operator_portal_action)
+    assert all(i <= menu_index for i in cb_indices if handlers[i].callback is not operator_portal_action)
     assert menu_index < min(msg_indices)
 
     command_handlers = [
@@ -476,7 +479,7 @@ def test_booking_conversation_full_flow_with_devanagari_and_invalid_area(monkeyp
     # Step 3: pick village -> area unit -> enter invalid areas -> Devanagari २,५
     async_to_sync(dispatch_update)(application, make_callback_update(f"book:vil:{farmer.village_id}", 3), context)
     unit_labels = [btn.text for row in context.bot.send_message.call_args.kwargs["reply_markup"].inline_keyboard for btn in row]
-    assert set(unit_labels) == {"बीघा", "एकड़", "रद्द करें"}
+    assert set(unit_labels) == {"बीघा", "एकड़", "◀ वापस", "रद्द करें"}
 
     async_to_sync(dispatch_update)(application, make_callback_update("book:unit:BIGHA", 4), context)
     for bad in ("0", "-3", "abc"):
@@ -698,7 +701,7 @@ def test_my_bookings_lists_and_cancels_with_confirmation(monkeypatch, farmer, ma
     assert f"#{own_scheduled.pk}" in reply["text"]
     assert f"#{other_open.pk}" not in reply["text"]
     button_callbacks = [btn.callback_data for row in reply["reply_markup"].inline_keyboard for btn in row]
-    assert button_callbacks == [f"bk:cancel:{own_open.pk}"]
+    assert button_callbacks == [f"bk:cancel:{own_open.pk}", "menu:home"]
 
     # Cannot cancel another farmer's booking ID even if forged.
     async_to_sync(dispatch_update)(application, make_callback_update(f"bk:cancel_yes:{other_open.pk}", 2), context)
@@ -708,7 +711,7 @@ def test_my_bookings_lists_and_cancels_with_confirmation(monkeypatch, farmer, ma
     # Confirming own booking cancel asks Yes/No, then cancels on Yes.
     async_to_sync(dispatch_update)(application, make_callback_update(f"bk:cancel:{own_open.pk}", 3), context)
     confirm_buttons = [btn.callback_data for row in context.bot.send_message.call_args.kwargs["reply_markup"].inline_keyboard for btn in row]
-    assert confirm_buttons == [f"bk:cancel_yes:{own_open.pk}", f"bk:cancel_no:{own_open.pk}"]
+    assert confirm_buttons == [f"bk:cancel_yes:{own_open.pk}", f"bk:cancel_no:{own_open.pk}", "menu:bookings"]
 
     async_to_sync(dispatch_update)(application, make_callback_update(f"bk:cancel_yes:{own_open.pk}", 4), context)
     own_open.refresh_from_db()
@@ -781,23 +784,18 @@ def test_language_command_and_menus_show_language_and_help(monkeypatch, farmer):
         for row in ctx.bot.send_message.call_args.kwargs["reply_markup"].inline_keyboard
         for btn in row
     ]
-    assert lang_buttons == ["lang:en", "lang:hi"]
+    assert lang_buttons == ["lang:en", "lang:hi", "menu:home"]
 
     async_to_sync(dispatch_update)(application, make_callback_update("lang:en", 2), ctx)
     farmer.refresh_from_db()
     assert farmer.preferred_language == Farmer.Language.ENGLISH
     assert ctx.user_data["lang"] == "en"
 
-    # Operator menu also includes Language and Help; choice stays in user_data.
+    # Operators have no Telegram menu any more: /start points them to the web portal.
     Operator.objects.create(name="Op", phone="9000000077", hourly_pay=200, telegram_chat_id=222)
     op_ctx = make_context()
     async_to_sync(dispatch_update)(application, make_command_update("/start", chat_id=222), op_ctx)
-    op_callbacks = [
-        btn.callback_data
-        for row in op_ctx.bot.send_message.call_args.kwargs["reply_markup"].inline_keyboard
-        for btn in row
-    ]
-    assert "menu:language" in op_callbacks and "menu:help" in op_callbacks
+    assert op_ctx.bot.send_message.call_args.kwargs["text"] == PORTAL_HI
     async_to_sync(dispatch_update)(application, make_callback_update("lang:en", 3, chat_id=222), op_ctx)
     assert op_ctx.user_data["lang"] == "en"
 

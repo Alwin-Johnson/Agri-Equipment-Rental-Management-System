@@ -2,12 +2,14 @@
 
 import logging
 
+from telegram import Update
 from telegram.ext import (
     Application,
     CallbackQueryHandler,
     CommandHandler,
     ContextTypes,
     MessageHandler,
+    TypeHandler,
     filters,
 )
 
@@ -22,6 +24,7 @@ from bot.handlers.language import (
 )
 from bot.handlers.menu import menu_action, operator_portal_action
 from bot.handlers.start import help_command, start
+from bot.services.screen import track_update
 
 logger = logging.getLogger(__name__)
 
@@ -31,6 +34,9 @@ def build_application(token: str, request=None) -> Application:
     if request is not None:
         builder = builder.request(request).get_updates_request(request)
     application = builder.build()
+
+    # 0. Remember which message was tapped so handlers can edit it in place (see bot/services/screen.py).
+    application.add_handler(TypeHandler(Update, track_update), group=-1)
 
     # 1. All ConversationHandlers first so their steps and /start /help fallbacks run first.
     application.add_handler(booking_conversation_handler())
