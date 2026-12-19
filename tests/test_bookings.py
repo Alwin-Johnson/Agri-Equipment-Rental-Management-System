@@ -15,7 +15,7 @@ from bookings.services import (
     farmer_cancel_booking,
 )
 from bookings.status import ALLOWED, InvalidTransition, allowed_next, can_transition, transition
-from core.models import Farmer, Machine, Operator
+from core.models import Farmer, Machine, Operator, TelegramBookingLimits
 from notifications.models import NotificationLog
 from test_staff_pages import assignment_data, office  # noqa: F401
 
@@ -257,6 +257,28 @@ def test_create_booking_from_bot_happy_path(farmer, machine_type):
     assert booking.status == Booking.Status.REQUESTED
     assert booking.area_acres == Decimal("3.10")
     assert booking.raw_message == "5 bigha"
+
+
+def test_create_booking_from_bot_uses_configured_limits(farmer, machine_type):
+    Machine.objects.create(name="Seed drill 1", machine_type=machine_type)
+    TelegramBookingLimits.objects.update_or_create(pk=1, defaults={
+        "max_area_acres": Decimal("3"), "max_advance_days": 2, "max_range_days": 1,
+    })
+    today = _ist_today()
+    fields = {
+        "farmer": farmer, "machine_type": machine_type, "village": farmer.village,
+        "area_value": Decimal("3"), "area_unit": Booking.AreaUnit.ACRE,
+        "preferred_from": today, "preferred_to": today,
+    }
+    for changes, error_field in (
+        ({"area_value": Decimal("3.01")}, "area_value"),
+        ({"preferred_from": today + timedelta(days=3), "preferred_to": today + timedelta(days=3)}, "preferred_from"),
+        ({"preferred_to": today + timedelta(days=2)}, "preferred_to"),
+    ):
+        with pytest.raises(ValidationError) as exc:
+            create_booking_from_bot(**(fields | changes))
+        assert error_field in exc.value.message_dict
+    assert create_booking_from_bot(**fields).area_acres == Decimal("3")
 
 
 def test_create_booking_from_bot_validation_rules(farmer, machine_type):

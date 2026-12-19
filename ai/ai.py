@@ -25,6 +25,7 @@ from groq import Groq
 
 from bookings.models import Booking
 from core.models import MachineType, Village
+from core.voice_aliases import split_aliases
 
 log = logging.getLogger(__name__)
 
@@ -64,15 +65,14 @@ METER_SCHEMA = {
     "required": ["reading"],
 }
 
-VOICE_PROMPT = """A farmer near Indore sent this voice note (Hindi or Hinglish) to book a farm machine.
+VOICE_PROMPT = """A farmer sent this voice note (Hindi or Hinglish) to book a farm machine.
 Today is {today:%Y-%m-%d} ({today:%A}).
 
 Return JSON with these keys:
 - machine_type_code: one of these codes, or null if unclear:
 {machines}
-  Hindi hints: jutai/rotavator/tractor = tilling, bowai/buvai = sowing, katai/combine/harvester = harvesting,
-  bhusa (straw) = straw reaper, also when the farmer says the katai is already done,
-  chhidkav/spray/pump = small tools.
+  Use the listed alternative names to recognize equipment. Return its canonical code.
+  If the farmer mentions a task that is already finished, identify the equipment for the requested task.
 - area_value, area_unit: the number and unit exactly as said; area_unit is "BIGHA" or "ACRE". Do not convert.
 - village_name: the village if said, spelled like one of: {villages}. Otherwise null.
 - preferred_from, preferred_to: YYYY-MM-DD. Resolve aaj, kal (= tomorrow), parson, weekdays and
@@ -100,12 +100,12 @@ def voice_to_booking(audio):
     so the bot asks for it with buttons.
     """
     today = date.today()
-    # Date in the cache key: "kal" in the same file means a different day tomorrow.
-    cache_key = "voice:" + str(today)
+    prompt = build_voice_prompt(today)
+    # Dates and the editable catalog affect the meaning of the same recording.
+    cache_key = "voice:" + hashlib.sha256(prompt.encode("utf-8")).hexdigest()
 
     result = read_cache(cache_key, audio)
     if result is None:
-        prompt = build_voice_prompt(today)
         try:
             result = ask_gemini(prompt, audio, "audio/ogg", BOOKING_SCHEMA)
         except Exception as error:
@@ -140,8 +140,12 @@ def read_hour_meter(photo):
 
 
 def build_voice_prompt(today):
-    machines = [f"  {m.code}: {m.name}" for m in MachineType.objects.all()]
-    villages = [v.name for v in Village.objects.all()]
+    def with_aliases(label, aliases):
+        names = split_aliases(aliases)
+        return f"{label} (also called: {', '.join(names)})" if names else label
+
+    machines = [f"  {with_aliases(f'{m.code}: {m.name}', m.voice_aliases)}" for m in MachineType.objects.all()]
+    villages = [with_aliases(v.name, v.voice_aliases) for v in Village.objects.all()]
     return VOICE_PROMPT.format(today=today, machines="\n".join(machines), villages=", ".join(villages))
 
 
@@ -158,8 +162,16 @@ def clean_draft(data):
     }
 
     code = data.get("machine_type_code")
-    if code and MachineType.objects.filter(code=code).exists():
-        draft["machine_type_code"] = code
+    if isinstance(code, str) and code.strip():
+        if MachineType.objects.filter(code=code).exists():
+            draft["machine_type_code"] = code
+        else:
+            matches = [
+                mt.code for mt in MachineType.objects.all()
+                if code.strip().lower() in {alias.lower() for alias in split_aliases(mt.voice_aliases)}
+            ]
+            if len(matches) == 1:
+                draft["machine_type_code"] = matches[0]
 
     if data.get("area_unit") in Booking.AreaUnit.values:
         draft["area_unit"] = data["area_unit"]

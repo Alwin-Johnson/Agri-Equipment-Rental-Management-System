@@ -12,7 +12,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from billing.models import Bill, BillLine
-from core.models import District, MachineType, Operator, Village
+from core.models import District, MachineType, Operator, TelegramBookingLimits, Village
 
 
 @pytest.fixture
@@ -64,6 +64,7 @@ def test_settings_urls_access_control(
     target_staff = make_user("sunil", "Admin", first_name="Sunil")
     urls = [
         reverse("settings:home"),
+        reverse("settings:telegram-booking-limits"),
         reverse("settings:machine-types"),
         reverse("settings:machine-type-new"),
         reverse("settings:machine-type-edit", args=[machine_type.pk]),
@@ -96,6 +97,20 @@ def test_settings_urls_access_control(
         assert response.status_code == 200
         assert response.content.count(b'aria-current="page"') >= 1
         assert f'href="{reverse("settings:home")}" aria-current="page"'.encode() in response.content
+
+
+def test_owner_can_update_telegram_booking_limits(owner_client, admin_client):
+    own_client, _ = owner_client
+    adm_client, _ = admin_client
+    url = reverse("settings:telegram-booking-limits")
+    data = {"max_area_acres": "15.5", "max_advance_days": "3", "max_range_days": "0"}
+    assert adm_client.post(url, data).status_code == 403
+    assert own_client.post(url, data).status_code == 302
+    limits = TelegramBookingLimits.current()
+    assert (limits.max_area_acres, limits.max_advance_days, limits.max_range_days) == (Decimal("15.5"), 3, 0)
+    invalid = dict(data, max_area_acres="0")
+    assert own_client.post(url, invalid).status_code == 200
+    assert TelegramBookingLimits.current().max_area_acres == Decimal("15.5")
 
 
 def test_settings_home_facts_and_advanced_link(owner_client, make_user, machine_type, village, operator_record):
@@ -136,6 +151,7 @@ def test_machine_type_rate_edit_keeps_existing_bill_line_rate(owner_client, farm
         "rate": "650.00",
         "needs_rain_to_open": "on",
         "service_interval_hours": "250.00",
+        "voice_aliases": "बुवाई मशीन\nसीड ड्रिल",
     })
     assert response.status_code == 302
     assert response.url == reverse("settings:machine-types")
@@ -143,6 +159,7 @@ def test_machine_type_rate_edit_keeps_existing_bill_line_rate(owner_client, farm
     machine_type.refresh_from_db()
     line.refresh_from_db()
     assert machine_type.rate == Decimal("650.00")
+    assert machine_type.voice_aliases == "बुवाई मशीन\nसीड ड्रिल"
     assert line.rate == Decimal("500.00")
     assert line.amount == Decimal("1000.00")
 
@@ -170,9 +187,10 @@ def test_district_factor_validation_and_village_coords_hint(owner_client, villag
         "district": ujjain.pk,
         "lat": "26.500000",
         "lng": "80.200000",
+        "voice_aliases": "बाहरी गाँव",
     })
     assert village_res.status_code == 302
-    assert Village.objects.filter(name="Outer Village", district=ujjain).exists()
+    assert Village.objects.get(name="Outer Village", district=ujjain).voice_aliases == "बाहरी गाँव"
 
 
 def test_operator_phone_validation_and_can_operate_checkboxes(owner_client, make_user, machine_type):

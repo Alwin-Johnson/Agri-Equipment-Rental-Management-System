@@ -25,9 +25,6 @@ from billing.queries import UNPAID, with_balances
 from bookings.estimates import estimate_price
 from bookings.models import Booking
 from bookings.services import (
-    MAX_ADVANCE_DAYS,
-    MAX_AREA_ACRES,
-    MAX_RANGE_DAYS,
     booking_summary_text,
     create_booking_from_bot,
     farmer_bookings,
@@ -53,12 +50,12 @@ from bot.keyboards import (
 )
 from bot.language import pick
 from bot.services import identity
-from core.models import District, Farmer, Machine, MachineType, Village
+from core.models import District, Farmer, Machine, MachineType, TelegramBookingLimits, Village
+from core.voice_aliases import split_aliases
 from dashboard.templatetags.ks import inr
 
 MACHINE_TYPE, VILLAGE, AREA_UNIT, AREA_VALUE, CROP, WHEN, CUSTOM_DATE, CONFIRM, VOICE = range(9)
 
-CONVERSATION_TIMEOUT = timedelta(minutes=10)
 _DEVANAGARI_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
 
 CROP_PROMPT_HI = "यह काम किस फसल के लिए है?"
@@ -67,32 +64,6 @@ CROP_ERROR_HI = "कृपया फसल का नाम दर्ज कर�
 CROP_ERROR_EN = "Please enter a crop name (up to 100 characters)."
 VOICE_FALLBACK_HI = "आवाज़ समझ नहीं आई। बटन से बुक करें।"
 VOICE_FALLBACK_EN = "Couldn't understand the voice note. Book with the buttons."
-
-_MACHINE_HINTS = (
-    (("tractor", "rotavator", "jutai", "ट्रैक्टर", "रोटावेटर", "जुताई", "हल"), ("tractor", "rotavator")),
-    (("seed", "bowai", "buvai", "बोवाई", "बुवाई", "बोनी", "सीड"), ("seed-drill", "seed")),
-    (("combine", "harvester", "katai", "कंबाइन", "हार्वेस्टर", "कटाई"), ("combine", "harvester")),
-    (("straw", "reaper", "bhusa", "स्ट्रॉ", "रीपर", "भूसा"), ("straw-reaper", "reaper")),
-)
-
-_VILLAGE_ALIASES = {
-    "सिमरोल": "simrol",
-    "तिल्लोर": "tillore",
-    "तिल्लोर खुर्द": "tillore khurd",
-    "दुधिया": "dudhiya",
-    "बरोठा": "barotha",
-    "कम्पेल": "kampel",
-    "कंपेल": "kampel",
-    "हसलपुर": "hasalpur",
-    "महू": "mhow",
-    "सांवेर": "sanwer",
-    "देपालपुर": "depalpur",
-    "बेटमा": "betma",
-    "हातोद": "hatod",
-    "मानपुर": "manpur",
-    "राऊ": "rau",
-    "सोनकच्छ": "sonkatch",
-}
 
 _DEVA_CONSONANTS = {
     "क": "k", "ख": "kh", "ग": "g", "घ": "gh", "ङ": "n",
@@ -145,14 +116,19 @@ def parse_area_number(raw: str | None) -> Decimal | None:
 
 
 def parse_custom_date(raw: str | None, today: date) -> date | None:
-    """Parse DD-MM or DD/MM, assuming this year or next year if already passed."""
+    """Parse day/month with an optional year, otherwise use the next occurrence."""
     if not raw:
         return None
     normalized = raw.strip().translate(_DEVANAGARI_DIGITS)
-    match = re.fullmatch(r"(\d{1,2})\s*[-/]\s*(\d{1,2})", normalized)
+    match = re.fullmatch(r"(\d{1,2})\s*[-/]\s*(\d{1,2})(?:\s*[-/]\s*(\d{4}))?", normalized)
     if not match:
         return None
     day, month = int(match[1]), int(match[2])
+    if match[3]:
+        try:
+            return date(int(match[3]), month, day)
+        except ValueError:
+            return None
     try:
         candidate = date(today.year, month, day)
     except ValueError:
@@ -186,17 +162,19 @@ def _match_machine_type(raw: str | None, active_types: list[MachineType]) -> Mac
         if mt.code.lower() == needle or mt.name.lower() == needle:
             return mt
 
+    exact_aliases = [mt for mt in active_types if needle in {alias.lower() for alias in split_aliases(mt.voice_aliases)}]
+    if exact_aliases:
+        return exact_aliases[0] if len(exact_aliases) == 1 else None
+
     for mt in active_types:
         if needle in mt.code.lower() or needle in mt.name.lower() or mt.code.lower() in needle:
             return mt
 
-    for keywords, targets in _MACHINE_HINTS:
-        if any(kw in needle for kw in keywords):
-            for mt in active_types:
-                haystack = f"{mt.code.lower()} {mt.name.lower()}"
-                if any(t in haystack for t in targets):
-                    return mt
-    return None
+    matches = [
+        mt for mt in active_types
+        if any(alias.lower() in needle for alias in split_aliases(mt.voice_aliases))
+    ]
+    return matches[0] if len(matches) == 1 else None
 
 
 def _match_village(raw: str | None, farmer: Farmer) -> Village | None:
@@ -207,9 +185,8 @@ def _match_village(raw: str | None, farmer: Farmer) -> Village | None:
         return None
 
     lowered = cleaned.lower()
-    alias = _VILLAGE_ALIASES.get(cleaned) or _VILLAGE_ALIASES.get(lowered)
     translit = _transliterate_hindi(cleaned)
-    candidates = [c for c in (lowered, alias, translit) if c]
+    candidates = [c for c in (lowered, translit) if c]
 
     # Search farmer's district first, then other districts.
     farmer_district_id = farmer.village.district_id if farmer.village_id else None
@@ -223,6 +200,10 @@ def _match_village(raw: str | None, farmer: Farmer) -> Village | None:
         for village in ordered:
             if village.name.lower() == cand:
                 return village
+
+    for village in ordered:
+        if lowered in {alias.lower() for alias in split_aliases(village.voice_aliases)}:
+            return village
 
     for cand in candidates:
         if len(cand) < 3:
@@ -273,6 +254,7 @@ def _match_voice_draft_sync(farmer_id: int, ai_draft: dict) -> tuple[dict, bool]
     farmer = Farmer.objects.select_related("village__district").get(pk=farmer_id)
     active_types = _active_machine_types()
     today = _ist_today()
+    limits = TelegramBookingLimits.current()
 
     draft: dict = {
         "farmer_id": farmer.pk,
@@ -295,10 +277,10 @@ def _match_voice_draft_sync(farmer_id: int, ai_draft: dict) -> tuple[dict, bool]
     area = parse_area_number(str(raw_area)) if raw_area is not None else None
     if area is not None:
         if village is not None and unit is not None:
-            if not _area_exceeds_limit(village.pk, area, unit):
+            if not _area_exceeds_limit(village.pk, area, unit, limits.max_area_acres):
                 draft["area_value"] = str(area)
         elif unit == Booking.AreaUnit.ACRE:
-            if area <= MAX_AREA_ACRES:
+            if area <= limits.max_area_acres:
                 draft["area_value"] = str(area)
         else:
             draft["area_value"] = str(area)
@@ -308,9 +290,9 @@ def _match_voice_draft_sync(farmer_id: int, ai_draft: dict) -> tuple[dict, bool]
     if (
         p_from is not None
         and p_to is not None
-        and today <= p_from <= today + timedelta(days=MAX_ADVANCE_DAYS)
+        and today <= p_from <= today + timedelta(days=limits.max_advance_days)
         and p_from <= p_to
-        and (p_to - p_from).days <= MAX_RANGE_DAYS
+        and (p_to - p_from).days <= limits.max_range_days
     ):
         draft["preferred_from"] = p_from.isoformat()
         draft["preferred_to"] = p_to.isoformat()
@@ -348,10 +330,12 @@ def _get_village(village_id: int) -> Village | None:
     return Village.objects.select_related("district").filter(pk=village_id).first()
 
 
-def _area_exceeds_limit(village_id: int, area_value: Decimal, area_unit: str) -> bool:
+def _area_exceeds_limit(village_id: int, area_value: Decimal, area_unit: str, max_acres: Decimal | None = None) -> bool:
     village = Village.objects.select_related("district").get(pk=village_id)
+    if max_acres is None:
+        max_acres = TelegramBookingLimits.current().max_area_acres
     acres = area_value * village.district.bigha_to_acre if area_unit == Booking.AreaUnit.BIGHA else area_value
-    return acres.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP) > MAX_AREA_ACRES
+    return acres.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP) > max_acres
 
 
 def _summary_data(machine_type_id: int, village_id: int) -> tuple[MachineType, Village]:
@@ -775,16 +759,18 @@ async def receive_area_value(update: Update, context: ContextTypes.DEFAULT_TYPE)
         )
         return AREA_VALUE
 
+    limits = await sync_to_async(TelegramBookingLimits.current, thread_sensitive=True)()
     too_large = await sync_to_async(_area_exceeds_limit, thread_sensitive=True)(
-        draft["village_id"], area, draft["area_unit"]
+        draft["village_id"], area, draft["area_unit"], limits.max_area_acres
     )
     if too_large:
+        max_area = f"{limits.max_area_acres:.2f}".rstrip("0").rstrip(".")
         await context.bot.send_message(
             chat_id=update.effective_chat.id,
             text=pick(
                 lang,
-                "क्षेत्रफल 200 एकड़ से अधिक नहीं हो सकता। कृपया छोटा नंबर लिखें:",
-                "Area cannot be more than 200 acres. Please enter a smaller number:",
+                f"क्षेत्रफल {max_area} एकड़ से अधिक नहीं हो सकता। कृपया छोटा नंबर लिखें:",
+                f"Area cannot be more than {max_area} acres. Please enter a smaller number:",
             ),
             reply_markup=cancel_only_keyboard(lang),
         )
@@ -923,14 +909,29 @@ async def choose_when(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int
             chat_id=update.effective_chat.id,
             text=pick(
                 lang,
-                "तारीख DD-MM या DD/MM में लिखें (जैसे 25-12):",
-                "Type a date as DD-MM or DD/MM (for example 25-12):",
+                "तारीख DD-MM या DD-MM-YYYY में लिखें (जैसे 25-12):",
+                "Type a date as DD-MM or DD-MM-YYYY (for example 25-12):",
             ),
             reply_markup=cancel_only_keyboard(lang),
         )
         return CUSTOM_DATE
 
-    preferred_from, preferred_to = _when_dates(choice, _ist_today())
+    today = _ist_today()
+    preferred_from, preferred_to = _when_dates(choice, today)
+    limits = await sync_to_async(TelegramBookingLimits.current, thread_sensitive=True)()
+    if (
+        preferred_from > today + timedelta(days=limits.max_advance_days)
+        or (preferred_to - preferred_from).days > limits.max_range_days
+    ):
+        await context.bot.send_message(
+            chat_id=update.effective_chat.id,
+            text=pick(
+                lang,
+                f"बुकिंग {limits.max_advance_days} दिन पहले तक और {limits.max_range_days} दिन की तारीख सीमा में हो सकती है।",
+                f"Bookings can start up to {limits.max_advance_days} days ahead with a date window of up to {limits.max_range_days} days.",
+            ),
+        )
+        return await _prompt_when(update.effective_chat.id, context, lang)
     return await _send_confirmation_summary(
         update.effective_chat.id, context, preferred_from, preferred_to
     )
@@ -943,13 +944,14 @@ async def receive_custom_date(update: Update, context: ContextTypes.DEFAULT_TYPE
 
     today = _ist_today()
     parsed = parse_custom_date(update.effective_message.text, today)
-    if parsed is None or parsed > today + timedelta(days=MAX_ADVANCE_DAYS):
+    limits = await sync_to_async(TelegramBookingLimits.current, thread_sensitive=True)()
+    if parsed is None or not today <= parsed <= today + timedelta(days=limits.max_advance_days):
         await context.bot.send_message(
             chat_id=update.effective_chat.id,
             text=pick(
                 lang,
-                "कृपया आज से 60 दिन के अंदर की सही तारीख DD-MM या DD/MM में लिखें:",
-                "Please enter a valid date within 60 days as DD-MM or DD/MM:",
+                f"कृपया आज से {limits.max_advance_days} दिन के अंदर की सही तारीख DD-MM या DD-MM-YYYY में लिखें:",
+                f"Please enter a valid date within {limits.max_advance_days} days as DD-MM or DD-MM-YYYY:",
             ),
             reply_markup=cancel_only_keyboard(lang),
         )
@@ -1092,7 +1094,7 @@ def booking_conversation_handler() -> ConversationHandler:
             CallbackQueryHandler(cancel_booking, pattern=r"^book:cancel$"),
         ],
         allow_reentry=True,
-        conversation_timeout=CONVERSATION_TIMEOUT,
+        conversation_timeout=timedelta(minutes=settings.BOT_CONVERSATION_TIMEOUT_MINUTES),
     )
 
 

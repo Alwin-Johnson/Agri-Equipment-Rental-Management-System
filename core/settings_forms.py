@@ -6,7 +6,7 @@ from django.db import transaction
 from django.db.models import Q
 
 from .forms import clean_indian_phone
-from .models import District, MachineType, Operator, Village
+from .models import District, MachineType, Operator, TelegramBookingLimits, Village
 
 STAFF_ROLE_NAMES = ("Owner", "Admin", "Operator", "Mechanic")
 STAFF_ROLE_CHOICES = [(name, name) for name in STAFF_ROLE_NAMES]
@@ -15,7 +15,8 @@ STAFF_ROLE_CHOICES = [(name, name) for name in STAFF_ROLE_NAMES]
 class MachineTypeForm(forms.ModelForm):
     class Meta:
         model = MachineType
-        fields = ["name", "code", "billing_unit", "rate", "needs_rain_to_open", "service_interval_hours"]
+        fields = ["name", "code", "billing_unit", "rate", "needs_rain_to_open", "service_interval_hours", "voice_aliases"]
+        widgets = {"voice_aliases": forms.Textarea(attrs={"rows": 3})}
         labels = {"service_interval_hours": "Service interval (hours)"}
         help_texts = {
             "code": "Short identifier used internally, for example seed-drill.",
@@ -44,7 +45,8 @@ class DistrictForm(forms.ModelForm):
 class VillageForm(forms.ModelForm):
     class Meta:
         model = Village
-        fields = ["name", "district", "lat", "lng"]
+        fields = ["name", "district", "lat", "lng", "voice_aliases"]
+        widgets = {"voice_aliases": forms.Textarea(attrs={"rows": 3})}
         labels = {"lat": "Latitude", "lng": "Longitude"}
         help_texts = {
             "lat": "Indore region is roughly between 21 and 24.",
@@ -59,6 +61,22 @@ class VillageForm(forms.ModelForm):
             if Village.objects.filter(name=name, district=district).exclude(pk=self.instance.pk).exists():
                 self.add_error("name", "This village already exists in the selected district.")
         return data
+
+
+class TelegramBookingLimitsForm(forms.ModelForm):
+    class Meta:
+        model = TelegramBookingLimits
+        fields = ["max_area_acres", "max_advance_days", "max_range_days"]
+        labels = {
+            "max_area_acres": "Maximum field area (acres)",
+            "max_advance_days": "Maximum days in advance",
+            "max_range_days": "Maximum date window (days)",
+        }
+        help_texts = {
+            "max_area_acres": "Applies after converting bigha to acres.",
+            "max_advance_days": "Enter 0 to allow bookings for today only.",
+            "max_range_days": "Maximum days between the start and end dates. Enter 0 for a single day.",
+        }
 
 
 class OperatorFilters(forms.Form):

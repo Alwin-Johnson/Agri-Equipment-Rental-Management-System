@@ -8,13 +8,9 @@ from django.db import transaction
 from django.db.models import Case, IntegerField, Prefetch, Value, When
 from django.utils import timezone
 
-from core.models import Machine
+from core.models import Machine, TelegramBookingLimits
 from .models import Assignment, Booking
 from .status import InvalidTransition, transition
-
-MAX_ADVANCE_DAYS = 60
-MAX_RANGE_DAYS = 14
-MAX_AREA_ACRES = Decimal("200")
 
 STATUS_LABELS_HI = {
     Booking.Status.REQUESTED: "अनुरोध मिला",
@@ -58,6 +54,7 @@ def create_booking_from_bot(
     """Validate and create a farmer booking originating from Telegram."""
     errors = {}
     today = _ist_today()
+    limits = TelegramBookingLimits.current()
 
     if source not in Booking.Source.values:
         source = Booking.Source.TELEGRAM_BUTTONS
@@ -74,8 +71,8 @@ def create_booking_from_bot(
         elif area_unit in Booking.AreaUnit.values:
             acres = area * village.district.bigha_to_acre if area_unit == Booking.AreaUnit.BIGHA else area
             acres_rounded = acres.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-            if acres_rounded > MAX_AREA_ACRES:
-                errors["area_value"] = "The area cannot be more than 200 acres."
+            if acres_rounded > limits.max_area_acres:
+                errors["area_value"] = f"The area cannot be more than {_format_decimal(limits.max_area_acres)} acres."
 
     if area_unit not in Booking.AreaUnit.values:
         errors["area_unit"] = "Choose a valid area unit."
@@ -85,16 +82,16 @@ def create_booking_from_bot(
     else:
         if preferred_from < today:
             errors["preferred_from"] = "The start date must be today or later."
-        elif preferred_from > today + timedelta(days=MAX_ADVANCE_DAYS):
-            errors["preferred_from"] = "Bookings can be made at most 60 days ahead."
+        elif preferred_from > today + timedelta(days=limits.max_advance_days):
+            errors["preferred_from"] = f"Bookings can be made at most {limits.max_advance_days} days ahead."
 
     if preferred_to is None:
         errors["preferred_to"] = "Choose a valid end date."
     elif preferred_from is not None:
         if preferred_to < preferred_from:
             errors["preferred_to"] = "The end date must be on or after the start date."
-        elif (preferred_to - preferred_from).days > MAX_RANGE_DAYS:
-            errors["preferred_to"] = "The date window can be at most 14 days."
+        elif (preferred_to - preferred_from).days > limits.max_range_days:
+            errors["preferred_to"] = f"The date window can be at most {limits.max_range_days} days."
 
     if not Machine.objects.filter(machine_type=machine_type).exclude(status=Machine.Status.RETIRED).exists():
         errors["machine_type"] = "No active machines are available for this equipment type."

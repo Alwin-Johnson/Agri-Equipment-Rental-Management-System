@@ -19,6 +19,9 @@ if NOTIFY_CHANNEL not in {"telegram", "whatsapp"}:
     raise ImproperlyConfigured("NOTIFY_CHANNEL must be telegram or whatsapp")
 
 TELEGRAM_BOT_TOKEN = env("TELEGRAM_BOT_TOKEN", default="").strip()
+BOT_CONVERSATION_TIMEOUT_MINUTES = env.int("BOT_CONVERSATION_TIMEOUT_MINUTES", default=10)
+if BOT_CONVERSATION_TIMEOUT_MINUTES <= 0:
+    raise ImproperlyConfigured("BOT_CONVERSATION_TIMEOUT_MINUTES must be greater than zero")
 WHATSAPP_TOKEN = env("WHATSAPP_TOKEN", default="").strip()
 WHATSAPP_PHONE_NUMBER_ID = env("WHATSAPP_PHONE_NUMBER_ID", default="").strip()
 WHATSAPP_TEMPLATES = env.dict("WHATSAPP_TEMPLATES", default={})

@@ -1,7 +1,7 @@
 from decimal import Decimal
 
 from django.conf import settings
-from django.core.validators import MinValueValidator
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
 
@@ -24,6 +24,9 @@ class Village(models.Model):
     district = models.ForeignKey(District, on_delete=models.PROTECT)
     lat = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
     lng = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+    voice_aliases = models.TextField(
+        blank=True, help_text="Alternative village names and spellings used in voice bookings, one per line.",
+    )
 
     class Meta:
         ordering = ("name", "district", "pk")
@@ -63,6 +66,9 @@ class MachineType(models.Model):
 
     name = models.CharField(max_length=120)
     code = models.SlugField(unique=True)
+    voice_aliases = models.TextField(
+        blank=True, help_text="Equipment names and phrases farmers use in voice bookings, one per line.",
+    )
     billing_unit = models.CharField(max_length=4, choices=BillingUnit)
     rate = models.DecimalField(max_digits=10, decimal_places=2, validators=[MinValueValidator(0)])
     needs_rain_to_open = models.BooleanField(
@@ -77,6 +83,25 @@ class MachineType(models.Model):
 
     def __str__(self):
         return self.name
+
+
+class TelegramBookingLimits(models.Model):
+    max_area_acres = models.DecimalField(
+        max_digits=8, decimal_places=2, default=Decimal("200"), validators=[MinValueValidator(Decimal("0.01"))],
+    )
+    max_advance_days = models.PositiveIntegerField(default=60, validators=[MaxValueValidator(3650)])
+    max_range_days = models.PositiveIntegerField(default=14, validators=[MaxValueValidator(3650)])
+
+    class Meta:
+        verbose_name_plural = "Telegram booking limits"
+        constraints = [models.CheckConstraint(condition=models.Q(id=1), name="one_telegram_booking_limits")]
+
+    @classmethod
+    def current(cls):
+        return cls.objects.filter(pk=1).first() or cls(pk=1)
+
+    def __str__(self):
+        return "Telegram booking limits"
 
 
 class Machine(models.Model):

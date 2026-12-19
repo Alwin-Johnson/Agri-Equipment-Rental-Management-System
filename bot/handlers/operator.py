@@ -45,7 +45,6 @@ START_PICK, START_METER, START_CONFIRM_PHOTO = range(3)
 COMP_PICK, COMP_METER, COMP_CONFIRM_PHOTO, COMP_ACRES, COMP_CONFIRM = range(5)
 BD_PICK, BD_DESC, BD_CONFIRM = range(3)
 
-CONVERSATION_TIMEOUT = timedelta(minutes=10)
 _DEVANAGARI_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
 
 
@@ -951,7 +950,7 @@ def _breakdown_machines_sync(operator_id: int) -> list[dict]:
     machines.sort(key=lambda m: (0 if m.pk in rank else 1, rank.get(m.pk, 0), m.name, m.pk))
     return [
         {"id": m.pk, "label": f"{m.name} ({m.machine_type.name})"}
-        for m in machines[:15]
+        for m in machines
     ]
 
 
@@ -1162,7 +1161,7 @@ def start_job_conversation_handler() -> ConversationHandler:
         },
         fallbacks=_operator_fallbacks(),
         allow_reentry=True,
-        conversation_timeout=CONVERSATION_TIMEOUT,
+        conversation_timeout=timedelta(minutes=settings.BOT_CONVERSATION_TIMEOUT_MINUTES),
     )
 
 
@@ -1191,7 +1190,7 @@ def complete_job_conversation_handler() -> ConversationHandler:
         },
         fallbacks=_operator_fallbacks(),
         allow_reentry=True,
-        conversation_timeout=CONVERSATION_TIMEOUT,
+        conversation_timeout=timedelta(minutes=settings.BOT_CONVERSATION_TIMEOUT_MINUTES),
     )
 
 
@@ -1207,5 +1206,5 @@ def breakdown_conversation_handler() -> ConversationHandler:
         },
         fallbacks=_operator_fallbacks(),
         allow_reentry=True,
-        conversation_timeout=CONVERSATION_TIMEOUT,
+        conversation_timeout=timedelta(minutes=settings.BOT_CONVERSATION_TIMEOUT_MINUTES),
     )
