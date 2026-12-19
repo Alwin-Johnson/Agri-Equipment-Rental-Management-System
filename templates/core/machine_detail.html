@@ -1,89 +1,95 @@
 {% extends "base.html" %}
 {% load ks %}
-{% block title %}{{ machine }} · KhetSaathi{% endblock %}
+{% block title %}{{ machine }} | KhetSaathi{% endblock %}
 {% block content %}
-<div class="page-stack">
-    {% url 'core:machine-edit' machine.pk as edit_url %}
-    <header class="page-header">
-        <div>
-            <h1>{{ machine.name }}</h1>
-            <p>{{ machine.engine_hours|floatformat:"-2g" }} engine hours. {% if row.remaining < 0 %}Service overdue by {{ row.hours|floatformat:"-2" }} h.{% elif row.remaining == 0 %}Service due now.{% else %}Next service in {{ row.remaining|floatformat:"-2" }} h.{% endif %}</p>
-        </div>
-        <a class="btn btn--primary" href="{{ edit_url }}">Edit machine</a>
-    </header>
-    <section class="panel" id="service">
-        <h2 class="panel__title">Machine summary</h2>
-        <dl class="detail-grid">
-            <div><dt>Type</dt><dd>{{ machine.machine_type }}</dd></div>
-            <div><dt>Registration number</dt><dd>{{ machine.registration_no|default:"Not recorded" }}</dd></div>
-            <div><dt>Status</dt><dd>{% include "includes/machine_status.html" %}</dd></div>
-            <div><dt>Engine hours</dt><dd class="num">{{ machine.engine_hours|floatformat:"-2" }} h</dd></div>
-            <div><dt>Hours at last service</dt><dd class="num">{{ machine.last_service_engine_hours|floatformat:"-2" }} h</dd></div>
-            <div><dt>Service meter</dt><dd>{% include "core/service_meter.html" %}</dd></div>
-        </dl>
-        <div class="form-actions">
-            <a href="{% url 'operations:service' machine.pk %}" class="btn btn--primary">Record service</a>
-            <a href="{% url 'operations:breakdown' machine.pk %}" class="btn btn--action">Report breakdown</a>
-            {% if can_fix %}
-                <form method="post" action="{% url 'operations:mark-fixed' machine.pk %}">
-                    {% csrf_token %}<button class="btn btn--action" type="submit">Mark fixed</button>
-                </form>
-            {% endif %}
-        </div>
-    </section>
-    <section class="panel">
-        <h2 class="panel__title">Recent assignments</h2>
-        <ul class="related-list">
-            {% for assignment in assignments %}
-                <li>
-                    <a href="{% url 'bookings:detail' assignment.booking_id %}">{{ assignment.booking.farmer }}</a>
-                    {% if not assignment.is_active %}<span>Previous assignment</span>{% endif %}
-                    <dl class="detail-grid detail-grid--history">
-                        <div><dt>Date</dt><dd>{{ assignment.slot.lower|date:"j M Y"|default:"Open start" }}</dd></div>
-                        <div><dt>Time</dt><dd>{{ assignment.slot|compact_time_range }}</dd></div>
-                        <div><dt>Operator</dt><dd>{{ assignment.operator }}</dd></div>
-                    </dl>
-                </li>
-            {% empty %}<li>No assignments for this machine yet.</li>{% endfor %}
-        </ul>
-    </section>
-    <section class="panel">
-        <h2 class="panel__title">Service history</h2>
-        <ul class="related-list">
-            {% for log in services %}
-                <li>
-                    <strong>{{ log.done_on|date:"j M Y" }}</strong>
-                    <dl class="detail-grid detail-grid--history">
-                        <div><dt>Engine hours</dt><dd class="num">{{ log.engine_hours_at_service|floatformat:"-2" }} h</dd></div>
-                        <div><dt>Cost</dt><dd class="num">{{ log.cost|inr }}</dd></div>
-                    </dl>
-                    {% if log.notes %}<p>{{ log.notes }}</p>{% endif %}
-                </li>
-            {% empty %}<li>No service recorded yet.</li>{% endfor %}
-        </ul>
-    </section>
-    <section class="panel" id="breakdowns">
-        <h2 class="panel__title">Breakdowns</h2>
-        <ul class="related-list">
-            {% for breakdown in breakdowns %}
-                <li><strong>{{ breakdown.description }}</strong><span>{{ breakdown.reported_at|date:"j M Y, g:i A" }}</span>
-                    {% if breakdown.resolved_at %}<span>Fixed {{ breakdown.resolved_at|date:"j M Y" }}</span>{% else %}<span class="status status--open">Open</span>{% endif %}</li>
-            {% empty %}<li>No breakdowns reported.</li>{% endfor %}
-        </ul>
-    </section>
-    <section class="panel">
-        <h2 class="panel__title">Diesel fills</h2>
-        <ul class="related-list">
-            {% for fill in diesel %}
-                <li>
-                    <strong>{{ fill.filled_at|date:"j M Y, g:i A" }}</strong>
-                    <dl class="detail-grid detail-grid--history">
-                        <div><dt>Diesel</dt><dd class="num">{{ fill.litres|floatformat:"-2" }} L</dd></div>
-                        <div><dt>Cost</dt><dd class="num">{{ fill.cost|inr }}</dd></div>
-                    </dl>
-                </li>
-            {% empty %}<li>No diesel fills recorded yet.</li>{% endfor %}
-        </ul>
-    </section>
+<header class="head">
+    <div>
+        <nav class="crumb" aria-label="Breadcrumb"><a href="{% url 'core:machines' %}">Machines</a><span aria-hidden="true">/</span><span>{{ machine.name }}</span></nav>
+        <h1 class="h1">{{ machine.name }}</h1>
+        <p class="head-sub">{% include "includes/machine_status.html" %}<span>{{ machine.machine_type }} · {{ machine.engine_hours|floatformat:"-2" }} engine hours</span></p>
+    </div>
+    <div class="head-actions">
+        <a class="btn" href="{% url 'core:machine-edit' machine.pk %}">Edit machine</a>
+        <button type="button" class="btn" onclick="document.getElementById('breakdown-dialog').showModal()">Report breakdown</button>
+        {% if can_fix %}<form method="post" action="{% url 'operations:mark-fixed' machine.pk %}">{% csrf_token %}<button class="btn" type="submit">Mark fixed</button></form>{% endif %}
+        <button type="button" class="btn btn-primary" onclick="document.getElementById('service-dialog').showModal()">Record service</button>
+    </div>
+</header>
+
+<div class="cols">
+    <div class="col-main">
+        <section id="service" aria-labelledby="meter-h">
+            <div class="sec-head"><h2 id="meter-h" class="h2">Service</h2></div>
+            <div style="padding: 8px 0 4px">{% include "core/service_meter.html" %}</div>
+            <dl class="dl" style="margin-top: 12px">
+                <dt>Engine hours</dt><dd>{{ machine.engine_hours|floatformat:"-2" }} h</dd>
+                <dt>Hours at last service</dt><dd>{{ machine.last_service_engine_hours|floatformat:"-2" }} h</dd>
+                <dt>Service every</dt><dd>{{ machine.machine_type.service_interval_hours|floatformat:"-2" }} h</dd>
+            </dl>
+        </section>
+
+        <section aria-labelledby="asg-h">
+            <div class="sec-head"><h2 id="asg-h" class="h2">Recent assignments</h2></div>
+            {% if assignments %}
+                <div class="tbox">
+                    <table class="t stack">
+                        <thead><tr><th scope="col">Farmer</th><th scope="col">Date</th><th scope="col">Time</th><th scope="col">Operator</th></tr></thead>
+                        <tbody>
+                            {% for assignment in assignments %}
+                                <tr>
+                                    <th scope="row" data-label=""><a class="row-link" href="{% url 'bookings:detail' assignment.booking_id %}">{{ assignment.booking.farmer }}</a>{% if not assignment.is_active %}<span class="sub">Replaced</span>{% endif %}</th>
+                                    <td data-label="Date">{{ assignment.slot.lower|date:"j M Y"|default:"Open start" }}</td>
+                                    <td data-label="Time">{{ assignment.slot|clock_range }}</td>
+                                    <td data-label="Operator">{{ assignment.operator }}</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}<p class="empty">No assignments for this machine yet.</p>{% endif %}
+        </section>
+
+        <section id="breakdowns" aria-labelledby="bd-h">
+            <div class="sec-head"><h2 id="bd-h" class="h2">Breakdowns</h2></div>
+            <ul class="rows">
+                {% for breakdown in breakdowns %}
+                    <li class="row"><span class="row-main">{{ breakdown.description }}<span class="sub">{{ breakdown.reported_at|date:"j M Y, H:i" }}</span></span>
+                        {% if breakdown.resolved_at %}<span class="status"><span class="dot s-ok" aria-hidden="true"></span>Fixed {{ breakdown.resolved_at|date:"j M" }}</span>{% else %}<span class="status"><span class="dot s-danger" aria-hidden="true"></span>Open</span>{% endif %}</li>
+                {% empty %}<li class="empty">No breakdowns reported.</li>{% endfor %}
+            </ul>
+        </section>
+    </div>
+
+    <aside class="col-side">
+        <section aria-labelledby="facts-h">
+            <div class="sec-head"><h2 id="facts-h" class="h2">Machine</h2></div>
+            <dl class="dl">
+                <dt>Type</dt><dd>{{ machine.machine_type }}</dd>
+                <dt>Registration</dt><dd>{{ machine.registration_no|default:"Not recorded" }}</dd>
+                <dt>Status</dt><dd>{% include "includes/machine_status.html" %}</dd>
+            </dl>
+        </section>
+        <section aria-labelledby="svc-h">
+            <div class="sec-head"><h2 id="svc-h" class="h2">Service history</h2></div>
+            <ul class="rows">
+                {% for log in services %}
+                    <li class="row"><span class="row-main">{{ log.done_on|date:"j M Y" }}<span class="sub">At {{ log.engine_hours_at_service|floatformat:"-2" }} h{% if log.notes %} · {{ log.notes }}{% endif %}</span></span><span>{{ log.cost|inr }}</span></li>
+                {% empty %}<li class="empty">No service recorded yet.</li>{% endfor %}
+            </ul>
+        </section>
+        <section aria-labelledby="diesel-h">
+            <div class="sec-head"><h2 id="diesel-h" class="h2">Diesel fills</h2></div>
+            <ul class="rows">
+                {% for fill in diesel %}
+                    <li class="row"><span class="row-main">{{ fill.filled_at|date:"j M Y" }}<span class="sub">{{ fill.litres|floatformat:"-2" }} L</span></span><span>{{ fill.cost|inr }}</span></li>
+                {% empty %}<li class="empty">No diesel fills recorded yet.</li>{% endfor %}
+            </ul>
+        </section>
+    </aside>
 </div>
+
+{% url 'operations:service' machine.pk as service_action %}
+{% include "includes/form_dialog.html" with id="service-dialog" action=service_action title="Record service" text=machine.name dialog_form=service_form save_label="Save service" %}
+{% url 'operations:breakdown' machine.pk as breakdown_action %}
+{% include "includes/form_dialog.html" with id="breakdown-dialog" action=breakdown_action title="Report breakdown" text="The machine is marked broken until you mark it fixed." dialog_form=breakdown_form save_label="Save breakdown" %}
 {% endblock %}

@@ -314,7 +314,7 @@ def test_reminder_pages(office, demo):
     assert office.get(remind).status_code == 405
     initial = office.get(detail)
     assert b"No reminder sent yet" in initial.content
-    assert b'<button class="btn btn--secondary" type="submit">Send reminder</button>' in initial.content
+    assert b'<button class="btn" type="submit">Send reminder</button>' in initial.content
     money = office.get(reverse("billing:list"))
     assert office.post(remind).url == detail
     sent = office.get(detail)
@@ -329,10 +329,8 @@ def test_reminder_pages(office, demo):
     assert b"hasn&#x27;t linked Telegram" in fallback.content
     assert b"Last reminder: previously sent via Telegram just now" in fallback.content
     assert b"sent on Telegram" not in fallback.content
-    actions, summary = fallback.content.split(b'<div class="reminder-actions">', 1)[1].split(b"</div>", 1)
     for label in (b"Send reminder", b"Send on WhatsApp instead"):
-        assert b'<button class="btn btn--secondary" type="submit">' + label + b"</button>" in actions
-    assert summary.lstrip().startswith(b'<p class="reminder-meta">Last reminder:')
+        assert b'<button class="btn" type="submit">' + label + b"</button>" in fallback.content
     NotificationLog.objects.create(
         farmer=farmer, channel=NotificationLog.Channel.TELEGRAM, template_key="booking_confirmed:1",
         status=NotificationLog.Status.SENT, sent_at=timezone.now(),
@@ -346,15 +344,14 @@ def test_reminder_pages(office, demo):
     history = office.get(reverse("core:farmer-detail", args=[farmer.pk]))
     content = history.content.decode()
     assert re.search(
-        r"<strong>Job tomorrow</strong>\s*<time [^>]+>[^<]+</time>\s*"
-        r'<span class="reminder-meta">Telegram</span>\s*'
-        r'<span class="status status--brick">Failed</span>\s*</div>\s*'
-        rf'<form class="message-fallback" method="post" action="{re.escape(action)}">',
+        r'Job tomorrow<span class="sub"><time [^>]+>[^<]+</time> · Telegram</span></span>\s*'
+        r'<span class="status"><span class="dot s-brick" aria-hidden="true"></span>Failed</span>\s*'
+        rf'<form method="post" action="{re.escape(action)}">',
         content,
     )
     assert content.count("Send on WhatsApp instead") == 1
     for tone, label in (("haldi", "Not reachable"), ("leaf", "Sent"), ("leaf", "Opened in WhatsApp")):
-        assert f'<span class="status status--{tone}">{label}</span>' in content
+        assert f'<span class="dot s-{tone}" aria-hidden="true"></span>{label}</span>' in content
 
     target = Path(".preview/notify")
     target.mkdir(parents=True, exist_ok=True)

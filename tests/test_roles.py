@@ -54,7 +54,7 @@ def test_owner_and_admin_access_and_navigation(client, login_user):
     assert b"Settings" in response.content
     assert b"All records" not in response.content
     assert b"Dharti Office" in response.content
-    assert b">Owner</span>" in response.content
+    assert "· Owner</span>" in response.content.decode()
 
     client.force_login(admin)
     assert client.get("/business/").status_code == 403
@@ -64,7 +64,7 @@ def test_owner_and_admin_access_and_navigation(client, login_user):
     assert b'href="/business/"' not in response.content
     assert b"Settings" not in response.content
     assert b"All records" not in response.content
-    assert b">Admin</span>" in response.content
+    assert "· Admin</span>" in response.content.decode()
 
     admin.is_staff = True
     admin.save(update_fields=["is_staff"])

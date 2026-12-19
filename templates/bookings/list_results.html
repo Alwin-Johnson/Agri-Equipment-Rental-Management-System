@@ -1,36 +1,28 @@
-{% load rain %}
-<section id="results" class="panel" aria-labelledby="booking-results-title" aria-live="polite">
-    {% with count=page.paginator.count %}
-        <h2 id="booking-results-title" class="panel__title">{{ count }} {% if open_bookings %}open {% endif %}booking{{ count|pluralize }}</h2>
-    {% endwith %}
-    <nav class="booking-chips" aria-label="Filter by status">
-        {% for label, count, url, active in chips %}
-            <a class="btn btn--action" href="{{ url }}"{% if active %} aria-current="true"{% endif %}>{{ label }} <span class="num">{{ count }}</span></a>
-        {% endfor %}
-    </nav>
+{% load ks rain %}
+<section id="results" aria-label="Bookings" aria-live="polite">
+    {% include "includes/result_count.html" %}
     {% if page.object_list %}
-        <table class="data-table data-table--compact" aria-labelledby="booking-results-title">
-            <thead><tr>
-                <th scope="col">Farmer</th><th scope="col">Machine type</th>
-                <th scope="col" class="data-table__number">Area</th><th scope="col">Preferred dates</th>
-                <th scope="col">Status</th><th scope="col">Source</th>
-            </tr></thead>
-            <tbody>
-                {% for booking in page %}
-                    <tr>
-                        <td class="data-table__primary"><a href="{% url 'bookings:detail' booking.pk %}">{{ booking.farmer }}</a><span class="panel__secondary data-table__desktop">{{ booking.village.name }}</span></td>
-                        <td class="data-table__desktop">{{ booking.machine_type }}</td>
-                        <td class="data-table__number data-table__desktop">{{ booking.area_value|floatformat:"-2" }} {{ booking.get_area_unit_display }}<span class="panel__secondary data-table__desktop">{{ booking.area_acres|floatformat:"-2" }} acres</span></td>
-                        <td class="data-table__facts">
-                            <span class="data-table__mobile">{{ booking.machine_type }}, {{ booking.area_acres|floatformat:2 }} acres, {% if booking.preferred_from == booking.preferred_to %}{{ booking.preferred_from|date:"j M" }}{% elif booking.preferred_from|date:"Ym" == booking.preferred_to|date:"Ym" %}{{ booking.preferred_from|date:"j" }}–{{ booking.preferred_to|date:"j M" }}{% else %}{{ booking.preferred_from|date:"j M" }} – {{ booking.preferred_to|date:"j M" }}{% endif %}</span>
-                            <span class="data-table__desktop">{{ booking.preferred_from|date:"j M Y" }} – {{ booking.preferred_to|date:"j M Y" }}</span>
-                        </td>
-                        <td class="data-table__status">{% include "includes/booking_status.html" %}{% rain_for booking rain_by_village as rain %}{% if rain.chip %} <span class="status status--haldi">Waiting for rain · {{ rain.mm|floatformat:"-1" }}/{{ rain.threshold|floatformat:"-1" }} mm</span>{% endif %}</td>
-                        <td class="data-table__desktop">{{ booking.get_source_display }}</td>
-                    </tr>
-                {% endfor %}
-            </tbody>
-        </table>
+        <div class="tbox">
+            <table class="t stack">
+                <thead><tr>
+                    <th scope="col">Farmer</th><th scope="col">Machine type</th>
+                    <th scope="col" class="r">Area</th><th scope="col">Dates</th>
+                    <th scope="col">Status</th><th scope="col">Source</th>
+                </tr></thead>
+                <tbody>
+                    {% for booking in page %}
+                        <tr>
+                            <th scope="row" data-label=""><a class="row-link" href="{% url 'bookings:detail' booking.pk %}">{{ booking.farmer }}</a><span class="sub">{{ booking.village.name }}</span></th>
+                            <td data-label="Machine type">{{ booking.machine_type }}</td>
+                            <td data-label="Area" class="r">{{ booking.area_acres|floatformat:"-2" }} ac{% if booking.area_unit == "BIGHA" %}<span class="sub">{{ booking.area_value|floatformat:"-2" }} bigha</span>{% endif %}</td>
+                            <td data-label="Dates">{{ booking|date_range }}</td>
+                            <td data-label="Status">{% include "includes/booking_status.html" %}{% rain_for booking rain_by_village as rain %}{% if rain.chip %}<span class="sub">Waiting for rain · {{ rain.mm|floatformat:"-1" }}/{{ rain.threshold|floatformat:"-1" }} mm</span>{% endif %}</td>
+                            <td data-label="Source" class="help">{{ booking.get_source_display }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
         {% include "includes/pagination.html" %}
     {% else %}{% include "includes/empty_results.html" %}{% endif %}
 </section>

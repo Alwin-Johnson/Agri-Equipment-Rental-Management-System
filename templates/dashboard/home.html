@@ -1,36 +1,31 @@
 {% extends "base.html" %}
-{% load ks l10n contact %}
+{% load ks contact %}
 
 {% block title %}Today | KhetSaathi{% endblock %}
 
 {% block content %}
 <div class="today">
-    <div class="hero">
-        <h1 class="hero__title">
+    <header>
+        <span class="eyebrow">{{ opened_at|date:"l, j F" }}</span>
+        <h1 class="h1">
             {% if not machine_rows %}
                 No work booked today. Start by setting up your business below.
             {% else %}
                 {% if assignments %}{{ assignments|length }} job{{ assignments|length|pluralize }} today.{% else %}No work booked today.{% endif %}
-                {% if machines_needing_attention %}{{ machines_needing_attention }} machine{{ machines_needing_attention|pluralize }} need{{ machines_needing_attention|pluralize:"s," }} attention.{% elif all_machines_ready %}All machines are ready.{% else %}Machines are in service.{% endif %}
+                {% if machines_needing_attention %}{{ machines_needing_attention }} machine{{ machines_needing_attention|pluralize }} need{{ machines_needing_attention|pluralize:"s," }} attention.{% elif all_machines_ready %}All machines are ready.{% endif %}
             {% endif %}
         </h1>
-    </div>
+    </header>
 
     {% if setup_steps %}
-        <section class="panel" aria-labelledby="setup-title">
-            <h2 id="setup-title" class="panel__title">Set up KhetSaathi</h2>
-            <ol class="checklist">
+        <section aria-labelledby="setup-title">
+            <div class="sec-head"><h2 id="setup-title" class="h2">Set up KhetSaathi</h2></div>
+            <ol class="rows">
                 {% for done, sentence, action, url in setup_steps %}
-                    <li class="checklist__item">
-                        <div class="checklist__label">
-                            <span class="checklist__step{% if done %} checklist__step--done{% endif %}" aria-hidden="true">
-                                {% if done %}✓{% else %}{{ forloop.counter }}{% endif %}
-                            </span>
-                            <span>{% if done %}<span class="visually-hidden">Done. </span>{% endif %}{{ sentence }}</span>
-                        </div>
-                        {% if action != "All records" or office_role == "Owner" and user.is_staff %}
-                            <a class="btn btn--action checklist__action" href="{{ url }}">{{ action }}</a>
-                        {% endif %}
+                    <li class="attn">
+                        <span class="dot {% if done %}s-ok{% else %}s-idle{% endif %}" aria-hidden="true"></span>
+                        <span>{% if done %}<span class="visually-hidden">Done. </span>{% endif %}{{ forloop.counter }}. {{ sentence }}</span>
+                        {% if action != "All records" or office_role == "Owner" and user.is_staff %}<a class="link" href="{{ url }}">{{ action }}</a>{% endif %}
                     </li>
                 {% endfor %}
             </ol>
@@ -38,106 +33,82 @@
     {% endif %}
 
     {% if machine_rows and not setup_steps %}
-        <section class="panel panel--flat{% if not has_alerts %} empty-state{% endif %}" aria-labelledby="attention-title">
-            <h2 id="attention-title" class="panel__title">Needs attention</h2>
-            {% if has_alerts %}
-                <ul class="attention-list">
-                    {% for label, severity, alerts in attention_groups %}
-                        {% for sentence, action, url in alerts %}
-                            <li class="attention-item">
-                                <p class="attention-item__message num">
-                                    <span aria-hidden="true" class="attention-item__dot{% if severity == 'brick' %} attention-item__dot--urgent{% endif %}"></span>
-                                    <span><span class="visually-hidden">{{ label }}. </span>{{ sentence }}</span>
-                                </p>
-                                <a class="btn btn--action attention-item__action" href="{{ url }}">{{ action }}</a>
-                            </li>
-                        {% endfor %}
+        <section aria-labelledby="attention-title">
+            <div class="sec-head"><h2 id="attention-title" class="h2">Needs attention</h2></div>
+            {% if alerts %}
+                <ul class="rows">
+                    {% for sentence, action, url, tone in alerts|slice:":3" %}
+                        <li class="attn"><span class="dot s-{{ tone }}" aria-hidden="true"></span><span>{{ sentence }}</span><a class="link" href="{{ url }}">{{ action }}</a></li>
                     {% endfor %}
                 </ul>
+                {% if alerts|length > 3 %}
+                    <details class="more-alerts">
+                        <summary class="link-btn">{{ alerts|length|add:"-3" }} more</summary>
+                        <ul class="rows">
+                            {% for sentence, action, url, tone in alerts|slice:"3:" %}
+                                <li class="attn"><span class="dot s-{{ tone }}" aria-hidden="true"></span><span>{{ sentence }}</span><a class="link" href="{{ url }}">{{ action }}</a></li>
+                            {% endfor %}
+                        </ul>
+                    </details>
+                {% endif %}
             {% else %}
-                <p class="panel__note">Nothing needs attention. Machines are fine and no payments are overdue.</p>
+                <p class="empty">Nothing needs attention. Machines are fine and no payments are overdue.</p>
             {% endif %}
         </section>
     {% endif %}
 
-    <section class="panel" aria-labelledby="work-title">
-        <h2 id="work-title" class="panel__title">Today's work</h2>
+    <section aria-labelledby="work-title">
+        <div class="sec-head"><h2 id="work-title" class="h2">Today's work</h2><a class="link" href="{% url 'schedule:board' %}?view=day">Open schedule</a></div>
         {% if assignments %}
-            <ul class="work-list">
+            <ul class="rows">
                 {% for assignment in assignments %}
                     {% with booking=assignment.booking %}
-                        <li>
-                            <a href="{% url 'bookings:detail' booking.pk %}" class="work-row">
-                                {% with slot=assignment.slot %}
-                                    <span class="work-row__time num">{% if slot.lower or slot.upper %}<time datetime="{{ slot.lower|default:slot.upper|date:'c' }}">{{ slot|compact_time_range }}</time>{% else %}{{ slot|compact_time_range }}{% endif %}</span>
-                                {% endwith %}
-                                <span class="work-row__detail"><strong>{{ booking.farmer }}</strong><span class="panel__secondary">{{ booking.village.name }}</span></span>
-                                <span class="work-row__detail">{{ assignment.machine }}<span class="panel__secondary">{{ assignment.operator }}</span></span>
-                                <span class="work-row__acres num">{{ booking.area_acres|floatformat:"-2" }} acre{{ booking.area_acres|pluralize }}</span>
-                                {% include "includes/booking_status.html" %}
-                            </a>
-                            {% contact_actions booking.farmer booking assignment %}
+                        <li class="job">
+                            <span class="job-time">{% if assignment.slot.lower %}<time datetime="{{ assignment.slot.lower|date:'c' }}">{{ assignment.slot|clock_range }}</time>{% else %}{{ assignment.slot|clock_range }}{% endif %}</span>
+                            <a class="job-who" href="{% url 'bookings:detail' booking.pk %}"><strong>{{ booking.farmer }}</strong><span class="sub">{{ booking.village.name }}</span></a>
+                            <span class="job-what">{{ assignment.machine }}<span class="sub">{{ assignment.operator }}</span></span>
+                            {% include "includes/booking_status.html" %}
+                            <span class="job-contact">{% contact_actions booking.farmer booking assignment compact=True %}</span>
                         </li>
                     {% endwith %}
                 {% endfor %}
             </ul>
         {% else %}
-            <div class="panel__actions">
-                <p>No work booked for today.</p>
-                <a class="btn btn--primary" href="{% url 'bookings:new' %}">New booking</a>
-            </div>
+            <div class="empty-state"><p>No work booked for today.</p><div class="head-actions"><a class="btn btn-primary" href="{% url 'bookings:new' %}">New booking</a></div></div>
         {% endif %}
     </section>
 
     {% if not setup_steps %}
-        <section class="panel panel--flat" aria-labelledby="machines-title">
-            <h2 id="machines-title" class="panel__title">Machines</h2>
-            {% if machine_rows %}
-                <ul class="machine-list">
-                    {% for row in machine_rows %}
-                        <li class="machine-row">
-                            <div class="machine-row__detail"><strong>{{ row.machine.name }}</strong><span class="panel__secondary">{{ row.machine.machine_type }}</span></div>
-                            {% include "includes/machine_status.html" %}
-                            <div class="machine-row__service num">
-                                <span>
-                                    {% if row.remaining < 0 %}Service overdue by {{ row.hours|floatformat:"-2" }} hour{{ row.hours|pluralize }}
-                                    {% elif row.remaining == 0 %}Service due now
-                                    {% else %}Service in {{ row.remaining|floatformat:"-2" }} hour{{ row.remaining|pluralize }}{% endif %}
-                                </span>
-                                <div class="meter{% if row.remaining <= 0 %} meter--over{% elif row.remaining < 20 %} meter--soon{% endif %}"
-                                     style="--used: {{ row.used_pct|unlocalize }}%"
-                                     role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ row.used_pct|unlocalize }}"
-                                     aria-label="Service interval used for {{ row.machine }}">
-                                    <div class="meter__fill"></div>
-                                </div>
-                            </div>
-                        </li>
-                    {% endfor %}
-                </ul>
-            {% else %}
-                <div class="panel__actions">
-                    <p>No machines yet.</p>
-                    <a class="btn btn--primary" href="{% url 'core:machine-new' %}">Add a machine</a>
-                </div>
-            {% endif %}
-        </section>
+        <div class="today-pair">
+            <section aria-labelledby="money-title">
+                <h2 id="money-title" class="h2">Money to collect</h2>
+                {% if money.total %}
+                    <p class="big" style="margin: 12px 0 4px">{{ money.total|inr }}</p>
+                    <p class="help" style="margin-bottom: 12px">From {{ money.farmer_count }} farmer{{ money.farmer_count|pluralize }}.{% if money.overdue %} <a class="danger-text" href="{{ money.overdue_url }}">{{ money.overdue|inr }} overdue.</a>{% endif %}</p>
+                    <a class="link" href="{% url 'billing:list' %}">Open Money</a>
+                {% else %}
+                    <p class="empty" style="margin-top: 8px">No money waiting to be collected.</p>
+                {% endif %}
+            </section>
 
-        <section class="panel panel--flat" aria-labelledby="money-title">
-            <h2 id="money-title" class="panel__title">Money to collect</h2>
-            {% if money.total %}
-                <p class="money-summary num"><strong>{{ money.total|inr }}</strong> to collect from {{ money.farmer_count }} farmer{{ money.farmer_count|pluralize }}. <strong {% if money.overdue %}class="money-summary__overdue"{% endif %}>{{ money.overdue|inr }}</strong> of it is overdue.</p>
-                <ul class="village-dues">
-                    {% for village, amount in money.villages %}
-                        <li class="village-dues__item">
-                            <span>{{ village.name }}</span>
-                            <span class="village-dues__amount num">{{ amount|inr }}</span>
-                        </li>
-                    {% endfor %}
-                </ul>
-            {% else %}
-                <p class="panel__note">No money waiting to be collected.</p>
-            {% endif %}
-        </section>
+            <section aria-labelledby="machines-title">
+                <div class="sec-head"><h2 id="machines-title" class="h2">Due for service</h2><a class="link" href="{% url 'core:machines' %}">All {{ machine_rows|length }} machines</a></div>
+                {% if service_rows %}
+                    <ul class="rows">
+                        {% for row in service_rows %}
+                            <li class="due-row">
+                                <a class="row-link" href="{% url 'core:machine-detail' row.machine.pk %}">{{ row.machine.name }}</a>
+                                <span class="{% if row.remaining <= 0 %}danger-text{% elif row.remaining <= 20 %}warn-text{% else %}help{% endif %}">
+                                    {% if row.remaining < 0 %}Overdue by {{ row.hours|floatformat:"-2" }} h{% elif row.remaining == 0 %}Due now{% else %}In {{ row.remaining|floatformat:"-2" }} h{% endif %}
+                                </span>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                {% else %}
+                    <div class="empty-state"><p>No machines yet.</p><div class="head-actions"><a class="btn btn-primary" href="{% url 'core:machine-new' %}">Add a machine</a></div></div>
+                {% endif %}
+            </section>
+        </div>
     {% endif %}
 </div>
 {% endblock %}

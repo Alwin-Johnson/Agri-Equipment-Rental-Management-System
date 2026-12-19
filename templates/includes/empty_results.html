@@ -1,4 +1,8 @@
-<div class="panel__actions">
+<div class="empty-state">
+    <strong>{% if has_filters %}Nothing matches{% else %}Nothing here yet{% endif %}</strong>
     <p>{{ empty_message }}</p>
-    {% if action_url %}<a class="btn btn--primary" href="{{ action_url }}">{{ action_label }}</a>{% endif %}
+    <div class="head-actions">
+        {% if has_filters %}<a class="btn" href="{{ request.path }}">Clear search and filters</a>{% endif %}
+        {% if action_url %}<a class="btn" href="{{ action_url }}">{{ action_label }}</a>{% endif %}
+    </div>
 </div>

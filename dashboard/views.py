@@ -148,11 +148,13 @@ def home(request):
         "machine_rows": rows,
         "machines_needing_attention": len(attention_ids),
         "all_machines_ready": all(row["machine"].status == Machine.Status.AVAILABLE for row in rows),
-        "attention_groups": (("Overdue or broken", "brick", urgent), ("Due soon", "haldi", soon)),
-        "has_alerts": bool(urgent or soon),
+        "service_rows": sorted(rows, key=lambda row: row["remaining"])[:5],
+        "alerts": [(*alert, "danger") for alert in urgent] + [(*alert, "warn") for alert in soon],
         "money": money,
     })
 
+
+BUSINESS_TABS = {"overview": "Overview", "machines": "Machines", "pay": "Operator pay", "loans": "Loans and subsidy"}
 
 
 @owner_required
@@ -161,8 +163,12 @@ def business(request):
     period = request.GET.get("period", "week")
     if period not in PERIODS:
         period = "week"
+    tab = request.GET.get("tab")
+    if tab not in BUSINESS_TABS:
+        tab = "overview"
     return render(request, "dashboard/business.html", {
         **business_report(timezone.localdate(), period),
+        "tab": tab, "tabs": BUSINESS_TABS.items(),
         "period": period,
         "periods": PERIODS.items(),
         "period_label": PERIODS[period],

@@ -1,15 +1,14 @@
 {% extends "base.html" %}
-{% block title %}Cancel booking · KhetSaathi{% endblock %}
+{% block title %}Cancel booking | KhetSaathi{% endblock %}
 {% block content %}
-<div class="page-stack">
-    {% include "includes/page_header.html" with heading="Cancel booking" %}
-    <section class="panel">
-        <p>Cancel the {{ booking.machine_type }} booking for {{ booking.farmer }} in {{ booking.village.name }}? Any reserved machine and operator time will be freed.</p>
-        <form class="form-actions" method="post">
-            {% csrf_token %}
-            <button type="submit" class="btn btn--danger">Yes, cancel booking</button>
-            <a class="btn btn--action" href="{% url 'bookings:detail' booking.pk %}">Keep booking</a>
-        </form>
-    </section>
+{% url 'bookings:detail' booking.pk as booking_url %}
+{% include "includes/page_header.html" with heading="Cancel booking" crumb_url=booking_url crumb_label=booking.farmer crumb_here="Cancel" %}
+<div class="form">
+    <p>Cancel the {{ booking.machine_type }} booking for {{ booking.farmer }} in {{ booking.village.name }}? Any reserved machine and operator time will be freed.</p>
+    <form class="form-foot" method="post">
+        {% csrf_token %}
+        <a class="btn" href="{{ booking_url }}">Keep booking</a>
+        <button type="submit" class="btn btn-danger">Yes, cancel booking</button>
+    </form>
 </div>
 {% endblock %}

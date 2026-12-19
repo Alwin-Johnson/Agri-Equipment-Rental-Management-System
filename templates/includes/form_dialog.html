@@ -1,0 +1,11 @@
+<dialog class="dialog" id="{{ id }}" aria-labelledby="{{ id }}-title">
+    <form class="dialog-body" method="post" action="{{ action }}">
+        {% csrf_token %}
+        <div><h2 id="{{ id }}-title">{{ title }}</h2>{% if text %}<p class="help" style="margin-top: 4px">{{ text }}</p>{% endif %}</div>
+        <div class="form-narrow">{% include "includes/fields.html" with form=dialog_form %}</div>
+        <div class="dialog-foot">
+            <button type="button" class="btn" onclick="this.closest('dialog').close()">Cancel</button>
+            <button type="submit" class="btn btn-primary">{{ save_label }}</button>
+        </div>
+    </form>
+</dialog>

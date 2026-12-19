@@ -1,22 +1,55 @@
 {% extends "includes/list_page.html" %}
 {% load ks %}
-{% block overview %}
-    <section class="panel">
-        <p class="money-summary num"><strong>{{ money.total|inr }}</strong> to collect from {{ money.farmer_count }} farmer{{ money.farmer_count|pluralize }}. <strong{% if money.overdue %} class="money-summary__overdue"{% endif %}>{{ money.overdue|inr }}</strong> of it is overdue.</p>
-        <form class="panel__actions" method="post" action="{% url 'billing:remind-due' %}">
-            {% csrf_token %}
-            <button class="btn btn--secondary" type="submit"{% if not due_count %} disabled{% endif %}>Send due reminders now ({{ due_count }})</button>
-        </form>
-    </section>
+{% block head_actions %}
+    <form method="post" action="{% url 'billing:remind-due' %}">
+        {% csrf_token %}
+        <button class="btn btn-primary" type="submit"{% if not due_count %} disabled{% endif %}>
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 3 10 14M21 3l-7 18-4-7-7-4 18-7"/></svg>Send due reminders now ({{ due_count }})
+        </button>
+    </form>
 {% endblock %}
-{% block results %}{% include "billing/list_results.html" %}{% endblock %}
-{% block related %}
-    <section class="panel">
-        <h2 class="panel__title">Dues by village</h2>
-        <ul class="village-dues">
-            {% for village, amount in money.villages %}
-                <li class="village-dues__item"><a href="?village={{ village.pk }}">{{ village.name }}</a><span class="village-dues__amount num">{{ amount|inr }}</span></li>
-            {% empty %}<li>No unpaid balances to collect.</li>{% endfor %}
-        </ul>
+{% block overview %}
+    <section class="stats" aria-label="Money in numbers">
+        <div class="stat"><span class="stat-label">To collect</span><span class="stat-value">{{ money.total|inr }}</span></div>
+        <div class="stat"><span class="stat-label">From</span><span class="stat-value">{{ money.farmer_count }} farmer{{ money.farmer_count|pluralize }}</span></div>
+        <div class="stat"><span class="stat-label">Overdue</span><span class="stat-value{% if money.overdue %} danger-text{% endif %}">{{ money.overdue|inr }}</span></div>
+        <div class="stat"><span class="stat-label">Unpaid bills</span><span class="stat-value">{{ money.bill_count }}</span></div>
     </section>
+    <nav class="tabs" aria-label="Money sections">
+        <a href="{{ request.path }}"{% if tab == "bills" %} aria-current="page"{% endif %}>Bills</a>
+        <a href="{{ request.path }}?view=dues"{% if tab == "dues" %} aria-current="page"{% endif %}>Dues by village</a>
+    </nav>
+{% endblock %}
+{% block toolbar %}{% if tab == "bills" %}{{ block.super }}{% endif %}{% endblock %}
+{% block results %}
+    {% if tab == "dues" %}
+        <section aria-label="Dues by village">
+            <p class="count">{{ money.village_rows|length }} village{{ money.village_rows|length|pluralize }}</p>
+            {% if money.village_rows %}
+                <div class="tbox">
+                    <table class="t stack">
+                        <thead><tr>
+                            <th scope="col">Village</th><th scope="col" class="r">Farmers</th><th scope="col" class="r">Unpaid bills</th>
+                            <th scope="col" class="r">Overdue</th><th scope="col" class="r">To collect</th>
+                        </tr></thead>
+                        <tbody>
+                            {% for row in money.village_rows %}
+                                <tr>
+                                    <th scope="row" data-label=""><a class="row-link" href="{{ request.path }}?village={{ row.village.pk }}">{{ row.village.name }}</a></th>
+                                    <td data-label="Farmers" class="r">{{ row.farmers }}</td>
+                                    <td data-label="Unpaid bills" class="r">{{ row.bills }}</td>
+                                    <td data-label="Overdue" class="r{% if row.overdue %} danger-text{% else %} help{% endif %}">{% if row.overdue %}{{ row.overdue|inr }}{% else %}—{% endif %}</td>
+                                    <td data-label="To collect" class="r"><strong>{{ row.total|inr }}</strong></td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}
+                <div class="empty-state"><p>No unpaid balances to collect.</p></div>
+            {% endif %}
+        </section>
+    {% else %}
+        {% include "billing/list_results.html" %}
+    {% endif %}
 {% endblock %}

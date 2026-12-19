@@ -6,8 +6,8 @@ from .models import Bill, Payment
 
 class BillFilters(forms.Form):
     status = forms.ChoiceField(choices=[
-        ("unpaid", "Unpaid"), ("all", "All statuses"), *Bill.Status.choices,
-    ], required=False)
+        ("unpaid", "Unpaid"), ("all", "All"), *Bill.Status.choices,
+    ], required=False, widget=forms.RadioSelect)
     overdue = forms.BooleanField(label="Overdue only", required=False)
     village = forms.ModelChoiceField(queryset=Village.objects.all(), empty_label="All villages", required=False)
     q = forms.CharField(label="Search", required=False, widget=forms.TextInput(attrs={"type": "search", "placeholder": "Name or phone"}))

@@ -18,7 +18,7 @@ TRAVEL_HELP = f"Leave blank to work it out from the distance ({TRAVEL_SPEED_KMH:
 
 class BookingFilters(forms.Form):
     q = forms.CharField(label="Search", required=False, widget=forms.TextInput(attrs={"type": "search", "placeholder": "Name or phone"}))
-    status = forms.ChoiceField(choices=[("", "Open (default)"), ("all", "All statuses"), *Booking.Status.choices], required=False, widget=forms.HiddenInput)
+    status = forms.ChoiceField(choices=[("", "All"), *Booking.Status.choices], required=False, widget=forms.RadioSelect)
     machine_type = forms.ModelChoiceField(queryset=MachineType.objects.all(), empty_label="All types", required=False)
     village = forms.ModelChoiceField(queryset=Village.objects.all(), empty_label="All villages", required=False)
     date_from = forms.DateField(label="From date", required=False, widget=forms.DateInput(attrs={"type": "date"}))

@@ -17,6 +17,7 @@ from notifications.messages import normalize_phone, whatsapp_url
 from notifications.models import NotificationLog
 from notifications.presentation import HANDOFF_PREFIX
 from notifications.service import message_label
+from operations.forms import BreakdownForm, ServiceForm
 from .forms import FarmerFilters, FarmerForm, MachineFilters, MachineForm
 from .machine_status import machine_row
 from .models import Farmer, Machine, MachineType
@@ -73,6 +74,8 @@ def machine_detail(request, pk):
         "services": machine.servicelog_set.all()[:10], "breakdowns": machine.breakdown_set.all()[:10],
         "diesel": machine.dieselfill_set.all()[:10],
         "can_fix": machine.status == Machine.Status.BROKEN or machine.breakdown_set.filter(resolved_at__isnull=True).exists(),
+        "service_form": ServiceForm(initial={"done_on": timezone.localdate(), "engine_hours_at_service": machine.engine_hours}),
+        "breakdown_form": BreakdownForm(),
     })
 
 
@@ -125,6 +128,9 @@ def farmer_edit(request, pk=None):
 def farmer_detail(request, pk):
     farmer = get_object_or_404(Farmer.objects.select_related("village__district"), pk=pk)
     bills = list(with_balances(farmer.bill_set.all()))
+    today = timezone.localdate()
+    for bill in bills:
+        bill.overdue = bill.status in UNPAID and bill.outstanding > 0 and bill.due_date < today
     history = farmer.notificationlog_set.all()[:10]
     fallback_log = None
     if normalize_phone(farmer.phone):

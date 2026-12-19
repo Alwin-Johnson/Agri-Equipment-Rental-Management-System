@@ -1,22 +1,23 @@
 {% load ks contact %}
-<section id="results" class="panel" aria-label="Farmer results" aria-live="polite">
+<section id="results" aria-label="Farmers" aria-live="polite">
+    {% include "includes/result_count.html" with noun="farmer" %}
     {% if page.object_list %}
-        <table class="data-table data-table--compact">
-            <caption>Farmer directory</caption>
-            <thead><tr><th scope="col">Farmer</th><th scope="col">Phone</th><th scope="col">Village</th><th scope="col">Telegram linked</th><th scope="col" class="data-table__number">Money owed</th></tr></thead>
-            <tbody>
-                {% for farmer in page %}
-                    <tr>
-                        <td class="data-table__primary"><a href="{% url 'core:farmer-detail' farmer.pk %}">{{ farmer }}</a>
-                            {% if farmer.is_sarpanch %}<span class="tag">Sarpanch</span>{% endif %}</td>
-                        <td class="data-table__facts"><span class="data-table__mobile">{{ farmer.village.name }}, </span><span class="num">{{ farmer.phone }}</span>{% contact_actions farmer compact=True %}</td>
-                        <td class="data-table__desktop">{{ farmer.village.name }}</td>
-                        <td class="data-table__desktop">{{ farmer.telegram_chat_id|yesno:"Yes,No" }}</td>
-                        <td class="data-table__number data-table__amount">{{ farmer.owed|inr }}</td>
-                    </tr>
-                {% endfor %}
-            </tbody>
-        </table>
+        <div class="tbox">
+            <table class="t stack">
+                <thead><tr><th scope="col">Farmer</th><th scope="col">Phone</th><th scope="col">Telegram</th><th scope="col" class="r">Owes</th><th scope="col"><span class="visually-hidden">Contact</span></th></tr></thead>
+                <tbody>
+                    {% for farmer in page %}
+                        <tr>
+                            <th scope="row" data-label=""><a class="row-link" href="{% url 'core:farmer-detail' farmer.pk %}">{{ farmer }}</a>{% if farmer.is_sarpanch %} <span class="tag">Sarpanch</span>{% endif %}<span class="sub">{{ farmer.village.name }}</span></th>
+                            <td data-label="Phone">{{ farmer.phone }}</td>
+                            <td data-label="Telegram"><span class="status"><span class="dot {% if farmer.telegram_chat_id %}s-ok{% else %}s-idle{% endif %}" aria-hidden="true"></span>{{ farmer.telegram_chat_id|yesno:"Linked,Not linked" }}</span></td>
+                            <td data-label="Owes" class="r">{% if farmer.owed %}<strong>{{ farmer.owed|inr }}</strong>{% else %}<span class="help">—</span>{% endif %}</td>
+                            <td data-label="" class="actions">{% contact_actions farmer compact=True %}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
         {% include "includes/pagination.html" %}
     {% else %}{% include "includes/empty_results.html" %}{% endif %}
 </section>

@@ -1,1 +1,1 @@
-<span class="status status--{{ bill.status|lower }}">{{ bill.get_status_display }}</span>
+{% if bill.overdue %}<span class="status"><span class="dot s-overdue" aria-hidden="true"></span>Overdue</span>{% else %}<span class="status"><span class="dot s-{{ bill.status|lower }}" aria-hidden="true"></span>{% if bill.status == "ISSUED" %}Unpaid{% else %}{{ bill.get_status_display }}{% endif %}</span>{% endif %}

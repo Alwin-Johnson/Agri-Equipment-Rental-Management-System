@@ -1,7 +1,5 @@
 from collections import defaultdict
 from datetime import timedelta
-from itertools import groupby
-from math import ceil, floor
 
 from django import forms
 from django.db.backends.postgresql.psycopg_any import DateTimeTZRange
@@ -12,20 +10,28 @@ from django.utils import timezone
 from django.views.decorators.http import require_safe
 
 from core.machine_status import machine_row
-from core.models import Machine, Operator
+from config.page_views import filter_pills
+from core.models import Machine, MachineType, Operator
 from core.roles import staff_required
 from operations.models import Breakdown
-from .models import Assignment, Booking
+from .models import Assignment
 from .queue import unassigned_bookings
 from .scheduling import (
     CLOSE_HOUR, HOUR, OPEN_HOUR, UNAVAILABLE, day_window,
-    day_label, free_gaps, machine_available, range_label, schedule_bar, slot_windows, time_label, week_days,
+    day_label, free_gaps, machine_available, range_label, time_label,
 )
 
 
 class ScheduleParams(forms.Form):
-    start = forms.DateField(required=False)
     date = forms.DateField(required=False)
+
+
+class ScheduleFilters(forms.Form):
+    machine_type = forms.ModelChoiceField(queryset=MachineType.objects.all(), empty_label="All types", required=False)
+    machine = forms.ModelChoiceField(
+        queryset=Machine.objects.exclude(status=Machine.Status.RETIRED).order_by("name"), empty_label="All machines", required=False,
+    )
+    operator = forms.ModelChoiceField(queryset=Operator.objects.filter(is_active=True), empty_label="All operators", required=False)
 
 
 class PickParams(forms.Form):
@@ -60,70 +66,122 @@ def assignments_in_window(left, right):
     )
 
 
-def timeline_position(start, end, window):
-    left, right = window
-    first = (max(start or left, left) - left) / (HOUR / 2)
-    last = (min(end or right, right) - left) / (HOUR / 2)
-    column = floor(first)
-    span = ceil(last) - column
-    # Grid columns define the span. Insets keep off-grid times aligned.
-    return {
-        "column": column + 1,
-        "span": span,
-        "before": round(100 * (first - column) / span, 6),
-        "after": round(100 * (ceil(last) - last) / span, 6),
-    }
+def make_cell(day, assignments, machine, available):
+    """Free gaps of an hour or more on one machine, as assign links."""
+    links = [
+        {"url": assign_here(machine, start), "start": start, "end": end,
+         "label": f"Assign {machine} from {time_label(start)} to {time_label(end)}"}
+        for start, end in free_gaps(day_window(day), assignments, available=available)
+        if end - start >= HOUR
+    ]
+    return {"day": day, "links": links}
 
 
-def display_range(start, end, *, compact):
-    if not start or not end:
-        return "Open time"
-    first, last = time_label(start), time_label(end)
-    if compact:
-        first, last = (value.replace(":00 ", " ") for value in (first, last))
-    if first[-2:] == last[-2:]:
-        first = first[:-3]
-    return f"{first}–{last}"
+def filtered(assignments, data):
+    for field, lookup in (("machine_type", "machine__machine_type"), ("machine", "machine"), ("operator", "operator")):
+        if value := data.get(field):
+            assignments = assignments.filter(**{lookup: value})
+    return assignments
 
 
-def make_cell(day, assignments, machine, available, *, day_view):
-    window = day_window(day)
-    bars = []
-    for assignment in assignments:
-        bar = schedule_bar(assignment, window)
-        if not bar:
-            continue
-        travel_start, start, end = slot_windows(assignment)
-        booking = assignment.booking
-        label = range_label(start, end) if start and end else "Open time"
-        bar["label"] = label
-        bar["display_time"] = display_range(start, end, compact=not day_view)
-        bar["accessible"] = f"{booking.farmer}, {booking.village}, {label}, {booking.get_status_display()}"
-        if assignment.travel_minutes:
-            bar["accessible"] += f", +{assignment.travel_minutes} min travel"
-        if day_view:
-            if bar["position"]:
-                bar["grid"] = timeline_position(start, end, window)
-            if bar["travel"]:
-                bar["travel_grid"] = timeline_position(travel_start, start, window)
-        bars.append(bar)
+def lanes(events):
+    """Side-by-side lanes for overlapping events, like a calendar day."""
+    cluster, lane_ends = [], []
 
-    links = []
-    mobile_gaps = []
-    for start, end in free_gaps(window, assignments, available=available):
-        link = assign_here(machine, start) if machine else None
-        mobile_gaps.append({"start": start, "label": f"Free {time_label(start)} – {time_label(end)}", "url": link})
-        if link and day_view and end - start >= HOUR:
-            links.append({
-                "url": link,
-                "label": f"Assign {machine} from {time_label(start)} to {time_label(end)}",
-                "grid": timeline_position(start, end, window),
+    def close():
+        for item in cluster:
+            item["lanes"] = len(lane_ends)
+
+    for event in sorted(events, key=lambda event: (event["start"], event["end"])):
+        if cluster and event["start"] >= max(lane_ends):
+            close()
+            cluster, lane_ends = [], []
+        lane = next((index for index, end in enumerate(lane_ends) if end <= event["start"]), len(lane_ends))
+        lane_ends[lane:lane + 1] = [event["end"]]
+        event["lane"] = lane
+        cluster.append(event)
+    close()
+    return events
+
+
+def accessible_label(assignment, start, end):
+    booking = assignment.booking
+    label = f"{booking.farmer}, {booking.village}, {range_label(start, end) if start and end else 'Open time'}, {booking.get_status_display()}"
+    if assignment.travel_minutes:
+        label += f", +{assignment.travel_minutes} min travel"
+    return label
+
+
+def month_context(selected, today, data):
+    first = selected.replace(day=1)
+    last = (first + timedelta(days=32)).replace(day=1) - timedelta(days=1)
+    grid_start = first - timedelta(days=(first.weekday() + 1) % 7)
+    grid_end = last + timedelta(days=(5 - last.weekday()) % 7)
+    left, right = day_window(grid_start, working=False)[0], day_window(grid_end, working=False)[1]
+    by_day = defaultdict(list)
+    for assignment in filtered(assignments_in_window(left, right), data).filter(slot__lower_inf=False).select_related(
+        "booking__farmer", "booking__village", "machine",
+    ).order_by("slot"):
+        start = timezone.localtime(assignment.slot.lower)
+        if left <= start < right:
+            by_day[start.date()].append({
+                "assignment": assignment, "text": f"{start:%H:%M} {assignment.machine}",
+                "label": accessible_label(assignment, assignment.slot.lower, assignment.slot.upper),
             })
-        elif link and not day_view and not links and end - start >= 2 * HOUR:
-            links.append({"url": link, "label": f"Assign {machine} on {day:%a} {day_label(day)}"})
-    mobile_entries = [{"start": bar["assignment"].slot.lower or window[0], "bar": bar} for bar in bars]
-    mobile_entries.extend(mobile_gaps)
-    return {"day": day, "bars": bars, "mobile_entries": sorted(mobile_entries, key=lambda entry: entry["start"]), "links": links}
+    days = []
+    day = grid_start
+    while day <= grid_end:
+        items = by_day[day]
+        days.append({
+            "day": day, "in_month": day.month == selected.month, "is_today": day == today, "items": items[:2],
+            "more": len(items) - 2, "count": len(items),
+        })
+        day += timedelta(days=1)
+    return {"days": days, "first": first}
+
+
+def day_context(selected, now, data):
+    left, right = day_window(selected)
+    events = []
+    for assignment in filtered(assignments_in_window(left, right), data).filter(
+        slot__lower_inf=False, slot__upper_inf=False,
+    ).select_related("booking__farmer", "booking__village", "machine", "operator"):
+        start, end = assignment.slot.lower, assignment.slot.upper
+        shown_start, shown_end = max(start, left), min(end, right)
+        if shown_end <= shown_start:
+            continue
+        events.append({
+            "assignment": assignment, "booking": assignment.booking, "start": shown_start, "end": shown_end,
+            "top": (shown_start - left) / HOUR, "length": (shown_end - shown_start) / HOUR,
+            "time": f"{timezone.localtime(start):%H:%M}–{timezone.localtime(end):%H:%M}",
+            "label": accessible_label(assignment, start, end),
+        })
+    machines = Machine.objects.select_related("machine_type").exclude(status=Machine.Status.RETIRED).order_by(
+        "machine_type__name", "name", "pk",
+    )
+    if data.get("machine_type"):
+        machines = machines.filter(machine_type=data["machine_type"])
+    if data.get("machine"):
+        machines = machines.filter(pk=data["machine"].pk)
+    last_breakdown = Breakdown.objects.filter(machine_id=OuterRef("pk"), resolved_at__isnull=True)
+    machines = machines.annotate(broken_at=Subquery(last_breakdown.values("reported_at")[:1]))
+    busy = defaultdict(list)
+    for assignment in assignments_in_window(left, right):
+        busy[assignment.machine_id].append(assignment)
+    rows = []
+    for machine in machines:
+        status = machine_row(machine)["status"]
+        reason = status if status in UNAVAILABLE else ""
+        if reason == "Broken" and machine.broken_at:
+            reason += f" since {day_label(timezone.localtime(machine.broken_at))}"
+        cell = make_cell(selected, busy[machine.pk], machine, not reason)
+        rows.append({"name": machine.name, "machine": machine, "reason": reason, "cells": [cell]})
+    return {
+        "events": lanes(events), "groups": [("", rows)],
+        "hours": [{"i": index, "label": f"{hour:02d}:00"} for index, hour in enumerate(range(OPEN_HOUR, CLOSE_HOUR))],
+        "rows_count": CLOSE_HOUR - OPEN_HOUR,
+        "now_top": (now - left) / HOUR if selected == now.date() and left <= now <= right else None,
+    }
 
 
 @staff_required
@@ -131,74 +189,40 @@ def make_cell(day, assignments, machine, available, *, day_view):
 def board(request):
     params = ScheduleParams(request.GET)
     params.is_valid()
+    filters = ScheduleFilters(request.GET, label_suffix="")
+    filters.is_valid()
+    data = filters.cleaned_data
     now = timezone.localtime()
     today = now.date()
-    mode = request.GET.get("view", "machines")
-    operators = mode == "operators"
-    day_view = mode == "day"
-    inactive = operators and request.GET.get("inactive") == "1"
-    start = params.cleaned_data.get("start") or today
+    day_view = request.GET.get("view") == "day"
+    selected = params.cleaned_data.get("date") or today
     # Keep date arithmetic inside Python's supported date range.
-    if not 2 < start.year < 9999:
-        start = today
-    days = week_days(start)
-    selected = params.cleaned_data.get("date") or start
     if not 2 < selected.year < 9999:
-        selected = start
-    if selected not in days:
-        start = selected
-        days = week_days(start)
-    columns = [selected] if day_view else days
-    left, _ = day_window(columns[0])
-    _, right = day_window(columns[-1])
-    assignments = assignments_in_window(left, right).select_related(
-        "booking__farmer", "booking__village", "booking__machine_type", "operator",
-    )
-    by_resource = defaultdict(list)
-    for assignment in assignments:
-        key = assignment.operator_id if operators else assignment.machine_id
-        by_resource[key].append(assignment)
-    if operators:
-        resources = Operator.objects.all() if inactive else Operator.objects.filter(is_active=True)
-        grouped = [("", resources)]
+        selected = today
+    keep = {key: value for key, value in request.GET.items() if key in filters.fields and value}
+
+    def link(**extra):
+        return schedule_url(**keep, **extra)
+
+    if day_view:
+        context = day_context(selected, now, data)
+        previous, following = selected - timedelta(days=1), selected + timedelta(days=1)
+        title = f"{selected:%A}, {selected.day} {selected:%B}"
     else:
-        last_breakdown = Breakdown.objects.filter(machine_id=OuterRef("pk"), resolved_at__isnull=True)
-        resources = Machine.objects.select_related("machine_type").exclude(status=Machine.Status.RETIRED).annotate(
-            broken_at=Subquery(last_breakdown.values("reported_at")[:1]),
-        ).order_by("machine_type__name", "machine_type_id", "name", "pk")
-        grouped = groupby(resources, key=lambda machine: machine.machine_type)
-    groups = []
-    for title, resources in grouped:
-        rows = []
-        for resource in resources:
-            if operators:
-                reason = "" if resource.is_active else "Inactive"
-            else:
-                status = machine_row(resource)["status"]
-                reason = status if status in UNAVAILABLE else ""
-                if reason == "Broken" and resource.broken_at:
-                    reason += f" since {day_label(timezone.localtime(resource.broken_at))}"
-            cells = [make_cell(day, by_resource[resource.pk], None if operators else resource, not reason, day_view=day_view) for day in columns]
-            rows.append({"name": resource.name, "reason": reason, "cells": cells, "mobile": cells[columns.index(selected)]})
-        groups.append((title, rows))
-    mode_query = {"view": mode, **({"inactive": "1"} if inactive else {})}
+        context = month_context(selected, today, data)
+        first = context["first"]
+        previous = (first - timedelta(days=1)).replace(day=1)
+        following = (first + timedelta(days=32)).replace(day=1)
+        title = f"{first:%B %Y}"
+        for day in context["days"]:
+            day["url"] = link(view="day", date=day["day"])
+    view = "day" if day_view else "month"
     return render(request, "bookings/schedule.html", {
-        "groups": groups, "start": start, "end": days[-1], "selected": selected, "columns": columns,
-        "day_view": day_view, "operators": operators, "inactive": inactive,
-        "hours": [f"{hour}:00" for hour in range(OPEN_HOUR, CLOSE_HOUR)],
-        "colspan": 2 if day_view else 8,
-        "today": today,
-        "now_position": (100 * (now - left) / (right - left)
-                         if day_view and selected == today and left <= now <= right else None),
-        "day_links": [(day, schedule_url(**mode_query, start=start, date=day)) for day in days],
-        "previous": schedule_url(**mode_query, start=start - timedelta(days=7)),
-        "current": schedule_url(**mode_query),
-        "next": schedule_url(**mode_query, start=start + timedelta(days=7)),
-        "week_url": schedule_url(start=start, date=selected),
-        "day_url": schedule_url(view="day", start=start, date=selected),
-        "operators_url": schedule_url(view="operators", start=start, date=selected),
-        "inactive_url": schedule_url(view="operators", start=start, date=selected, inactive="0" if inactive else "1"),
-        "statuses": Booking.Status.choices,
+        **context, "day_view": day_view, "selected": selected, "today": today, "title": title,
+        "filters": filters, "pills": filter_pills(request, filters), 
+        "previous": link(view=view, date=previous), "next": link(view=view, date=following),
+        "today_url": link(view=view), "month_url": link(date=selected), "day_url": link(view="day", date=selected),
+        "weekdays": ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
     })
 
 
