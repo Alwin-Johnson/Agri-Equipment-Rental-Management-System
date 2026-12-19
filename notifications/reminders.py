@@ -8,7 +8,7 @@ from django.db.models.functions import Concat
 from django.utils import timezone
 
 from billing.models import Bill
-from billing.queries import UNPAID, with_balances
+from billing.queries import UNPAID, in_dispute, with_balances
 from bookings.models import Assignment
 from bookings.scheduling import day_window
 from .messages import bill_reminder, job_tomorrow
@@ -32,6 +32,7 @@ def due_reminders():
     ).filter(
         ~Exists(recent_attempts.filter(template_key=Concat(Value("bill_reminder:"), OuterRef("pk")))),
         ~Exists(manual_handoffs),
+        ~in_dispute(),  # don't chase a farmer for a bill he has disputed
     ).select_related("farmer").order_by("due_date", "pk")
     job_logs = NotificationLog.objects.filter(
         farmer_id=OuterRef("booking__farmer_id"),

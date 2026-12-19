@@ -10,6 +10,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_safe
 
 from billing.models import Bill
+from billing.queries import in_dispute
 from bookings.models import Assignment
 from core.machine_status import machine_row
 from core.models import Farmer, Machine, Operator, Village
@@ -124,6 +125,11 @@ def home(request):
             reverse("core:machine-detail", args=[breakdown.machine_id], fragment="breakdowns"),
         ))
         attention_ids.add(breakdown.machine_id)
+
+    for bill in Bill.objects.filter(in_dispute()).select_related("farmer").order_by("issued_on", "pk"):
+        urgent.append((
+            f"{bill.farmer} disputed bill {bill.number}.", "Resolve", reverse("billing:detail", args=[bill.pk]),
+        ))
 
     money = money_to_collect(today)
     if count := money["overdue_farmer_count"]:
