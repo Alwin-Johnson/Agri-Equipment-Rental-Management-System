@@ -101,8 +101,8 @@
             if (response.status === 401 || response.status === 403) { state.authNeeded = true; throw new Error("auth"); }
             if (!response.ok) throw new Error("http " + response.status);
             var data = await response.json();
-            state.online = true;
             var fromCache = response.headers.get("X-KS-Cache") === "1";
+            state.online = !fromCache;
             if (!fromCache) store(cacheKey, data);
             return { data: data, stale: fromCache };
         } catch (e) {
