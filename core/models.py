@@ -1,0 +1,132 @@
+from decimal import Decimal
+
+from django.conf import settings
+from django.core.validators import MinValueValidator
+from django.db import models
+
+
+class District(models.Model):
+    name = models.CharField(max_length=120, unique=True)
+    bigha_to_acre = models.DecimalField(
+        max_digits=8, decimal_places=4, validators=[MinValueValidator(0)],
+        help_text="Acres per bigha in this district.",
+    )
+
+    class Meta:
+        ordering = ("name",)
+
+    def __str__(self):
+        return self.name
+
+
+class Village(models.Model):
+    name = models.CharField(max_length=120)
+    district = models.ForeignKey(District, on_delete=models.PROTECT)
+    lat = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+    lng = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+
+    class Meta:
+        ordering = ("name", "district", "pk")
+        constraints = [
+            models.UniqueConstraint(fields=("name", "district"), name="unique_village_in_district"),
+        ]
+
+    def __str__(self):
+        return f"{self.name}, {self.district}"
+
+
+class Farmer(models.Model):
+    class Language(models.TextChoices):
+        HINDI = "hi", "Hindi"
+        ENGLISH = "en", "English"
+
+    name = models.CharField(max_length=150)
+    phone = models.CharField(max_length=15, unique=True)
+    village = models.ForeignKey(Village, on_delete=models.PROTECT)
+    telegram_chat_id = models.BigIntegerField(null=True, blank=True, unique=True)
+    preferred_language = models.CharField(max_length=2, choices=Language, default=Language.HINDI)
+    is_sarpanch = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("name", "pk")
+
+    def __str__(self):
+        return self.name
+
+
+class MachineType(models.Model):
+    class BillingUnit(models.TextChoices):
+        HOUR = "HOUR", "per hour"
+        ACRE = "ACRE", "per acre"
+        DAY = "DAY", "per day"
+
+    name = models.CharField(max_length=120)
+    code = models.SlugField(unique=True)
+    billing_unit = models.CharField(max_length=4, choices=BillingUnit)
+    rate = models.DecimalField(max_digits=10, decimal_places=2, validators=[MinValueValidator(0)])
+    needs_rain_to_open = models.BooleanField(
+        default=False, help_text="Sowing machines wait for 100 mm of rain.",
+    )
+    service_interval_hours = models.DecimalField(
+        max_digits=8, decimal_places=2, default=Decimal("250"), validators=[MinValueValidator(0)],
+    )
+
+    class Meta:
+        ordering = ("name", "pk")
+
+    def __str__(self):
+        return self.name
+
+
+class Machine(models.Model):
+    class Status(models.TextChoices):
+        AVAILABLE = "AVAILABLE", "Available"
+        IN_SERVICE = "IN_SERVICE", "In service"
+        BROKEN = "BROKEN", "Broken"
+        RETIRED = "RETIRED", "Retired"
+
+    name = models.CharField(max_length=120)
+    registration_no = models.CharField(max_length=30, blank=True)
+    machine_type = models.ForeignKey(MachineType, on_delete=models.PROTECT)
+    status = models.CharField(max_length=10, choices=Status, default=Status.AVAILABLE)
+    engine_hours = models.DecimalField(
+        max_digits=8, decimal_places=2, default=Decimal("0"), validators=[MinValueValidator(0)],
+    )
+    last_service_engine_hours = models.DecimalField(
+        max_digits=8, decimal_places=2, default=Decimal("0"), validators=[MinValueValidator(0)],
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("name", "pk")
+
+    def __str__(self):
+        return self.name
+
+    @property
+    def service_due_in_hours(self):
+        return self.machine_type.service_interval_hours - (self.engine_hours - self.last_service_engine_hours)
+
+    @property
+    def is_service_overdue(self):
+        return self.service_due_in_hours <= 0
+
+
+class Operator(models.Model):
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
+    )
+    name = models.CharField(max_length=150)
+    phone = models.CharField(max_length=15, unique=True)
+    telegram_chat_id = models.BigIntegerField(null=True, blank=True, unique=True)
+    hourly_pay = models.DecimalField(max_digits=10, decimal_places=2, validators=[MinValueValidator(0)])
+    is_active = models.BooleanField(default=True)
+    can_operate = models.ManyToManyField(MachineType, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("name", "pk")
+
+    def __str__(self):
+        return self.name
