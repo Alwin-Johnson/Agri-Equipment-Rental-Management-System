@@ -1,0 +1,152 @@
+from decimal import Decimal, ROUND_HALF_UP
+
+from django.contrib.postgres.constraints import ExclusionConstraint
+from django.contrib.postgres.fields import DateTimeRangeField, RangeOperators
+from django.core.exceptions import ValidationError
+from django.core.validators import MinValueValidator
+from django.db import models
+
+
+class BookingGroup(models.Model):
+    sarpanch = models.ForeignKey(
+        "core.Farmer", on_delete=models.PROTECT, limit_choices_to={"is_sarpanch": True},
+    )
+    village = models.ForeignKey("core.Village", on_delete=models.PROTECT)
+    agreed_rate = models.DecimalField(
+        max_digits=10, decimal_places=2, null=True, blank=True, validators=[MinValueValidator(0)],
+    )
+    notes = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-created_at", "-pk")
+
+    def __str__(self):
+        return f"Booking group {self.pk or '(new)'}"
+
+
+class Booking(models.Model):
+    class AreaUnit(models.TextChoices):
+        ACRE = "ACRE", "Acre"
+        BIGHA = "BIGHA", "Bigha"
+
+    class Status(models.TextChoices):
+        REQUESTED = "REQUESTED", "Requested"
+        QUEUED = "QUEUED", "Queued"
+        SCHEDULED = "SCHEDULED", "Scheduled"
+        IN_PROGRESS = "IN_PROGRESS", "In progress"
+        COMPLETED = "COMPLETED", "Completed"
+        CANCELLED = "CANCELLED", "Cancelled"
+
+    class Source(models.TextChoices):
+        WALK_IN = "WALK_IN", "Walk-in"
+        PHONE_CALL = "PHONE_CALL", "Phone call"
+        MISSED_CALL = "MISSED_CALL", "Missed call"
+        TELEGRAM_BUTTONS = "TELEGRAM_BUTTONS", "Telegram buttons"
+        TELEGRAM_VOICE = "TELEGRAM_VOICE", "Telegram voice"
+
+    farmer = models.ForeignKey("core.Farmer", on_delete=models.PROTECT)
+    machine_type = models.ForeignKey("core.MachineType", on_delete=models.PROTECT)
+    village = models.ForeignKey("core.Village", on_delete=models.PROTECT)
+    group = models.ForeignKey(BookingGroup, on_delete=models.PROTECT, null=True, blank=True)
+    area_value = models.DecimalField(max_digits=8, decimal_places=2, validators=[MinValueValidator(0)])
+    area_unit = models.CharField(max_length=5, choices=AreaUnit)
+    area_acres = models.DecimalField(
+        max_digits=8, decimal_places=2, editable=False, validators=[MinValueValidator(0)],
+    )
+    field_lat = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+    field_lng = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+    preferred_from = models.DateField()
+    preferred_to = models.DateField()
+    requires_rain = models.BooleanField(blank=True)
+    status = models.CharField(max_length=11, choices=Status, default=Status.REQUESTED)
+    source = models.CharField(max_length=16, choices=Source, default=Source.WALK_IN)
+    raw_message = models.TextField(blank=True)
+    notes = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("created_at", "pk")
+        indexes = [models.Index(fields=("status", "created_at"), name="booking_status_created_idx")]
+
+    def __str__(self):
+        return f"Booking {self.pk or '(new)'}"
+
+    def clean(self):
+        super().clean()
+        errors = {}
+        if self.preferred_from and self.preferred_to and self.preferred_to < self.preferred_from:
+            errors["preferred_to"] = "The end date must be on or after the start date."
+        if isinstance(self.area_value, (Decimal, int)) and self.area_value <= 0:
+            errors["area_value"] = "The area must be greater than zero."
+        if errors:
+            raise ValidationError(errors)
+
+    def save(self, *, force_insert=False, force_update=False, using=None, update_fields=None):
+        if self._state.adding and self.requires_rain is None:
+            self.requires_rain = self.machine_type.needs_rain_to_open
+
+        area_fields = {"area_value", "area_unit", "village", "village_id", "area_acres"}
+        if update_fields is None or area_fields.intersection(update_fields):
+            acres = Decimal(self.area_value)
+            if self.area_unit == self.AreaUnit.BIGHA:
+                acres *= self.village.district.bigha_to_acre
+            self.area_acres = acres.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            if update_fields is not None:
+                update_fields = set(update_fields) | {"area_acres"}
+
+        super().save(
+            force_insert=force_insert, force_update=force_update, using=using, update_fields=update_fields,
+        )
+
+
+class Assignment(models.Model):
+    booking = models.OneToOneField(Booking, on_delete=models.PROTECT)
+    machine = models.ForeignKey("core.Machine", on_delete=models.PROTECT)
+    operator = models.ForeignKey("core.Operator", on_delete=models.PROTECT)
+    slot = DateTimeRangeField()
+    travel_minutes = models.PositiveIntegerField(default=0, validators=[MinValueValidator(0)])
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("slot", "pk")
+        constraints = [
+            ExclusionConstraint(
+                name="no_machine_double_booking",
+                expressions=[("machine", RangeOperators.EQUAL), ("slot", RangeOperators.OVERLAPS)],
+                condition=models.Q(is_active=True),
+                index_type="gist",
+            ),
+            ExclusionConstraint(
+                name="no_operator_double_booking",
+                expressions=[("operator", RangeOperators.EQUAL), ("slot", RangeOperators.OVERLAPS)],
+                condition=models.Q(is_active=True),
+                index_type="gist",
+            ),
+        ]
+
+    def __str__(self):
+        return f"Assignment {self.pk or '(new)'}"
+
+
+class RainfallReading(models.Model):
+    class Source(models.TextChoices):
+        API = "API", "API"
+        MANUAL = "MANUAL", "Manual"
+        SIMULATED = "SIMULATED", "Simulated"
+
+    village = models.ForeignKey("core.Village", on_delete=models.PROTECT)
+    date = models.DateField()
+    mm = models.DecimalField(max_digits=6, decimal_places=1, validators=[MinValueValidator(0)])
+    source = models.CharField(max_length=9, choices=Source)
+
+    class Meta:
+        ordering = ("-date", "village", "pk")
+        constraints = [
+            models.UniqueConstraint(fields=("village", "date"), name="unique_rainfall_per_village_date"),
+        ]
+
+    def __str__(self):
+        return f"{self.village} on {self.date}"
