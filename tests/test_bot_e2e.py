@@ -433,6 +433,14 @@ def test_e2e_voice_booking_partial_lands_on_area_unit(monkeypatch, farmer, machi
     updates = _UpdateFactory()
 
     async def scenario(feed):
+        await feed(updates.text(111, "/start"))
+        menu_msg = fake.sent_messages(111)[-1]
+        assert "Voice Booking" in _inline_labels(menu_msg) or "आवाज़ से बुकिंग" in _inline_labels(
+            menu_msg
+        )
+        await feed(updates.callback(111, "book:voice"))
+        prompt = fake.sent_messages(111)[-1]["text"]
+        assert "voice note" in prompt.lower() or "वॉइस नोट" in prompt
         await feed(updates.voice(111))
         unit_msg = fake.sent_messages(111)[-1]
         assert set(_inline_callbacks(unit_msg)) >= {"book:unit:BIGHA", "book:unit:ACRE"}
