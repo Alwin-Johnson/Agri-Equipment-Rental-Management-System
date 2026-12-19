@@ -5,6 +5,7 @@ class NotificationLog(models.Model):
     class Channel(models.TextChoices):
         TELEGRAM = "TELEGRAM", "Telegram"
         SMS = "SMS", "SMS"
+        WHATSAPP = "WHATSAPP", "WhatsApp"
 
     class Status(models.TextChoices):
         QUEUED = "QUEUED", "Queued"

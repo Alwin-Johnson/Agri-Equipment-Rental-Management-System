@@ -112,7 +112,7 @@ def home(request):
     end = datetime.combine(today + timedelta(days=1), time.min, tzinfo=local_tz)
     assignments = list(Assignment.objects.filter(
         is_active=True, slot__overlap=DateTimeTZRange(start, end),
-    ).select_related("booking__farmer", "booking__village", "machine", "operator").order_by(
+    ).select_related("booking__farmer", "booking__village", "booking__machine_type", "machine", "operator").order_by(
         Func("slot", function="lower", output_field=DateTimeField()).asc(nulls_first=True), "pk",
     ))
 

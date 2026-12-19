@@ -22,6 +22,7 @@ urlpatterns = [
     path("login/", StaffLoginView.as_view(), name="login"),
     path("logout/", LogoutView.as_view(), name="logout"),
     path("bookings/", include("bookings.urls")),
+    path("schedule/", include("bookings.schedule_urls")),
     path("money/", include("billing.urls")),
     path("machines/", include("operations.urls")),
     path("", include("core.urls")),

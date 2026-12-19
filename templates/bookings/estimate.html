@@ -1,0 +1,13 @@
+{% load ks %}
+{% if estimate %}
+    {% if estimate.group %}<p>Group rate for {{ estimate.group }}</p>{% endif %}
+    {% if estimate.unit == "HOUR" %}
+        <p>{{ estimate.rate|inr }} per hour of work, billed from the hour meter.</p>
+    {% elif estimate.total is not None %}
+        {% if estimate.unit == "ACRE" %}
+            <p>Estimated {{ estimate.total|inr }}: {{ estimate.quantity|floatformat:2 }} acres × {{ estimate.rate|inr }} per acre.</p>
+        {% else %}
+            <p>Estimated {{ estimate.total|inr }}: {{ estimate.quantity }} day{{ estimate.quantity|pluralize }} × {{ estimate.rate|inr }} per day.</p>
+        {% endif %}
+    {% endif %}
+{% endif %}

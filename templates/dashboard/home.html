@@ -1,7 +1,7 @@
 {% extends "base.html" %}
-{% load ks l10n %}
+{% load ks l10n contact %}
 
-{% block title %}Today · KhetSaathi{% endblock %}
+{% block title %}Today | KhetSaathi{% endblock %}
 
 {% block content %}
 <div class="today">
@@ -38,7 +38,7 @@
     {% endif %}
 
     {% if machine_rows and not setup_steps %}
-        <section class="panel{% if not has_alerts %} empty-state{% endif %}" aria-labelledby="attention-title">
+        <section class="panel panel--flat{% if not has_alerts %} empty-state{% endif %}" aria-labelledby="attention-title">
             <h2 id="attention-title" class="panel__title">Needs attention</h2>
             {% if has_alerts %}
                 <ul class="attention-list">
@@ -76,6 +76,7 @@
                                 <span class="work-row__acres num">{{ booking.area_acres|floatformat:"-2" }} acre{{ booking.area_acres|pluralize }}</span>
                                 {% include "includes/booking_status.html" %}
                             </a>
+                            {% contact_actions booking.farmer booking assignment %}
                         </li>
                     {% endwith %}
                 {% endfor %}

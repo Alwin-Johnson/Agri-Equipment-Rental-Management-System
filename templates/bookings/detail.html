@@ -1,6 +1,6 @@
 {% extends "base.html" %}
-{% load ks %}
-{% block title %}Booking for {{ booking.farmer }} · KhetSaathi{% endblock %}
+{% load ks contact %}
+{% block title %}Booking for {{ booking.farmer }} | KhetSaathi{% endblock %}
 {% block content %}
 <div class="page-stack">
     {% url 'bookings:edit' booking.pk as edit_url %}
@@ -25,11 +25,13 @@
             {% if booking.group %}<div><dt>Booking group</dt><dd>{{ booking.group }}</dd></div>{% endif %}
             {% if booking.notes %}<div><dt>Notes</dt><dd>{{ booking.notes|linebreaksbr }}</dd></div>{% endif %}
         </dl>
+        <div class="panel__note">{% include "bookings/estimate.html" %}</div>
+        <div class="panel__actions">{% contact_actions booking.farmer booking assignment queue_position %}</div>
         {% if booking.requires_rain %}<p class="panel__note">This machine waits for 100 mm of rain in the village.</p>{% endif %}
     </section>
 
     {% if assignment %}
-        <section class="panel">
+        <section class="panel panel--flat">
             <h2 class="panel__title">Assignment</h2>
             <dl class="detail-grid">
                 <div><dt>Machine</dt><dd><a href="{% url 'core:machine-detail' assignment.machine_id %}">{{ assignment.machine }}</a></dd></div>
@@ -46,18 +48,18 @@
             {% endif %}
         </section>
     {% elif form %}
-        <section class="panel" id="assignment">
+        <section class="panel panel--flat" id="assignment">
             <h2 class="panel__title">Assign machine and operator</h2>
             <form method="post" action="{% url 'bookings:assign' booking.pk %}#assignment">
                 {% csrf_token %}
-                {% include "includes/fields.html" %}
+                {% include "includes/fields.html" with assignment_suggestions=suggestions %}
                 {% include "includes/form_actions.html" with save_label="Save assignment" %}
             </form>
         </section>
     {% endif %}
 
     {% if job %}
-        <section class="panel">
+        <section class="panel panel--flat">
             <h2 class="panel__title">Job</h2>
             <dl class="detail-grid">
                 <div><dt>Started</dt><dd>{{ job.started_at|date:"j M Y, g:i A"|default:"Pending" }}</dd></div>

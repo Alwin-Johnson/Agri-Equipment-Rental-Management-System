@@ -1,2 +1,3 @@
 {% if acres is not None %}<p class="booking-preview__acres num">= {{ acres|floatformat:"2" }} acres</p>{% endif %}
 {% if needs_rain %}<p>This machine waits for 100 mm of rain in the village.</p>{% endif %}
+{% include "bookings/estimate.html" %}

@@ -1,14 +1,15 @@
 {% extends "base.html" %}
-{% block title %}{{ heading }} · KhetSaathi{% endblock %}
+{% block title %}{{ heading }} | KhetSaathi{% endblock %}
 {% block content %}
 <div class="page-stack">
     {% include "includes/page_header.html" %}
     {% block overview %}{% endblock %}
-    <form class="panel filter-bar" method="get" action="{{ request.path }}"
+    <form class="panel panel--flat filter-bar" method="get" action="{{ request.path }}"
           hx-get="{{ request.path }}" hx-trigger="input delay:300ms, submit"
           hx-target="#results" hx-swap="outerHTML" hx-push-url="true"
           hx-sync="this:replace" hx-indicator="this">
-        {% for field in filters %}
+        {% for field in filters.hidden_fields %}{{ field }}{% endfor %}
+        {% for field in filters.visible_fields %}
             <div class="form-field">
                 {{ field.label_tag }}{{ field }}
                 {% for error in field.errors %}<p class="form-field__errors">{{ error }}</p>{% endfor %}

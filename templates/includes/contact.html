@@ -1,0 +1,12 @@
+{% if phone %}
+    <div class="contact-actions{% if compact %} contact-actions--compact{% endif %}" aria-label="Contact {{ farmer }}">
+        <a class="btn btn--action" href="tel:+91{{ phone }}">
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M6 3h4l2 5-3 2a12 12 0 0 0 5 5l2-3 5 2v4c0 2-2 3-4 3C10 20 4 14 3 7c0-2 1-4 3-4Z"/></svg>
+            <span>Call<span class="visually-hidden"> {{ farmer }}</span></span>
+        </a>
+        <a class="btn btn--action" href="{{ whatsapp }}">
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 16a9 9 0 1 1 4 4l-5 1 1-5Z"/><path d="M9 8c-2 2 3 7 5 7l2-2m-7-5 1 2m4 3 2 1"/></svg>
+            <span>WhatsApp<span class="visually-hidden"> {{ farmer }}</span></span>
+        </a>
+    </div>
+{% endif %}

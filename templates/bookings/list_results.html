@@ -2,6 +2,11 @@
     {% with count=page.paginator.count %}
         <h2 id="booking-results-title" class="panel__title">{{ count }} {% if open_bookings %}open {% endif %}booking{{ count|pluralize }}</h2>
     {% endwith %}
+    <nav class="booking-chips" aria-label="Filter by status">
+        {% for label, count, url, active in chips %}
+            <a class="btn btn--action" href="{{ url }}"{% if active %} aria-current="true"{% endif %}>{{ label }} <span class="num">{{ count }}</span></a>
+        {% endfor %}
+    </nav>
     {% if page.object_list %}
         <table class="data-table data-table--compact" aria-labelledby="booking-results-title">
             <thead><tr>
