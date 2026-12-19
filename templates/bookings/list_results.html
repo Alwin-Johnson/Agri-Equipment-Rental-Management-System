@@ -1,0 +1,27 @@
+<section id="results" class="panel" aria-labelledby="booking-results-title" aria-live="polite">
+    {% with count=page.paginator.count %}
+        <h2 id="booking-results-title" class="panel__title">{{ count }} {% if open_bookings %}open {% endif %}booking{{ count|pluralize }}</h2>
+    {% endwith %}
+    {% if page.object_list %}
+        <table class="data-table" aria-labelledby="booking-results-title">
+            <thead><tr>
+                <th scope="col">Farmer</th><th scope="col">Machine type</th>
+                <th scope="col" class="data-table__number">Area</th><th scope="col">Preferred dates</th>
+                <th scope="col">Status</th><th scope="col">Source</th>
+            </tr></thead>
+            <tbody>
+                {% for booking in page %}
+                    <tr>
+                        <td data-label="Farmer"><a href="{% url 'bookings:detail' booking.pk %}">{{ booking.farmer }}</a><span class="panel__secondary">{{ booking.village.name }}</span></td>
+                        <td data-label="Machine type">{{ booking.machine_type }}</td>
+                        <td data-label="Area" class="data-table__number">{{ booking.area_value|floatformat:"-2" }} {{ booking.get_area_unit_display }}<span class="panel__secondary">{{ booking.area_acres|floatformat:"-2" }} acres</span></td>
+                        <td data-label="Preferred dates">{{ booking.preferred_from|date:"j M Y" }} – {{ booking.preferred_to|date:"j M Y" }}</td>
+                        <td data-label="Status">{% include "includes/booking_status.html" %}</td>
+                        <td data-label="Source">{{ booking.get_source_display }}</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% include "includes/pagination.html" %}
+    {% else %}{% include "includes/empty_results.html" %}{% endif %}
+</section>
