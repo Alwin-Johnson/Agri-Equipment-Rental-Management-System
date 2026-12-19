@@ -101,7 +101,7 @@ def test_todays_jobs_lists_only_own_active_assignments_and_handles_empty(monkeyp
     a1.is_active = False
     a1.save(update_fields=["is_active"])
     async_to_sync(dispatch_update)(application, make_callback_update("menu:jobs", 2, chat_id=222), ctx)
-    assert "आज कोई काम नहीं / No jobs today" == ctx.bot.send_message.call_args.kwargs["text"]
+    assert "आज कोई काम नहीं" == ctx.bot.send_message.call_args.kwargs["text"]
 
     # Farmer cannot access operator jobs
     farmer_ctx = make_context()
@@ -164,7 +164,7 @@ def test_start_job_photo_ocr_yes_and_ai_fallback_to_typing(monkeypatch, operator
     async_to_sync(dispatch_update)(application, make_callback_update("menu:start_job", 1, chat_id=222), ctx)
     async_to_sync(dispatch_update)(application, make_callback_update(f"op:start:{a1.pk}", 2, chat_id=222), ctx)
     async_to_sync(dispatch_update)(application, make_photo_update(chat_id=222), ctx)
-    assert "123.4 सही है? / Is 123.4 right?" in ctx.bot.send_message.call_args.kwargs["text"]
+    assert ctx.bot.send_message.call_args.kwargs["text"] == "123.4 सही है?"
     async_to_sync(dispatch_update)(application, make_callback_update("op:start_ok:yes", 3, chat_id=222), ctx)
     job1 = Job.objects.get(assignment=a1)
     assert job1.start_hour_meter == Decimal("123.40")
@@ -301,7 +301,7 @@ def test_farmer_job_confirm_dispute_ownership_and_single_use(monkeypatch, operat
     assert job.farmer_confirmation == expected
     assert job.confirmed_at is not None
     if action == "bad":
-        assert "ऑफिस आपसे संपर्क करेगा / The office will contact you" == ctx.bot.send_message.call_args.kwargs["text"]
+        assert "ऑफिस आपसे संपर्क करेगा" == ctx.bot.send_message.call_args.kwargs["text"]
 
     # Second press is refused
     async_to_sync(dispatch_update)(application, make_callback_update(f"job:ok:{job.pk}", 3, chat_id=111), ctx)

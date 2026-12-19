@@ -29,7 +29,7 @@ from billing.services import create_bill_for_job
 from bookings.models import Assignment, Booking
 from bot.handlers.booking import _require_linked_farmer, parse_area_number
 from bot.handlers.start import CONTACT_REQUEST_EN, CONTACT_REQUEST_HI, start
-from bot.keyboards import job_confirmation_keyboard, share_contact_keyboard
+from bot.keyboards import cancel_button, job_confirmation_keyboard, share_contact_keyboard
 from bot.language import is_hindi, pick
 from bot.services import identity
 from core.models import Machine, Operator
@@ -47,7 +47,6 @@ BD_PICK, BD_DESC, BD_CONFIRM = range(3)
 
 CONVERSATION_TIMEOUT = timedelta(minutes=10)
 _DEVANAGARI_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
-_OP_CANCEL_BTN = InlineKeyboardButton("रद्द करें / Cancel", callback_data="op:cancel")
 
 
 def _fmt_decimal(value: Decimal) -> str:
@@ -71,22 +70,22 @@ def parse_meter_reading(raw: str | None) -> Decimal | None:
     return value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
-def _op_cancel_keyboard() -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup([[_OP_CANCEL_BTN]])
+def _op_cancel_keyboard(lang: str) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup([[cancel_button(lang, "op:cancel")]])
 
 
-def _yes_no_keyboard(prefix: str) -> InlineKeyboardMarkup:
+def _yes_no_keyboard(prefix: str, lang: str) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup([
         [
-            InlineKeyboardButton("हाँ / Yes", callback_data=f"{prefix}:yes"),
-            InlineKeyboardButton("नहीं / No", callback_data=f"{prefix}:no"),
+            InlineKeyboardButton(pick(lang, "हाँ", "Yes"), callback_data=f"{prefix}:yes"),
+            InlineKeyboardButton(pick(lang, "नहीं", "No"), callback_data=f"{prefix}:no"),
         ],
-        [_OP_CANCEL_BTN],
+        [cancel_button(lang, "op:cancel")],
     ])
 
 
 def _operator_lang(context: ContextTypes.DEFAULT_TYPE) -> str:
-    return context.user_data.get("lang") or context.user_data.get("lang_explicit") or "hi"
+    return context.user_data.get("lang_explicit") or context.user_data.get("lang") or "hi"
 
 
 async def _require_linked_operator(
@@ -114,6 +113,9 @@ async def _require_linked_operator(
             ),
         )
         return None
+    context.user_data["lang"] = (
+        context.user_data.get("lang_explicit") or context.user_data.get("lang") or telegram_language or "hi"
+    )
     return account[1]
 
 
@@ -186,7 +188,7 @@ async def show_todays_jobs(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     if not rows:
         await context.bot.send_message(
             chat_id=update.effective_chat.id,
-            text="आज कोई काम नहीं / No jobs today",
+            text=pick(lang, "आज कोई काम नहीं", "No jobs today"),
         )
         return
 
@@ -301,7 +303,7 @@ async def start_job_entry(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         [InlineKeyboardButton(item["label"], callback_data=f"op:start:{item['id']}")]
         for item in items
     ]
-    rows.append([_OP_CANCEL_BTN])
+    rows.append([cancel_button(lang, "op:cancel")])
     await context.bot.send_message(
         chat_id=update.effective_chat.id,
         text=pick(lang, "शुरू करने के लिए काम चुनें:", "Choose a job to start:"),
@@ -346,7 +348,7 @@ async def start_pick_assignment(update: Update, context: ContextTypes.DEFAULT_TY
             "शुरुआती ऑवर-मीटर की फोटो भेजें या नंबर लिखें (जैसे 457.3):",
             "Send a photo of the start hour-meter or type the reading (for example 457.3):",
         ),
-        reply_markup=_op_cancel_keyboard(),
+        reply_markup=_op_cancel_keyboard(lang),
     )
     return START_METER
 
@@ -399,7 +401,7 @@ async def start_receive_photo(update: Update, context: ContextTypes.DEFAULT_TYPE
                 "फोटो से नंबर नहीं पढ़ा जा सका। कृपया मीटर रीडिंग लिखें:",
                 "Could not read the meter from the photo. Please type the reading:",
             ),
-            reply_markup=_op_cancel_keyboard(),
+            reply_markup=_op_cancel_keyboard(lang),
         )
         return START_METER
 
@@ -407,8 +409,8 @@ async def start_receive_photo(update: Update, context: ContextTypes.DEFAULT_TYPE
     draft["reading"] = str(reading)
     await context.bot.send_message(
         chat_id=update.effective_chat.id,
-        text=f"{reading_str} सही है? / Is {reading_str} right?",
-        reply_markup=_yes_no_keyboard("op:start_ok"),
+        text=pick(lang, f"{reading_str} सही है?", f"Is {reading_str} right?"),
+        reply_markup=_yes_no_keyboard("op:start_ok", lang),
     )
     return START_CONFIRM_PHOTO
 
@@ -431,7 +433,7 @@ async def start_confirm_photo(update: Update, context: ContextTypes.DEFAULT_TYPE
                 "कृपया सही मीटर रीडिंग लिखें (या दूसरी फोटो भेजें):",
                 "Please type the correct meter reading (or send another photo):",
             ),
-            reply_markup=_op_cancel_keyboard(),
+            reply_markup=_op_cancel_keyboard(lang),
         )
         return START_METER
 
@@ -454,7 +456,7 @@ async def start_receive_text(update: Update, context: ContextTypes.DEFAULT_TYPE)
                 "कृपया सही मीटर नंबर लिखें (जैसे 457.3):",
                 "Please enter a valid meter reading (for example 457.3):",
             ),
-            reply_markup=_op_cancel_keyboard(),
+            reply_markup=_op_cancel_keyboard(lang),
         )
         return START_METER
 
@@ -564,7 +566,7 @@ async def complete_job_entry(update: Update, context: ContextTypes.DEFAULT_TYPE)
         [InlineKeyboardButton(item["label"], callback_data=f"op:comp:{item['id']}")]
         for item in items
     ]
-    rows.append([_OP_CANCEL_BTN])
+    rows.append([cancel_button(lang, "op:cancel")])
     await context.bot.send_message(
         chat_id=update.effective_chat.id,
         text=pick(lang, "पूरा करने के लिए काम चुनें:", "Choose a job to complete:"),
@@ -603,7 +605,7 @@ async def complete_pick_job(update: Update, context: ContextTypes.DEFAULT_TYPE) 
             f"अंतिम ऑवर-मीटर की फोटो भेजें या नंबर लिखें (शुरुआती रीडिंग: {start_str}):",
             f"Send a photo of the end hour-meter or type the reading (start reading: {start_str}):",
         ),
-        reply_markup=_op_cancel_keyboard(),
+        reply_markup=_op_cancel_keyboard(lang),
     )
     return COMP_METER
 
@@ -616,11 +618,11 @@ async def _prompt_acres_covered(
     keyboard = InlineKeyboardMarkup([
         [
             InlineKeyboardButton(
-                f"बुकिंग जितना / Same as booked ({booked_str} acres)",
+                pick(lang, f"बुकिंग जितना ({booked_str} एकड़)", f"Same as booked ({booked_str} acres)"),
                 callback_data="op:comp_acres:booked",
             )
         ],
-        [_OP_CANCEL_BTN],
+        [cancel_button(lang, "op:cancel")],
     ])
     await context.bot.send_message(
         chat_id=chat_id,
@@ -652,7 +654,7 @@ async def complete_receive_photo(update: Update, context: ContextTypes.DEFAULT_T
                 "फोटो से नंबर नहीं पढ़ा जा सका। कृपया अंतिम मीटर रीडिंग लिखें:",
                 "Could not read the meter from the photo. Please type the end reading:",
             ),
-            reply_markup=_op_cancel_keyboard(),
+            reply_markup=_op_cancel_keyboard(lang),
         )
         return COMP_METER
 
@@ -666,7 +668,7 @@ async def complete_receive_photo(update: Update, context: ContextTypes.DEFAULT_T
                 f"रीडिंग शुरुआती रीडिंग ({start_str}) से कम नहीं हो सकती। कृपया सही रीडिंग लिखें:",
                 f"End reading cannot be less than the start reading ({start_str}). Please type the reading:",
             ),
-            reply_markup=_op_cancel_keyboard(),
+            reply_markup=_op_cancel_keyboard(lang),
         )
         return COMP_METER
 
@@ -674,8 +676,8 @@ async def complete_receive_photo(update: Update, context: ContextTypes.DEFAULT_T
     draft["reading"] = str(reading)
     await context.bot.send_message(
         chat_id=update.effective_chat.id,
-        text=f"{reading_str} सही है? / Is {reading_str} right?",
-        reply_markup=_yes_no_keyboard("op:comp_ok"),
+        text=pick(lang, f"{reading_str} सही है?", f"Is {reading_str} right?"),
+        reply_markup=_yes_no_keyboard("op:comp_ok", lang),
     )
     return COMP_CONFIRM_PHOTO
 
@@ -698,7 +700,7 @@ async def complete_confirm_photo(update: Update, context: ContextTypes.DEFAULT_T
                 "कृपया सही अंतिम मीटर रीडिंग लिखें (या दूसरी फोटो भेजें):",
                 "Please type the correct end meter reading (or send another photo):",
             ),
-            reply_markup=_op_cancel_keyboard(),
+            reply_markup=_op_cancel_keyboard(lang),
         )
         return COMP_METER
 
@@ -721,7 +723,7 @@ async def complete_receive_text(update: Update, context: ContextTypes.DEFAULT_TY
                 "कृपया सही मीटर नंबर लिखें (जैसे 460.5):",
                 "Please enter a valid meter reading (for example 460.5):",
             ),
-            reply_markup=_op_cancel_keyboard(),
+            reply_markup=_op_cancel_keyboard(lang),
         )
         return COMP_METER
 
@@ -735,7 +737,7 @@ async def complete_receive_text(update: Update, context: ContextTypes.DEFAULT_TY
                 f"अंतिम रीडिंग शुरुआती रीडिंग ({start_str}) से कम नहीं हो सकती। फिर से लिखें:",
                 f"End reading must be at least the start reading ({start_str}). Please enter again:",
             ),
-            reply_markup=_op_cancel_keyboard(),
+            reply_markup=_op_cancel_keyboard(lang),
         )
         return COMP_METER
 
@@ -765,8 +767,8 @@ async def _show_complete_summary(
         f"Area: {acres_str} acres"
     )
     keyboard = InlineKeyboardMarkup([
-        [InlineKeyboardButton("हाँ, पूरा करें / Yes, complete", callback_data="op:comp_confirm")],
-        [_OP_CANCEL_BTN],
+        [InlineKeyboardButton(pick(lang, "हाँ, पूरा करें", "Yes, complete"), callback_data="op:comp_confirm")],
+        [cancel_button(lang, "op:cancel")],
     ])
     await context.bot.send_message(
         chat_id=chat_id,
@@ -802,7 +804,7 @@ async def complete_receive_acres(update: Update, context: ContextTypes.DEFAULT_T
                 "कृपया 0 से बड़ा सही क्षेत्रफल लिखें (जैसे 2.5):",
                 "Please enter a valid area greater than 0 (for example 2.5):",
             ),
-            reply_markup=_op_cancel_keyboard(),
+            reply_markup=_op_cancel_keyboard(lang),
         )
         return COMP_ACRES
 
@@ -842,7 +844,7 @@ async def complete_confirm(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         farmer=farmer,
         template_key=f"job_completed:{job.pk}",
         text=farmer_msg,
-        reply_markup=job_confirmation_keyboard(job.pk).to_dict(),
+        reply_markup=job_confirmation_keyboard(job.pk, farmer.preferred_language).to_dict(),
     )
 
     total_str = inr(bill_total)
@@ -915,7 +917,7 @@ async def job_confirmation_action(update: Update, context: ContextTypes.DEFAULT_
             "Thank you for confirming!",
         )
     else:
-        text = "ऑफिस आपसे संपर्क करेगा / The office will contact you"
+        text = pick(lang, "ऑफिस आपसे संपर्क करेगा", "The office will contact you")
 
     await context.bot.send_message(chat_id=update.effective_chat.id, text=text)
 
@@ -984,7 +986,7 @@ async def breakdown_entry(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         [InlineKeyboardButton(m["label"], callback_data=f"op:bd_m:{m['id']}")]
         for m in machines
     ]
-    rows.append([_OP_CANCEL_BTN])
+    rows.append([cancel_button(lang, "op:cancel")])
     await context.bot.send_message(
         chat_id=update.effective_chat.id,
         text=pick(lang, "किस मशीन में खराबी है?", "Which machine has a breakdown?"),
@@ -1019,7 +1021,7 @@ async def breakdown_pick_machine(update: Update, context: ContextTypes.DEFAULT_T
             f"{machine.name} में क्या खराबी है? विवरण लिखें:",
             f"What is wrong with {machine.name}? Type a description:",
         ),
-        reply_markup=_op_cancel_keyboard(),
+        reply_markup=_op_cancel_keyboard(lang),
     )
     return BD_DESC
 
@@ -1039,14 +1041,14 @@ async def breakdown_receive_desc(update: Update, context: ContextTypes.DEFAULT_T
                 "कृपया खराबी का विवरण लिखें (अधिकतम 500 अक्षर):",
                 "Please enter a breakdown description (up to 500 characters):",
             ),
-            reply_markup=_op_cancel_keyboard(),
+            reply_markup=_op_cancel_keyboard(lang),
         )
         return BD_DESC
 
     draft["description"] = desc
     keyboard = InlineKeyboardMarkup([
-        [InlineKeyboardButton("हाँ, रिपोर्ट करें / Yes, report", callback_data="op:bd_confirm")],
-        [_OP_CANCEL_BTN],
+        [InlineKeyboardButton(pick(lang, "हाँ, रिपोर्ट करें", "Yes, report"), callback_data="op:bd_confirm")],
+        [cancel_button(lang, "op:cancel")],
     ])
     await context.bot.send_message(
         chat_id=update.effective_chat.id,
@@ -1087,7 +1089,7 @@ async def breakdown_confirm(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         chat_id=update.effective_chat.id,
         text=pick(
             lang,
-            f"{machine_name} की खराबी दर्ज हो गई है। मशीन अब खराब (BROKEN) चिह्नित है।",
+            f"{machine_name} की खराबी दर्ज हो गई है। मशीन अब खराब चिह्नित है।",
             f"Breakdown reported for {machine_name}. Machine is now marked BROKEN.",
         ),
     )
