@@ -1,7 +1,12 @@
+import os
 import random
+import secrets
+import string
 from datetime import datetime, time, timedelta
 from decimal import Decimal
 
+from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Group
 from django.core.management.base import BaseCommand
 from django.db import connection, transaction
 from django.utils import timezone
@@ -34,6 +39,7 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("--reset", action="store_true", help="Delete all business app records, then seed fresh demo data.")
+        parser.add_argument("--reset-passwords", action="store_true", help="Set a new password for both demo logins.")
 
     @transaction.atomic
     def handle(self, *args, **options):
@@ -46,17 +52,70 @@ class Command(BaseCommand):
                 Booking, BookingGroup, RainfallReading, Operator, Machine, MachineType, Farmer, Village, District,
             ):
                 model.objects.all().delete()
-        elif Farmer.objects.filter(phone__in=(DEMO_PHONES[0], LEGACY_DEMO_FARMER_PHONE)).exists():
-            self.stdout.write("Demo data already exists.")
-            return
-
         today = timezone.localdate()
-        villages, farmers, group = seed_farmers()
-        machines, operators = seed_fleet()
-        jobs = seed_bookings(today, farmers, group, machines, operators)
-        seed_bills(today, jobs)
-        seed_logs(today, villages, farmers, machines, jobs)
-        self.stdout.write(self.style.SUCCESS("Demo data ready: 25 farmers, 8 machines, 30 bookings and 12 bills."))
+        already_seeded = Farmer.objects.filter(phone__in=(DEMO_PHONES[0], LEGACY_DEMO_FARMER_PHONE)).exists()
+        if already_seeded:
+            self.stdout.write("Demo data already exists.")
+        else:
+            villages, farmers, group = seed_farmers()
+            machines, operators = seed_fleet()
+            jobs = seed_bookings(today, farmers, group, machines, operators)
+            seed_bills(today, jobs)
+            seed_logs(today, villages, farmers, machines, jobs)
+            self.stdout.write(self.style.SUCCESS("Demo data ready: 25 farmers, 8 machines, 30 bookings and 12 bills."))
+
+        seed_financing(today)
+        password, updated = seed_logins(options["reset_passwords"])
+        if len(updated) == 2:
+            self.stdout.write(f"Demo logins: owner / admin, password: {password}")
+        elif updated:
+            self.stdout.write(f"Demo login: {updated[0]}, password: {password}")
+
+
+def seed_logins(reset_passwords):
+    users = get_user_model().objects
+    updated = []
+    for username, role, is_staff in (("owner", "Owner", True), ("admin", "Admin", False)):
+        user, created = users.get_or_create(username=username, defaults={"is_staff": is_staff})
+        if created:
+            user.groups.add(Group.objects.get(name=role))
+        if created or reset_passwords:
+            updated.append(user)
+    if not updated:
+        return "", []
+
+    password = os.environ.get("DEMO_PASSWORD") or "".join(
+        secrets.choice(string.ascii_letters + string.digits) for _ in range(12)
+    )
+    for user in updated:
+        user.set_password(password)
+        user.save(update_fields=["password"])
+    return password, [user.username for user in updated]
+
+
+def seed_financing(today):
+    tractor = Machine.objects.filter(registration_no="MP 09 ZA 4210").first()
+    combine = Machine.objects.filter(registration_no="MP 09 ZA 4212").first()
+    if tractor:
+        loan, created = Loan.objects.get_or_create(
+            machine=tractor, lender="Dharti Cooperative Bank",
+            defaults={
+                "principal": 600000, "emi_amount": 15000, "emi_day_of_month": 12,
+                "start_date": today.replace(day=1) - timedelta(days=90), "tenure_months": 48,
+            },
+        )
+        if created:
+            previous_month = today.replace(day=1) - timedelta(days=1)
+            LoanPayment.objects.bulk_create([
+                LoanPayment(loan=loan, amount=loan.emi_amount, paid_on=previous_month.replace(day=12)),
+                LoanPayment(loan=loan, amount=loan.emi_amount, paid_on=today.replace(day=min(12, today.day))),
+            ])
+    if combine:
+        SubsidyClaim.objects.get_or_create(
+            machine=combine, scheme="SMAM 40%",
+            defaults={"amount_claimed": 320000, "status": SubsidyClaim.Status.SUBMITTED,
+                      "submitted_on": today - timedelta(days=21)},
+        )
 
 
 def seed_farmers():
