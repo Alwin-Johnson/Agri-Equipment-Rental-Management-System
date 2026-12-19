@@ -8,9 +8,6 @@ from telegram.error import TelegramError
 from bot.app import build_application
 from config.settings import env
 
-logger = logging.getLogger(__name__)
-
-
 def get_bot_token() -> str | None:
     token = env("TELEGRAM_BOT_TOKEN", default="").strip()
     return token or None
@@ -27,12 +24,15 @@ class Command(BaseCommand):
                 "Copy .env.example to .env and set TELEGRAM_BOT_TOKEN."
             )
 
-        # PTB and httpx can log token-bearing URLs at DEBUG level.
-        logging.getLogger("telegram").setLevel(logging.INFO)
-        logging.getLogger("httpx").setLevel(logging.WARNING)
+        # Polling exceptions can include token-bearing URLs. SQL debug logs
+        # can contain contact data. Keep the bot's type-only error handler.
+        libraries = ("telegram", "httpx", "httpcore", "django.db.backends")
+        previous_levels = {logging.getLogger(name): logging.getLogger(name).level for name in libraries}
 
         self.stdout.write("KhetSaathi bot is running (long polling). Press Ctrl+C to stop.")
         try:
+            for logger in previous_levels:
+                logger.setLevel(logging.CRITICAL + 1)
             application = build_application(token)
             application.run_polling()
         except TelegramError as exc:
@@ -42,3 +42,6 @@ class Command(BaseCommand):
                 f"Telegram bot failed: {type(exc).__name__}. "
                 "Check TELEGRAM_BOT_TOKEN in .env."
             ) from None
+        finally:
+            for logger, level in previous_levels.items():
+                logger.setLevel(level)
