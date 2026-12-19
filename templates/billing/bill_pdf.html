@@ -123,6 +123,10 @@ tr { break-inside: avoid; }
     </div>
 {% endif %}
 
+{% if confirmed_on %}
+    <p class="note">किसान ने {{ confirmed_on }} को काम की पुष्टि की (ऑपरेटर के फ़ोन पर हस्ताक्षर) / Confirmed by farmer on {{ confirmed_on }} (signed on operator's phone).{% if signature_uri %} <img src="{{ signature_uri }}" alt="" style="height: 14mm; vertical-align: middle">{% endif %}</p>
+{% endif %}
+
 {% if disputed %}
     <p class="note">विवाद में है: किसान ने इस काम पर आपत्ति की है, दफ़्तर जाँच रहा है। / Under dispute: the farmer questioned this job and the office is checking it.</p>
 {% elif dispute_resolved %}
