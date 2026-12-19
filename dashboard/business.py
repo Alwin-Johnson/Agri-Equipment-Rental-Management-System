@@ -2,16 +2,13 @@ from collections import defaultdict
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal, ROUND_HALF_UP
 
-from django.db.backends.postgresql.psycopg_any import DateTimeTZRange
 from django.db.models import Sum
 from django.db.models.functions import TruncMonth
 from django.utils import timezone
 
 from billing.models import Bill, BillLine, Loan, LoanPayment, Payment, SubsidyClaim
 from billing.queries import UNPAID, collection_summary, with_balances
-from bookings.models import Assignment
-from core.models import Machine
-from operations.models import DieselFill, Job, ServiceLog
+from operations.models import Job
 
 
 PERIODS = {"today": "Today", "week": "This week", "season": "This season"}
@@ -36,38 +33,14 @@ def totals_by(queryset, field, amount):
     return dict(queryset.order_by().values_list(field).annotate(total=Sum(amount)))
 
 
-def machine_results(lines, first, last, start, end, today):
-    income = totals_by(lines.filter(job__isnull=False), "job__assignment__machine_id", "amount")
-    diesel = totals_by(DieselFill.objects.filter(filled_at__gte=start, filled_at__lt=end), "machine_id", "cost")
-    service = totals_by(ServiceLog.objects.filter(done_on__range=(first, last)), "machine_id", "cost")
-    booked = defaultdict(Decimal)
-    elapsed_end = datetime.combine(today + timedelta(days=1), time.min, tzinfo=start.tzinfo)
-    slots = Assignment.objects.filter(is_active=True, slot__overlap=DateTimeTZRange(start, elapsed_end))
-    for machine_id, slot in slots.values_list("machine_id", "slot"):
-        duration = min(slot.upper or end, end) - max(slot.lower or start, start)
-        seconds = Decimal(duration.days * 86400 + duration.seconds) + Decimal(duration.microseconds).scaleb(-6)
-        booked[machine_id] += seconds / 3600
-
-    capacity = 10 * ((today - first).days + 1)
-    rows = []
-    for machine in Machine.objects.order_by("name", "pk"):
-        revenue = income.get(machine.pk, ZERO)
-        cost = diesel.get(machine.pk, ZERO) + service.get(machine.pk, ZERO)
-        hours = booked[machine.pk]
-        rows.append({
-            "machine": machine, "income": revenue, "cost": cost, "net": revenue - cost,
-            "hours": hours.quantize(HUNDREDTH, rounding=ROUND_HALF_UP),
-            "available_hours": capacity,
-            "busy": int(min(Decimal(100), hours * 100 / capacity).to_integral_value(rounding=ROUND_HALF_UP)),
-            "idle": hours == 0,
-        })
-    return sorted(rows, key=lambda row: -row["net"])
+def finished_jobs(start, end):
+    """Jobs that ended in the window, on an assignment that is still the active one."""
+    return Job.objects.filter(assignment__is_active=True, ended_at__gte=start, ended_at__lt=end)
 
 
 def operator_results(start, end):
     hours_by_operator = defaultdict(Decimal)
-    jobs = Job.objects.filter(
-        assignment__is_active=True, ended_at__gte=start, ended_at__lt=end,
+    jobs = finished_jobs(start, end).filter(
         start_hour_meter__isnull=False, end_hour_meter__isnull=False,
     ).select_related("assignment__operator")
     for job in jobs:
@@ -110,12 +83,17 @@ def loan_results(today):
     return rows
 
 
-def business_report(today, period):
-    first, last = period_bounds(today, period)
+def day_window(first, last):
     tz = timezone.get_default_timezone()
-    start = datetime.combine(first, time.min, tzinfo=tz)
-    end = datetime.combine(last + timedelta(days=1), time.min, tzinfo=tz)
+    return (
+        datetime.combine(first, time.min, tzinfo=tz),
+        datetime.combine(last + timedelta(days=1), time.min, tzinfo=tz),
+    )
 
+
+def period_money(first, last):
+    """Bills issued, lines and payments for a period. Drafts and cancelled bills never count."""
+    start, end = day_window(first, last)
     bills = Bill.objects.filter(issued_on__range=(first, last)).exclude(
         status__in=(Bill.Status.DRAFT, Bill.Status.CANCELLED),
     )
@@ -123,16 +101,30 @@ def business_report(today, period):
     payments = Payment.objects.filter(paid_at__gte=start, paid_at__lt=end).exclude(
         bill__status__in=(Bill.Status.DRAFT, Bill.Status.CANCELLED),
     )
-    unpaid = with_balances(Bill.objects.select_related("farmer__village")).filter(
-        status__in=UNPAID, outstanding__gt=0,
-    )
     return {
-        "first": first, "last": last,
+        "bills": bills, "lines": lines, "payments": payments,
         "billed": lines.aggregate(total=Sum("amount", default=ZERO))["total"],
         "collected": payments.aggregate(total=Sum("amount", default=ZERO))["total"],
-        "owed": unpaid.filter(pk__in=bills).aggregate(total=Sum("outstanding", default=ZERO))["total"],
+    }
+
+
+def unpaid_bills():
+    return with_balances(Bill.objects.select_related("farmer__village")).filter(
+        status__in=UNPAID, outstanding__gt=0,
+    )
+
+
+def business_report(today, period):
+    first, last = period_bounds(today, period)
+    start, end = day_window(first, last)
+    money = period_money(first, last)
+    unpaid = unpaid_bills()
+    return {
+        "first": first, "last": last,
+        "billed": money["billed"],
+        "collected": money["collected"],
+        "owed": unpaid.filter(pk__in=money["bills"]).aggregate(total=Sum("outstanding", default=ZERO))["total"],
         "villages": collection_summary(unpaid, today)["villages"],
-        "machines": machine_results(lines, first, last, start, end, today),
         "loans": loan_results(today),
         "claims": SubsidyClaim.objects.select_related("machine"),
         "operators": operator_results(start, end),

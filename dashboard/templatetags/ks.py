@@ -76,3 +76,15 @@ def date_range(booking):
     if (first.year, first.month) == (last.year, last.month):
         return f"{first.day}–{last.day} {last:%b}"
     return f"{first.day} {first:%b} – {last.day} {last:%b}"
+
+
+@register.filter
+def pct(value):
+    """A percentage, or a dash when it could not be worked out."""
+    return "—" if value is None else f"{Decimal(value).normalize():f}%"
+
+
+@register.filter
+def num(value):
+    """A plain number without trailing zeros, or a dash when it could not be worked out."""
+    return "—" if value is None else f"{Decimal(value).normalize():f}"
