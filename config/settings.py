@@ -3,6 +3,8 @@ from pathlib import Path
 import environ
 from django.core.exceptions import ImproperlyConfigured
 
+from .gstin import clean_gstin
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 
@@ -13,6 +15,14 @@ SECRET_KEY = env("SECRET_KEY")
 DEBUG = env("DEBUG")
 UPI_VPA = env("UPI_VPA", default="").strip()
 UPI_PAYEE_NAME = env("UPI_PAYEE_NAME", default="Dharti Agri Rentals")
+
+# Printed on bill PDFs. Anything empty is left off the bill.
+BUSINESS_NAME = env("BUSINESS_NAME", default="").strip() or UPI_PAYEE_NAME
+BUSINESS_ADDRESS = env("BUSINESS_ADDRESS", default="").replace("\\n", "\n").strip()
+BUSINESS_PHONE = env("BUSINESS_PHONE", default="").strip()
+BUSINESS_GSTIN = clean_gstin(env("BUSINESS_GSTIN", default=""))
+BUSINESS_STATE = env("BUSINESS_STATE", default="Madhya Pradesh").strip()
+BUSINESS_STATE_CODE = env("BUSINESS_STATE_CODE", default="23").strip()
 
 NOTIFY_CHANNEL = env("NOTIFY_CHANNEL", default="telegram")
 if NOTIFY_CHANNEL not in {"telegram", "whatsapp"}:
