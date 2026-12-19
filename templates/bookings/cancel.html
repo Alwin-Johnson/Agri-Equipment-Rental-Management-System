@@ -2,7 +2,7 @@
 {% block title %}Cancel booking · KhetSaathi{% endblock %}
 {% block content %}
 <div class="page-stack">
-    {% include "includes/page_header.html" with heading="Cancel booking" introduction="Confirm that this rental request should be cancelled." %}
+    {% include "includes/page_header.html" with heading="Cancel booking" %}
     <section class="panel">
         <p>Cancel the {{ booking.machine_type }} booking for {{ booking.farmer }} in {{ booking.village.name }}? Any reserved machine and operator time will be freed.</p>
         <form class="form-actions" method="post">

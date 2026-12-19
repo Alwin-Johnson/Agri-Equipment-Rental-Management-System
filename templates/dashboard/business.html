@@ -31,7 +31,7 @@
             <tbody>
             {% for row in machines %}
                 <tr>
-                    <td data-label="Machine"><strong>{{ row.machine }}</strong>{% if row.idle %}<span class="pill pill--cancelled">Sat idle</span>{% endif %}</td>
+                    <td data-label="Machine"><strong>{{ row.machine }}</strong>{% if row.idle %} <span class="status">Sat idle</span>{% endif %}</td>
                     <td data-label="Income" class="data-table__number">{{ row.income|inr }}</td>
                     <td data-label="Running cost" class="data-table__number">{{ row.cost|inr }}</td>
                     <td data-label="Net" class="data-table__number{% if row.net < 0 %} num--negative{% endif %}">{{ row.net|inr:"−" }}</td>
@@ -61,7 +61,7 @@
             <p>No outstanding village balances.</p>
         {% endif %}
     </section>
-    <section class="panel">
+    <section class="panel panel--flat">
         <table class="data-table">
             <caption>Loans</caption>
             <thead><tr>
@@ -82,7 +82,7 @@
             </tbody>
         </table>
     </section>
-    <section class="panel">
+    <section class="panel panel--flat">
         <table class="data-table">
             <caption>Subsidy claims</caption>
             <thead><tr>
@@ -94,7 +94,7 @@
                 <tr>
                     <td data-label="Machine">{{ claim.machine }}</td><td data-label="Scheme">{{ claim.scheme }}</td>
                     <td data-label="Amount" class="data-table__number">{{ claim.amount_claimed|inr }}</td>
-                    <td data-label="Status"><span class="pill {% if claim.status == 'RECEIVED' or claim.status == 'APPROVED' %}pill--ready{% elif claim.status == 'REJECTED' %}pill--broken{% elif claim.status == 'SUBMITTED' %}pill--scheduled{% else %}pill--progress{% endif %}">{{ claim.get_status_display }}</span></td>
+                    <td data-label="Status"><span class="status status--{{ claim.status|lower }}">{{ claim.get_status_display }}</span></td>
                 </tr>
             {% empty %}
                 <tr><td colspan="4">No subsidy claims recorded.</td></tr>
@@ -102,7 +102,7 @@
             </tbody>
         </table>
     </section>
-    <section class="panel">
+    <section class="panel panel--flat">
         <table class="data-table">
             <caption>Operator pay</caption>
             <thead><tr>

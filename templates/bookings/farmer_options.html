@@ -1,6 +1,6 @@
 <option value="">Choose a farmer</option>
 {% for farmer in farmers %}
-    <option value="{{ farmer.pk }}" {% if farmer.pk|stringformat:"s" == selected %}selected{% endif %}>{{ farmer }} · {{ farmer.phone }}</option>
+    <option value="{{ farmer.pk }}" {% if farmer.pk|stringformat:"s" == selected %}selected{% endif %}>{{ farmer }}, {{ farmer.phone }}</option>
 {% empty %}
     <option disabled>No matching farmers</option>
 {% endfor %}

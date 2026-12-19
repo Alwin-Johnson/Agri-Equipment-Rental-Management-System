@@ -14,7 +14,6 @@
                 {% if machines_needing_attention %}{{ machines_needing_attention }} machine{{ machines_needing_attention|pluralize }} need{{ machines_needing_attention|pluralize:"s," }} attention.{% elif all_machines_ready %}All machines are ready.{% else %}Machines are in service.{% endif %}
             {% endif %}
         </h1>
-        <p class="hero__meta">Updated when you open this page. Last opened at <time datetime="{{ opened_at|date:'c' }}">{{ opened_at|date:"g:i A" }}</time>.</p>
     </div>
 
     {% if setup_steps %}
@@ -75,17 +74,7 @@
                                 <span class="work-row__detail"><strong>{{ booking.farmer }}</strong><span class="panel__secondary">{{ booking.village.name }}</span></span>
                                 <span class="work-row__detail">{{ assignment.machine }}<span class="panel__secondary">{{ assignment.operator }}</span></span>
                                 <span class="work-row__acres num">{{ booking.area_acres|floatformat:"-2" }} acre{{ booking.area_acres|pluralize }}</span>
-                                {% if booking.status == 'SCHEDULED' %}
-                                    <span class="pill pill--scheduled">Scheduled</span>
-                                {% elif booking.status == 'IN_PROGRESS' %}
-                                    <span class="pill pill--progress">In progress</span>
-                                {% elif booking.status == 'COMPLETED' %}
-                                    <span class="pill pill--done">Done</span>
-                                {% elif booking.status == 'CANCELLED' %}
-                                    <span class="pill pill--cancelled">Cancelled</span>
-                                {% else %}
-                                    <span class="pill pill--scheduled">{{ booking.get_status_display }}</span>
-                                {% endif %}
+                                {% include "includes/booking_status.html" %}
                             </a>
                         </li>
                     {% endwith %}
@@ -100,14 +89,14 @@
     </section>
 
     {% if not setup_steps %}
-        <section class="panel" aria-labelledby="machines-title">
+        <section class="panel panel--flat" aria-labelledby="machines-title">
             <h2 id="machines-title" class="panel__title">Machines</h2>
             {% if machine_rows %}
                 <ul class="machine-list">
                     {% for row in machine_rows %}
                         <li class="machine-row">
                             <div class="machine-row__detail"><strong>{{ row.machine.name }}</strong><span class="panel__secondary">{{ row.machine.machine_type }}</span></div>
-                            <span class="pill {{ row.status_class }}">{{ row.status }}</span>
+                            {% include "includes/machine_status.html" %}
                             <div class="machine-row__service num">
                                 <span>
                                     {% if row.remaining < 0 %}Service overdue by {{ row.hours|floatformat:"-2" }} hour{{ row.hours|pluralize }}
@@ -132,7 +121,7 @@
             {% endif %}
         </section>
 
-        <section class="panel" aria-labelledby="money-title">
+        <section class="panel panel--flat" aria-labelledby="money-title">
             <h2 id="money-title" class="panel__title">Money to collect</h2>
             {% if money.total %}
                 <p class="money-summary num"><strong>{{ money.total|inr }}</strong> to collect from {{ money.farmer_count }} farmer{{ money.farmer_count|pluralize }}. <strong {% if money.overdue %}class="money-summary__overdue"{% endif %}>{{ money.overdue|inr }}</strong> of it is overdue.</p>
