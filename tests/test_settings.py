@@ -218,7 +218,7 @@ def test_operator_phone_validation_and_can_operate_checkboxes(owner_client, make
         "hourly_pay": "240.00",
         "can_operate": [machine_type.pk, other_type.pk],
         "is_active": "on",
-        "user": op_login.pk,
+        "link_user": op_login.pk,
     })
     assert good.status_code == 302
     op = Operator.objects.get(name="Gopal Chouhan")
@@ -469,7 +469,8 @@ def test_checkboxes_do_not_show_optional_label(owner_client):
     html = own_client.get(reverse("settings:operator-edit", args=[operator.pk])).content.decode()
     assert 'Active <span class="optional">(optional)</span>' not in html
     assert 'Can operate <span class="optional">(optional)</span>' not in html
-    assert 'Linked login <span class="optional">(optional)</span>' in html
+    assert 'Or link an existing login <span class="optional">(optional)</span>' in html
+    assert "Portal login" in html
     assert "Telegram linked" in html
 
 
