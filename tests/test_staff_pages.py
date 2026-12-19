@@ -25,7 +25,8 @@ def office(client, django_user_model, db):
 
 
 @pytest.fixture
-def demo(db):
+def demo(db, monkeypatch):
+    monkeypatch.setenv("DEMO_PASSWORD", "test-demo-password")
     call_command("seed_demo")
 
 
