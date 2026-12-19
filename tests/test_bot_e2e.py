@@ -17,7 +17,7 @@ from bot.app import build_application
 from bot.handlers import operator as operator_handlers
 from bot.services import voice as voice_service
 from core.models import Farmer, Machine, Operator
-from operations.models import Breakdown, Job
+from operations.models import Breakdown, DieselFill, Job, Tool, ToolCheckout
 
 
 class FakeTelegramRequest(BaseRequest):
@@ -520,6 +520,27 @@ def test_e2e_operator_jobs_start_complete_and_single_farmer_notification(
         assert booking.status == Booking.Status.IN_PROGRESS
         assert job.start_hour_meter == Decimal("100.00")
 
+        await feed(updates.callback(222, "menu:location"))
+        await feed(updates.callback(222, f"loc:pick:{job.pk}"))
+        location = updates.text(222, "")
+        location["message"].pop("text")
+        location["message"]["location"] = {"latitude": 22.1234567, "longitude": 75.1234567}
+        await feed(location)
+        await sync_to_async(job.refresh_from_db)()
+        assert job.lat == Decimal("22.123457")
+        await feed(updates.callback(222, "menu:job_details"))
+        assert "Location:" in fake.sent_messages(222)[-1]["text"]
+
+        await feed(updates.callback(222, "menu:diesel"))
+        await feed(updates.callback(222, f"dsl:m:{machine.pk}"))
+        await feed(updates.callback(222, f"dsl:j:{job.pk}"))
+        await feed(updates.text(222, "5"))
+        await feed(updates.text(222, "100"))
+        await feed(updates.callback(222, "dsl:when:now"))
+        await feed(updates.callback(222, "dsl:confirm:yes"))
+        fill = await sync_to_async(DieselFill.objects.get)()
+        assert fill.job_id == job.pk and fill.litres == Decimal("5")
+
         farmer_msgs_before = len(fake.sent_messages(111))
 
         await feed(updates.callback(222, "menu:complete_job"))
@@ -528,8 +549,10 @@ def test_e2e_operator_jobs_start_complete_and_single_farmer_notification(
         await feed(updates.text(222, "103.5"))
         assert _inline_labels(fake.sent_messages(222)[-1]) == ["Same as booked (4 acres)", "Cancel"]
         await feed(updates.callback(222, "op:comp_acres:booked"))
-        assert _inline_labels(fake.sent_messages(222)[-1]) == ["Yes, complete", "Cancel"]
-        await feed(updates.callback(222, "op:comp_confirm"))
+        assert _inline_labels(fake.sent_messages(222)[-1]) == ["Add details", "Yes, complete", "Cancel"]
+        await feed(updates.callback(222, "ev:add"))
+        await feed(updates.text(222, "30"))
+        await feed(updates.callback(222, "ev:done"))
 
         await sync_to_async(booking.refresh_from_db)()
         await sync_to_async(machine.refresh_from_db)()
@@ -544,6 +567,24 @@ def test_e2e_operator_jobs_start_complete_and_single_farmer_notification(
         assert _inline_callbacks(farmer_msgs_after[0]) == [f"job:ok:{job.pk}", f"job:bad:{job.pk}"]
         assert _inline_labels(farmer_msgs_after[0]) == ["Confirm", "Dispute"]
         assert "Please confirm." in farmer_msgs_after[0]["text"]
+
+        tool = await sync_to_async(Tool.objects.create)(name="Pump", kind=Tool.Kind.PUMP)
+        await feed(updates.callback(222, "menu:tool_out"))
+        await feed(updates.callback(222, f"tool:out:t:{tool.pk}"))
+        await feed(updates.text(222, farmer.phone))
+        await feed(updates.callback(222, f"tool:out:f:{farmer.pk}"))
+        await feed(updates.callback(222, "tool:out:due:1"))
+        await feed(updates.callback(222, "tool:out:cond:skip"))
+        await feed(updates.callback(222, "tool:out:confirm"))
+        checkout = await sync_to_async(ToolCheckout.objects.get)()
+        assert checkout.tool_id == tool.pk
+        await feed(updates.callback(222, "menu:tool_in"))
+        await feed(updates.callback(222, f"tool:in:pick:{checkout.pk}"))
+        await feed(updates.callback(222, "tool:in:cond:skip"))
+        await feed(updates.callback(222, "tool:in:dam:none"))
+        await feed(updates.callback(222, "tool:in:confirm"))
+        await sync_to_async(checkout.refresh_from_db)()
+        assert checkout.returned_at is not None and checkout.deposit_refunded == tool.deposit
 
     async_to_sync(_drive_app)(fake, scenario)
 

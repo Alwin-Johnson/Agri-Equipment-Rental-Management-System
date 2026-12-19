@@ -46,7 +46,7 @@ def create_bill_for_job(job: Job) -> Bill:
         if unit == MachineType.BillingUnit.HOUR:
             if locked_job.hours_worked is None:
                 raise ValidationError("Start and end meter readings are required for hourly billing.")
-            quantity = locked_job.hours_worked
+            quantity = locked_job.billable_hours
             bill_unit = BillLine.Unit.HOUR
         elif unit == MachineType.BillingUnit.ACRE:
             if locked_job.acres_covered is None:

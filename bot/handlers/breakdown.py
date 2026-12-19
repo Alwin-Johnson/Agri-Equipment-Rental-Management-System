@@ -1,5 +1,6 @@
 """Operator breakdown reporting through Telegram."""
 
+import logging
 from datetime import timedelta
 
 from asgiref.sync import sync_to_async
@@ -16,10 +17,12 @@ from bot.handlers.operator import operator_fallbacks, today_ist_bounds, timeout_
 from bot.keyboards import cancel_button, operator_cancel_keyboard
 from bot.language import pick
 from core.models import Machine, Operator
-from operations.services import report_breakdown
+from operations.services import future_assignments_for_machine, report_breakdown
 
 
 BD_PICK, BD_DESC, BD_CONFIRM = range(3)
+
+logger = logging.getLogger(__name__)
 
 
 def _breakdown_machines_sync(operator_id: int) -> list[dict]:
@@ -60,6 +63,13 @@ def _execute_breakdown_sync(operator_id: int, machine_id: int, description: str)
     operator = Operator.objects.get(pk=operator_id, is_active=True)
     machine = Machine.objects.get(pk=machine_id)
     return report_breakdown(machine, description, reported_by=operator)
+
+
+def _future_bookings_sync(machine_id: int) -> int:
+    machine = Machine.objects.filter(pk=machine_id).first()
+    if machine is None:
+        return 0
+    return len(future_assignments_for_machine(machine))
 
 
 async def breakdown_entry(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
@@ -181,15 +191,29 @@ async def breakdown_confirm(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         return ConversationHandler.END
 
     machine_name = draft["machine_name"]
+    machine_id = draft["machine_id"]
     context.user_data.pop("op_breakdown", None)
-    await context.bot.send_message(
-        chat_id=update.effective_chat.id,
-        text=pick(
-            lang,
-            f"{machine_name} की खराबी दर्ज हो गई है। मशीन अब खराब चिह्नित है।",
-            f"Breakdown reported for {machine_name}. Machine is now marked BROKEN.",
-        ),
+
+    try:
+        future_count = await sync_to_async(_future_bookings_sync, thread_sensitive=True)(machine_id)
+    except Exception:
+        # The breakdown is already committed; a failed re-planning lookup must
+        # not undo it or produce a misleading success message.
+        logger.warning("Could not count future bookings after breakdown", exc_info=True)
+        future_count = 0
+
+    text = pick(
+        lang,
+        f"{machine_name} की खराबी दर्ज हो गई है। मशीन अब खराब चिह्नित है।",
+        f"Breakdown reported for {machine_name}. Machine is now marked BROKEN.",
     )
+    if future_count:
+        text += "\n" + pick(
+            lang,
+            f"इस मशीन की {future_count} आगे की बुकिंग को फिर से व्यवस्थित करने की ज़रूरत है (ऑफिस स्टाफ़ इसे संभालता है)।",
+            f"{future_count} future bookings on this machine need re-planning (office staff handle this).",
+        )
+    await context.bot.send_message(chat_id=update.effective_chat.id, text=text)
     return ConversationHandler.END
 
 
