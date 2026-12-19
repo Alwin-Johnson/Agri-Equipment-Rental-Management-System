@@ -4,7 +4,7 @@ English/हिन्दी choices during onboarding."""
 from telegram import Update
 from telegram.ext import ContextTypes
 
-from bot.handlers.start import send_menu, send_onboarding
+from bot.handlers.start import PORTAL_EN, PORTAL_HI, send_menu, send_onboarding
 from bot.keyboards import language_keyboard
 from bot.language import pick
 from bot.services import identity
@@ -38,6 +38,13 @@ async def apply_language(
 async def language_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     user = update.effective_user
     language = context.user_data.get("lang") or (user.language_code if user else None)
+    account = await identity.get_linked_account(update.effective_chat.id)
+    if account and account[0] == "operator":
+        await context.bot.send_message(
+            chat_id=update.effective_chat.id,
+            text=pick(language, PORTAL_HI, PORTAL_EN),
+        )
+        return
     await context.bot.send_message(
         chat_id=update.effective_chat.id,
         text=pick(language, CHOOSE_HI, CHOOSE_EN),

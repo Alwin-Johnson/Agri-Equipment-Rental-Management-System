@@ -89,6 +89,26 @@ def job_tomorrow(assignment):
     )
 
 
+def tool_overdue(checkout, today):
+    from operations.tool_services import return_preview
+
+    days = (today - checkout.due_back).days
+    due = checkout.due_back.strftime("%d/%m/%Y")
+    name = checkout.tool.name
+    late_amount = return_preview(checkout)["late_amount"]
+    if checkout.farmer.preferred_language == "hi":
+        return f"नमस्ते {checkout.farmer.name}, {name} (उपकरण #{checkout.tool_id}) की वापसी {due} को थी। यह {days} दिन से लेट है। अनुमानित विलंब शुल्क ₹{late_amount:.2f} है। कृपया इसे वापस करें।"
+    return f"Hello {checkout.farmer.name}, {name} (tool #{checkout.tool_id}) was due on {due} and is {days} days overdue. Estimated late charge: ₹{late_amount:.2f}. Please return it."
+
+
+def job_confirmation_markup(job_id, language):
+    confirm, dispute = ("पुष्टि करें", "विवाद करें") if language == "hi" else ("Confirm", "Dispute")
+    return {"inline_keyboard": [[
+        {"text": confirm, "callback_data": f"job:ok:{job_id}"},
+        {"text": dispute, "callback_data": f"job:bad:{job_id}"},
+    ]]}
+
+
 def job_completed(job, bill, vpa=""):
     booking = job.assignment.booking
     hours = format_decimal(job.hours_worked) if job.hours_worked is not None else "0"

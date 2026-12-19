@@ -12,25 +12,16 @@ from telegram.ext import (
 )
 
 from bot.handlers.booking import booking_conversation_handler
-from bot.handlers.breakdown import breakdown_conversation_handler
 from bot.handlers.confirmation import job_confirmation_action
 from bot.handlers.contact import handle_contact
-from bot.handlers.diesel import diesel_conversation_handler
 from bot.handlers.farmer_records import booking_cancel_action
-from bot.handlers.jobs import complete_job_conversation_handler, start_job_conversation_handler
 from bot.handlers.language import (
     handle_language_button,
     handle_language_choice,
     language_command,
 )
-from bot.handlers.location import location_conversation_handler
-from bot.handlers.menu import menu_action
+from bot.handlers.menu import menu_action, operator_portal_action
 from bot.handlers.start import help_command, start
-from bot.handlers.tools import (
-    overdue_remind_action,
-    tool_in_conversation_handler,
-    tool_out_conversation_handler,
-)
 
 logger = logging.getLogger(__name__)
 
@@ -43,13 +34,6 @@ def build_application(token: str, request=None) -> Application:
 
     # 1. All ConversationHandlers first so their steps and /start /help fallbacks run first.
     application.add_handler(booking_conversation_handler())
-    application.add_handler(start_job_conversation_handler())
-    application.add_handler(complete_job_conversation_handler())
-    application.add_handler(breakdown_conversation_handler())
-    application.add_handler(location_conversation_handler())
-    application.add_handler(diesel_conversation_handler())
-    application.add_handler(tool_out_conversation_handler())
-    application.add_handler(tool_in_conversation_handler())
 
     # 2. Commands outside conversations.
     application.add_handler(
@@ -72,12 +56,9 @@ def build_application(token: str, request=None) -> Application:
     application.add_handler(
         CallbackQueryHandler(job_confirmation_action, pattern=r"^job:(?:ok|bad):\d+$")
     )
-    application.add_handler(
-        CallbackQueryHandler(overdue_remind_action, pattern=r"^tool:remind:\d+$")
-    )
-
     # 4. Generic menu callbacks.
     application.add_handler(CallbackQueryHandler(menu_action, pattern=r"^menu:"))
+    application.add_handler(CallbackQueryHandler(operator_portal_action, pattern=r"^(?:op:|dsl:|tool:|loc:)"))
 
     # 5. Contact sharing and onboarding language reply-keyboard buttons.
     application.add_handler(

@@ -5,6 +5,7 @@ from datetime import datetime, time, timedelta
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 from django.core.exceptions import ValidationError
+from django.conf import settings
 from django.core.files.base import ContentFile
 from django.db import transaction
 from django.db.backends.postgresql.psycopg_any import DateTimeTZRange
@@ -15,6 +16,8 @@ from bookings.models import Assignment, Booking
 from bookings.status import InvalidTransition, transition
 from core.models import Machine, MachineType, Operator
 from notifications.models import NotificationLog
+from notifications.messages import job_completed, job_confirmation_markup
+from notifications.service import notify
 from .models import Breakdown, DieselFill, Job
 
 logger = logging.getLogger(__name__)
@@ -54,6 +57,7 @@ def start_job(assignment: Assignment, reading, photo=None) -> Job:
         raise ValidationError("Hour-meter reading cannot be negative.")
 
     with transaction.atomic():
+        machine = Machine.objects.select_for_update().get(pk=assignment.machine_id)
         locked_assignment = (
             Assignment.objects.select_for_update()
             .select_related("booking")
@@ -63,6 +67,8 @@ def start_job(assignment: Assignment, reading, photo=None) -> Job:
 
         if not locked_assignment.is_active:
             raise ValidationError("This assignment is no longer active.")
+        if machine.status == Machine.Status.BROKEN:
+            raise ValidationError("This machine has an unresolved breakdown.")
         if booking.status != Booking.Status.SCHEDULED:
             raise ValidationError("Only scheduled bookings can be started.")
         if Job.objects.filter(assignment=locked_assignment).exists():
@@ -123,13 +129,13 @@ def complete_job(
     stoppage = _validated_stoppage(stoppage_minutes)
 
     with transaction.atomic():
+        machine = Machine.objects.select_for_update().get(pk=job.assignment.machine_id)
         locked_job = (
             Job.objects.select_for_update()
             .select_related("assignment__booking")
             .get(pk=job.pk)
         )
         booking = Booking.objects.select_for_update().get(pk=locked_job.assignment.booking_id)
-        machine = Machine.objects.select_for_update().get(pk=locked_job.assignment.machine_id)
 
         if not locked_job.assignment.is_active:
             raise ValidationError("This assignment is no longer active.")
@@ -139,6 +145,8 @@ def complete_job(
             raise ValidationError("This job has already been completed.")
         if booking.status != Booking.Status.IN_PROGRESS:
             raise ValidationError("Only an in-progress booking can be completed.")
+        if machine.status == Machine.Status.BROKEN:
+            raise ValidationError("This machine has an unresolved breakdown. Staff must resolve it before completion.")
         if end_meter < locked_job.start_hour_meter:
             raise ValidationError("The ending meter reading must be at least the starting reading.")
         if booking.machine_type.billing_unit == MachineType.BillingUnit.HOUR and Decimal(stoppage) > (end_meter - locked_job.start_hour_meter) * 60:
@@ -178,6 +186,17 @@ def complete_job(
         create_bill_for_job(locked_job)
 
     return locked_job
+
+
+def notify_completed_job(job, bill):
+    """Send the existing bill and confirmation prompt to the farmer."""
+    farmer = job.assignment.booking.farmer
+    return notify(
+        farmer=farmer,
+        template_key=f"job_completed:{job.pk}",
+        text=job_completed(job, bill, settings.UPI_VPA),
+        reply_markup=job_confirmation_markup(job.pk, farmer.preferred_language),
+    )
 
 
 def record_diesel_fill(
@@ -257,8 +276,43 @@ def report_breakdown(
         locked_machine.save(update_fields=["status"])
         machine.status = locked_machine.status
 
+        affected = list(
+            Assignment.objects.filter(
+                machine=locked_machine, is_active=True,
+                booking__status=Booking.Status.SCHEDULED,
+                slot__overlap=DateTimeTZRange(timezone.now(), None),
+            ).select_related("booking__farmer").order_by("pk")
+        )
+        active_jobs = list(
+            Job.objects.select_for_update().filter(
+                assignment__machine=locked_machine, assignment__is_active=True,
+                assignment__booking__status=Booking.Status.IN_PROGRESS,
+                started_at__isnull=False, ended_at__isnull=True,
+            ).select_related("assignment__booking")
+        )
+        for job in active_jobs:
+            note = f"Breakdown #{breakdown.pk}: work interrupted; staff review required."
+            job.notes = f"{job.notes.rstrip()}\n{note}".strip()
+            job.save(update_fields=["notes"])
+
+        for assignment in affected:
+            farmer = assignment.booking.farmer
+            booking_id = assignment.booking_id
+            if farmer.preferred_language == "hi":
+                message = f"बुकिंग #{booking_id}: {locked_machine.name} में खराबी दर्ज हुई है। आपकी बुकिंग अभी निर्धारित है; कार्यालय नई व्यवस्था की पुष्टि करेगा।"
+            else:
+                message = f"Booking #{booking_id}: {locked_machine.name} has a reported breakdown. Your booking is still scheduled; the office will confirm any new arrangement."
+            key = f"breakdown_booking:{breakdown.pk}:{assignment.pk}"
+            transaction.on_commit(
+                lambda farmer=farmer, key=key, message=message: (
+                    notify(farmer=farmer, template_key=key, text=message)
+                    if not NotificationLog.objects.filter(template_key=key).exists() else None
+                )
+            )
+
         try:
-            # Best effort only: a missing mechanic identity must not undo the breakdown.
+            # There is no linked mechanic chat on the shared models. Today's
+            # breakdown alert is the staff follow-up path; record its limitation.
             with transaction.atomic():
                 NotificationLog.objects.create(
                     farmer=None,
@@ -267,10 +321,12 @@ def report_breakdown(
                     template_key=f"breakdown_reported:{breakdown.pk}",
                     text=(
                         f"Machine {locked_machine.name} breakdown: {text}. "
-                        f"Operator: {reported_by.name if reported_by else 'unknown'}."
+                        f"Operator: {reported_by.name if reported_by else 'unknown'}. "
+                        f"Active jobs: {', '.join(str(job.pk) for job in active_jobs) or 'none'}. "
+                        f"Affected bookings: {', '.join(str(row.booking_id) for row in affected) or 'none'}."
                     ),
                     status=NotificationLog.Status.NO_CHANNEL,
-                    error="No mechanic Telegram identity configured; office staff must follow up",
+                    error="No mechanic Telegram identity configured; Today's staff alert requires follow-up",
                 )
         except Exception:
             logger.warning(
