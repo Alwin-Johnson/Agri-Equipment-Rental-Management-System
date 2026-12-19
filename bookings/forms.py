@@ -1,5 +1,5 @@
 import json
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal
 
 from django import forms
 from django.db.backends.postgresql.psycopg_any import DateTimeTZRange
@@ -159,10 +159,7 @@ class AssignGroupForm(forms.Form):
 
 
 def calculate_acres(data):
-    area = data["area_value"]
-    if data["area_unit"] == Booking.AreaUnit.BIGHA:
-        area *= data["village"].district.bigha_to_acre
-    return area.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    return Booking.calculate_acres(data["area_value"], data["area_unit"], data["village"])
 
 
 class AssignmentForm(forms.ModelForm):

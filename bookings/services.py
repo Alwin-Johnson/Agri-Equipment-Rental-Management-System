@@ -1,7 +1,7 @@
 """Service functions for farmer-facing booking flows."""
 
 from datetime import timedelta
-from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+from decimal import Decimal, InvalidOperation
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
@@ -9,6 +9,7 @@ from django.db.models import Case, IntegerField, Prefetch, Value, When
 from django.utils import timezone
 
 from core.models import Machine, TelegramBookingLimits
+from core.formatting import format_decimal
 from .models import Assignment, Booking
 from .status import InvalidTransition, transition
 
@@ -22,13 +23,8 @@ STATUS_LABELS_HI = {
 }
 
 
-def _ist_today():
+def booking_today():
     return timezone.localdate(timezone.now(), timezone.get_default_timezone())
-
-
-def _format_decimal(value: Decimal) -> str:
-    text = f"{Decimal(value):.2f}".rstrip("0").rstrip(".")
-    return text or "0"
 
 
 def _active_assignment(booking: Booking):
@@ -53,7 +49,7 @@ def create_booking_from_bot(
 ) -> Booking:
     """Validate and create a farmer booking originating from Telegram."""
     errors = {}
-    today = _ist_today()
+    today = booking_today()
     limits = TelegramBookingLimits.current()
 
     if source not in Booking.Source.values:
@@ -69,10 +65,9 @@ def create_booking_from_bot(
         if not area.is_finite() or area <= 0:
             errors["area_value"] = "The area must be greater than zero."
         elif area_unit in Booking.AreaUnit.values:
-            acres = area * village.district.bigha_to_acre if area_unit == Booking.AreaUnit.BIGHA else area
-            acres_rounded = acres.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            acres_rounded = Booking.calculate_acres(area, area_unit, village)
             if acres_rounded > limits.max_area_acres:
-                errors["area_value"] = f"The area cannot be more than {_format_decimal(limits.max_area_acres)} acres."
+                errors["area_value"] = f"The area cannot be more than {format_decimal(limits.max_area_acres)} acres."
 
     if area_unit not in Booking.AreaUnit.values:
         errors["area_unit"] = "Choose a valid area unit."
@@ -142,7 +137,7 @@ def farmer_bookings(farmer, limit: int = 5) -> list[Booking]:
 def booking_summary_text(booking: Booking, language: str | None) -> str:
     """Format a single-line Hindi or English summary for a booking."""
     hindi = bool(language) and language.lower().startswith("hi")
-    area_text = _format_decimal(booking.area_acres)
+    area_text = format_decimal(booking.area_acres)
     if booking.preferred_from == booking.preferred_to:
         date_text = f"{booking.preferred_from:%d/%m}"
     else:

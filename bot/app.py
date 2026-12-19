@@ -11,20 +11,18 @@ from telegram.ext import (
     filters,
 )
 
-from bot.handlers.booking import booking_cancel_action, booking_conversation_handler
+from bot.handlers.booking import booking_conversation_handler
+from bot.handlers.breakdown import breakdown_conversation_handler
+from bot.handlers.confirmation import job_confirmation_action
 from bot.handlers.contact import handle_contact
+from bot.handlers.farmer_records import booking_cancel_action
+from bot.handlers.jobs import complete_job_conversation_handler, start_job_conversation_handler
 from bot.handlers.language import (
     handle_language_button,
     handle_language_choice,
     language_command,
 )
 from bot.handlers.menu import menu_action
-from bot.handlers.operator import (
-    breakdown_conversation_handler,
-    complete_job_conversation_handler,
-    job_confirmation_action,
-    start_job_conversation_handler,
-)
 from bot.handlers.start import help_command, start
 
 logger = logging.getLogger(__name__)

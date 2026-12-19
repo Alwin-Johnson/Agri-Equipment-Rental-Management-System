@@ -125,3 +125,17 @@ def job_confirmation_keyboard(job_id: int, language_code: str | None) -> InlineK
             InlineKeyboardButton(pick(language_code, "गलत है", "Dispute"), callback_data=f"job:bad:{job_id}"),
         ],
     ])
+
+
+def operator_cancel_keyboard(lang: str) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup([[cancel_button(lang, "op:cancel")]])
+
+
+def meter_confirmation_keyboard(prefix: str, lang: str) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup([
+        [
+            InlineKeyboardButton(pick(lang, "हाँ", "Yes"), callback_data=f"{prefix}:yes"),
+            InlineKeyboardButton(pick(lang, "नहीं", "No"), callback_data=f"{prefix}:no"),
+        ],
+        [cancel_button(lang, "op:cancel")],
+    ])

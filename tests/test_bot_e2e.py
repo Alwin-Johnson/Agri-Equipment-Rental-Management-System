@@ -14,8 +14,8 @@ from telegram.request import BaseRequest, RequestData
 from billing.models import Bill, BillLine
 from bookings.models import Assignment, Booking
 from bot.app import build_application
-from bot.handlers import booking as booking_handlers
 from bot.handlers import operator as operator_handlers
+from bot.services import voice as voice_service
 from core.models import Farmer, Machine, Operator
 from operations.models import Breakdown, Job
 
@@ -429,7 +429,7 @@ def test_e2e_voice_booking_partial_lands_on_area_unit(monkeypatch, farmer, machi
         }
 
     monkeypatch.setattr("ai.ai.voice_to_booking", fake_voice_to_booking)
-    monkeypatch.setattr(booking_handlers, "voice_to_booking", fake_voice_to_booking)
+    monkeypatch.setattr(voice_service, "voice_to_booking", fake_voice_to_booking)
 
     fake = FakeTelegramRequest(file_bytes=b"fake-ogg-audio")
     updates = _UpdateFactory()
