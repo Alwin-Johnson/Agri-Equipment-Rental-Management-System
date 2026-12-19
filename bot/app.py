@@ -23,7 +23,7 @@ from bot.handlers.language import (
     language_command,
 )
 from bot.handlers.menu import menu_action, operator_portal_action
-from bot.handlers.start import help_command, start
+from bot.handlers.start import GREETING_FILTER, help_command, start
 from bot.services.screen import track_update
 
 logger = logging.getLogger(__name__)
@@ -45,6 +45,7 @@ def build_application(token: str, request=None) -> Application:
     application.add_handler(
         CommandHandler("start", start, filters=filters.ChatType.PRIVATE)
     )
+    application.add_handler(MessageHandler(GREETING_FILTER, start))
     application.add_handler(
         CommandHandler("help", help_command, filters=filters.ChatType.PRIVATE)
     )

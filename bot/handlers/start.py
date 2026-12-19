@@ -1,7 +1,9 @@
 """Public /start and /help handlers. Private chats only (enforced at registration)."""
 
+import re
+
 from telegram import ReplyKeyboardRemove, Update
-from telegram.ext import ContextTypes
+from telegram.ext import ContextTypes, filters
 
 from bot.keyboards import farmer_menu, share_contact_keyboard
 from bot.language import pick
@@ -38,6 +40,15 @@ MENU_PROMPT_HI = "आप क्या करना चाहेंगे?"
 MENU_PROMPT_EN = "What would you like to do?"
 PORTAL_HI = "ऑपरेटर का काम अब वेब पोर्टल पर होगा। लॉगिन के लिए कार्यालय से संपर्क करें।"
 PORTAL_EN = "Operator work is handled in the web portal. Ask the office for login access."
+
+
+# A whole message that is just a greeting (any case, surrounding spaces, trailing punctuation or
+# emoji) starts the bot exactly like /start. "hi there" or "hello, I need a tractor" do not match.
+GREETING_PATTERN = re.compile(
+    r"^\s*(?:hi+|hello+|hey+|helo+|namaste|namaskar|ram\s+ram|नमस्ते|नमस्कार|हाय|हेलो|राम\s+राम)[\W_]*$",
+    re.IGNORECASE,
+)
+GREETING_FILTER = filters.Regex(GREETING_PATTERN) & filters.ChatType.PRIVATE
 
 
 def welcome_text(language_code: str | None) -> str:

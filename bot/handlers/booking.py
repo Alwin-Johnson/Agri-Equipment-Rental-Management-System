@@ -16,7 +16,7 @@ from bookings.estimates import estimate_price
 from bookings.models import Booking
 from bookings.services import booking_today
 from bot.handlers.access import farmer_language, require_linked_farmer
-from bot.handlers.start import MENU_PROMPT_EN, MENU_PROMPT_HI, show_menu, start
+from bot.handlers.start import GREETING_FILTER, MENU_PROMPT_EN, MENU_PROMPT_HI, show_menu, start
 from bot.keyboards import (
     area_unit_keyboard, cancel_only_keyboard, confirm_booking_keyboard,
     crop_keyboard, farmer_menu, nav_row, when_keyboard,
@@ -742,7 +742,8 @@ async def timeout_booking(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
 
 def booking_conversation_handler() -> ConversationHandler:
     """Build the ConversationHandler for the farmer 'Book Equipment' (buttons + voice) flow."""
-    private_text = filters.TEXT & ~filters.COMMAND & filters.ChatType.PRIVATE
+    # A greeting is never an answer to a free-text step; the fallback below treats it like /start.
+    private_text = filters.TEXT & ~filters.COMMAND & ~GREETING_FILTER & filters.ChatType.PRIVATE
     return ConversationHandler(
         entry_points=[
             CallbackQueryHandler(start_booking, pattern=r"^(?:menu:book|book:start)$"),
@@ -790,6 +791,7 @@ def booking_conversation_handler() -> ConversationHandler:
         },
         fallbacks=[
             CommandHandler(["start", "help"], escape_to_menu, filters=filters.ChatType.PRIVATE),
+            MessageHandler(GREETING_FILTER, escape_to_menu),
             CommandHandler("cancel", cancel_booking, filters=filters.ChatType.PRIVATE),
             CallbackQueryHandler(cancel_booking, pattern=r"^book:cancel$"),
             CallbackQueryHandler(back_booking, pattern=r"^book:back$"),
