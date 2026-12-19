@@ -45,13 +45,14 @@ async def breakdown_ack_action(update: Update, context: ContextTypes.DEFAULT_TYP
     if result.outcome == "already_yours":
         await query.answer(pick(language, YOURS_HI, YOURS_EN), show_alert=True)
     elif result.outcome == "taken":
-        name = breakdown.acknowledged_by.name
+        name = result.mechanic.name
         await query.answer(pick(language, TAKEN_HI, TAKEN_EN).format(name=name), show_alert=True)
     else:
         await query.answer(pick(language, DONE_HI, DONE_EN))
 
     # The alert text already ends with "Acknowledged by …" once acknowledged. Drop the button on the tapped copy.
+    text = await sync_to_async(mechanic_alert_text, thread_sensitive=True)(breakdown)
     try:
-        await query.edit_message_text(text=mechanic_alert_text(breakdown), reply_markup=None)
+        await query.edit_message_text(text=text, reply_markup=None)
     except TelegramError:
         pass
