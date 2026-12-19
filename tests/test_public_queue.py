@@ -1,9 +1,11 @@
 from datetime import timedelta
 from decimal import Decimal
 from io import StringIO
+from pathlib import Path
 
 import httpx
 import pytest
+from django.conf import settings
 from django.contrib.auth.models import Group
 from django.db.backends.postgresql.psycopg_any import DateTimeTZRange
 from django.urls import reverse
@@ -185,3 +187,9 @@ def test_fetch_latest_rain_is_post_only_and_staff_only(client, office, django_us
     user = django_user_model.objects.create_user(username="nobody")
     client.force_login(user)
     assert client.post(reverse("bookings:rain-fetch")).status_code == 403
+
+
+def test_osm_tiles_send_origin_as_referer():
+    # OSM blocks tile requests without a Referer; the site-wide policy is same-origin.
+    script = (Path(settings.BASE_DIR) / "static/js/ks-map.js").read_text()
+    assert 'referrerPolicy: "strict-origin-when-cross-origin"' in script
