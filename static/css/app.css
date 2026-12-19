@@ -529,3 +529,22 @@ dialog.dialog::backdrop { background: rgb(0 0 0 / 45%); }
     .day-more { padding: 0; font-size: 11px; text-align: center; }
     .month-grid > .wd { font-size: 12px; }
 }
+
+/* 21. Motion: calm and quick (150-250 ms, ease-out). Everything here is off under
+   prefers-reduced-motion: reduce, and nothing below touches print. Where View
+   Transitions or ::details-content are missing, pages simply change instantly. */
+@media (prefers-reduced-motion: no-preference) {
+    /* Cross-document View Transitions: the page cross-fades and the active pill,
+       tab and sidebar highlight slide to their new place. Each name is used
+       once per page. The shell keeps its own layer so it never flickers. */
+    @view-transition { navigation: auto; }
+    .side { view-transition-name: side; }
+    .mobile-top { view-transition-name: mobile-top; }
+    .bottom-nav { view-transition-name: bottom-nav; }
+    .nav a[aria-current] { view-transition-name: nav-active; }
+    .settings-nav a[aria-current] { view-transition-name: settings-active; }
+    .seg [aria-current] { view-transition-name: seg-active; }
+    .tabs [aria-current] { view-transition-name: tab-active; }
+    ::view-transition-group(*) { animation-duration: .22s; animation-timing-function: cubic-bezier(.2, 0, 0, 1); }
+    ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .15s; animation-timing-function: ease-out; }
+}
