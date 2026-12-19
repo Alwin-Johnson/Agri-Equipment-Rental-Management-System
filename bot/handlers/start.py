@@ -1,7 +1,11 @@
 """Public /start and /help handlers. Private chats only (enforced at registration)."""
 
-from telegram import Update
+from telegram import ReplyKeyboardRemove, Update
 from telegram.ext import ContextTypes
+
+from bot.keyboards import farmer_menu, operator_menu, share_contact_keyboard
+from bot.language import pick
+from bot.services import identity
 
 WELCOME_HI = (
     "खेतसाथी (KhetSaathi) में आपका स्वागत है! "
@@ -17,15 +21,69 @@ WELCOME_EN = (
     "Send /help for details."
 )
 
+CONTACT_REQUEST_HI = (
+    "खेतसाथी में आपका स्वागत है! अपना खाता खोजने के लिए नीचे दिए गए बटन से "
+    "अपना फ़ोन नंबर साझा करें। खाता न होने पर कृपया किराया स्टाफ़ से संपर्क करें।"
+)
+
+CONTACT_REQUEST_EN = (
+    "Welcome to KhetSaathi! Share your phone number using the button below "
+    "so we can find your account. If you don't have an account yet, "
+    "please contact our rental staff."
+)
+
+MENU_PROMPT_HI = "आप क्या करना चाहेंगे?"
+MENU_PROMPT_EN = "What would you like to do?"
+
 
 def welcome_text(language_code: str | None) -> str:
-    """Pick the welcome language from the Telegram user's language_code."""
-    if language_code and language_code.lower().startswith("hi"):
-        return WELCOME_HI
-    return WELCOME_EN
+    """Pick the welcome language for the given Telegram language_code."""
+    return pick(language_code, WELCOME_HI, WELCOME_EN)
 
 
-async def _send_welcome(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+async def send_menu(
+    context: ContextTypes.DEFAULT_TYPE,
+    chat_id: int,
+    role: str,
+    language_code: str | None,
+    remove_reply_keyboard: bool = False,
+) -> None:
+    """Greet a linked user and show their role menu."""
+    context.user_data["lang"] = language_code
+    await context.bot.send_message(
+        chat_id=chat_id,
+        text=welcome_text(language_code),
+        reply_markup=ReplyKeyboardRemove() if remove_reply_keyboard else None,
+    )
+    menu = farmer_menu(language_code) if role == "farmer" else operator_menu(language_code)
+    await context.bot.send_message(
+        chat_id=chat_id,
+        text=pick(language_code, MENU_PROMPT_HI, MENU_PROMPT_EN),
+        reply_markup=menu,
+    )
+
+
+async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    chat_id = update.effective_chat.id
+    user = update.effective_user
+    telegram_language = user.language_code if user else None
+
+    account = await identity.get_linked_account(chat_id)
+    if account is None:
+        await context.bot.send_message(
+            chat_id=chat_id,
+            text=pick(telegram_language, CONTACT_REQUEST_HI, CONTACT_REQUEST_EN),
+            reply_markup=share_contact_keyboard(telegram_language),
+        )
+        return
+
+    role, record = account
+    # Farmers have a stored preference; operators fall back to Telegram's language.
+    language = record.preferred_language if role == "farmer" else telegram_language
+    await send_menu(context, chat_id, role, language)
+
+
+async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     user = update.effective_user
     await context.bot.send_message(
         chat_id=update.effective_chat.id,
@@ -33,9 +91,4 @@ async def _send_welcome(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     )
 
 
-async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    await _send_welcome(update, context)
-
-
-async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    await _send_welcome(update, context)
+__all__ = ["start", "help_command", "send_menu", "welcome_text"]
