@@ -5,6 +5,7 @@ from telegram.ext import ContextTypes
 
 from bot.handlers.start import send_onboarding
 from bot.language import pick
+from bot.services.screen import show
 from bot.services import identity
 from core.models import Farmer
 
@@ -25,7 +26,7 @@ async def require_linked_farmer(
         return None
     if account[0] != "farmer":
         lang = context.user_data.get("lang") or telegram_language or "hi"
-        await context.bot.send_message(chat_id=chat_id, text=pick(lang, *role_error))
+        await show(context, chat_id=chat_id, text=pick(lang, *role_error))
         return None
     _, farmer = account
     context.user_data["lang"] = (

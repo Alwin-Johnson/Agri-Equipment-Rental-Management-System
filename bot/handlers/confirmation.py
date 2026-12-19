@@ -8,6 +8,7 @@ from telegram.ext import ContextTypes
 
 from bot.handlers.access import require_linked_farmer
 from bot.language import pick
+from bot.services.screen import show
 from operations.models import Job
 
 
@@ -68,4 +69,4 @@ async def job_confirmation_action(update: Update, context: ContextTypes.DEFAULT_
     else:
         text = pick(lang, "ऑफिस आपसे संपर्क करेगा", "The office will contact you")
 
-    await context.bot.send_message(chat_id=update.effective_chat.id, text=text)
+    await show(context, chat_id=update.effective_chat.id, text=text)

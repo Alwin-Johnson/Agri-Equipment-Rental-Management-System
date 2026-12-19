@@ -70,6 +70,13 @@ class FakeTelegramRequest(BaseRequest):
                 "chat": {"id": params["chat_id"], "type": "private"},
                 "text": params.get("text", ""),
             }
+        elif api_method == "editMessageText":
+            result = {
+                "message_id": params["message_id"],
+                "date": int(datetime.now(dt_timezone.utc).timestamp()),
+                "chat": {"id": params["chat_id"], "type": "private"},
+                "text": params.get("text", ""),
+            }
         elif api_method == "answerCallbackQuery":
             result = True
         elif api_method == "getFile":
@@ -101,10 +108,27 @@ class FakeTelegramRequest(BaseRequest):
         return {"ok": True, "result": True}
 
     def sent_messages(self, chat_id: int | None = None) -> list[dict]:
+        """Brand-new messages only (sendMessage)."""
         return [
             params
             for method, params in self.calls
             if method == "sendMessage" and (chat_id is None or params.get("chat_id") == chat_id)
+        ]
+
+    def edited_messages(self, chat_id: int | None = None) -> list[dict]:
+        return [
+            params
+            for method, params in self.calls
+            if method == "editMessageText" and (chat_id is None or params.get("chat_id") == chat_id)
+        ]
+
+    def screens(self, chat_id: int | None = None) -> list[dict]:
+        """Every text the user saw, new or edited, in the order it was shown."""
+        return [
+            params
+            for method, params in self.calls
+            if method in ("sendMessage", "editMessageText")
+            and (chat_id is None or params.get("chat_id") == chat_id)
         ]
 
 
@@ -280,7 +304,7 @@ def test_e2e_unlinked_chat_links_farmer_and_shows_menu(farmer):
 
     async def scenario(feed):
         await feed(updates.text(111, "/start"))
-        first_msg = fake.sent_messages(111)[-1]
+        first_msg = fake.screens(111)[-1]
         assert first_msg["reply_markup"]["keyboard"][0][0]["request_contact"] is True
 
         await feed(updates.contact(111, farmer.phone))
@@ -289,7 +313,7 @@ def test_e2e_unlinked_chat_links_farmer_and_shows_menu(farmer):
 
     farmer.refresh_from_db()
     assert farmer.telegram_chat_id == 111
-    menu_msg = fake.sent_messages(111)[-1]
+    menu_msg = fake.screens(111)[-1]
     assert set(_inline_callbacks(menu_msg)) >= {
         "menu:book",
         "menu:bookings",
@@ -328,7 +352,7 @@ def test_e2e_farmer_books_by_buttons(farmer, machine_type):
     assert booking.area_unit == Booking.AreaUnit.BIGHA
     assert booking.area_value == Decimal("2.50")
     assert booking.area_acres == Decimal("1.55")
-    assert any(f"#{booking.pk}" in m["text"] for m in fake.sent_messages(111))
+    assert any(f"#{booking.pk}" in m["text"] for m in fake.screens(111))
 
 
 @pytest.mark.django_db(transaction=True)
@@ -359,19 +383,19 @@ def test_e2e_text_mid_flow_then_my_bookings_and_repeated_cancel(farmer, machine_
         await feed(updates.text(111, "hello before picking machine", language_code="en"))
         await feed(updates.callback(111, f"book:mt:{machine_type.pk}", language_code="en"))
         await feed(updates.callback(111, f"book:vil:{farmer.village_id}", language_code="en"))
-        assert set(_inline_labels(fake.sent_messages(111)[-1])) == {"Bigha", "Acre", "Cancel"}
+        assert set(_inline_labels(fake.screens(111)[-1])) == {"Bigha", "Acre", "◀ Back", "Cancel"}
         await feed(updates.callback(111, "book:unit:ACRE", language_code="en"))
         # Type invalid text mid-flow while AREA_VALUE is waiting
         await feed(updates.text(111, "random text mid flow", language_code="en"))
 
         # Press My Bookings while still in booking flow
         await feed(updates.callback(111, "menu:bookings", language_code="en"))
-        list_msg = fake.sent_messages(111)[-1]
+        list_msg = fake.screens(111)[-1]
         assert f"#{booking.pk}" in list_msg["text"]
         assert f"bk:cancel:{booking.pk}" in _inline_callbacks(list_msg)
 
         await feed(updates.callback(111, f"bk:cancel:{booking.pk}", language_code="en"))
-        assert set(_inline_labels(fake.sent_messages(111)[-1])) == {"Yes", "No"}
+        assert set(_inline_labels(fake.screens(111)[-1])) == {"Yes", "No", "◀ Back"}
         await feed(updates.callback(111, f"bk:cancel_yes:{booking.pk}", language_code="en"))
 
         await sync_to_async(booking.refresh_from_db)()
@@ -379,7 +403,7 @@ def test_e2e_text_mid_flow_then_my_bookings_and_repeated_cancel(farmer, machine_
 
         # Pressing the old Yes button again does not crash and replies "cannot be cancelled"
         await feed(updates.callback(111, f"bk:cancel_yes:{booking.pk}", language_code="en"))
-        repeat_msg = fake.sent_messages(111)[-1]
+        repeat_msg = fake.screens(111)[-1]
         assert "cannot be cancelled" in repeat_msg["text"].lower()
 
     async_to_sync(_drive_app)(fake, scenario)
@@ -404,7 +428,7 @@ def test_e2e_language_command_persists_english_and_updates_menu(farmer):
 
     farmer.refresh_from_db()
     assert farmer.preferred_language == Farmer.Language.ENGLISH
-    menu_msg = fake.sent_messages(111)[-1]
+    menu_msg = fake.screens(111)[-1]
     assert "What would you like to do?" in menu_msg["text"]
     assert "Book Equipment" in _inline_labels(menu_msg)
 
@@ -435,15 +459,15 @@ def test_e2e_voice_booking_partial_lands_on_area_unit(monkeypatch, farmer, machi
 
     async def scenario(feed):
         await feed(updates.text(111, "/start"))
-        menu_msg = fake.sent_messages(111)[-1]
+        menu_msg = fake.screens(111)[-1]
         assert "Voice Booking" in _inline_labels(menu_msg) or "आवाज़ से बुकिंग" in _inline_labels(
             menu_msg
         )
         await feed(updates.callback(111, "book:voice"))
-        prompt = fake.sent_messages(111)[-1]["text"]
+        prompt = fake.screens(111)[-1]["text"]
         assert "voice note" in prompt.lower() or "वॉइस नोट" in prompt
         await feed(updates.voice(111))
-        unit_msg = fake.sent_messages(111)[-1]
+        unit_msg = fake.screens(111)[-1]
         assert set(_inline_callbacks(unit_msg)) >= {"book:unit:BIGHA", "book:unit:ACRE"}
 
         await feed(updates.callback(111, "book:unit:ACRE"))
@@ -505,7 +529,7 @@ def test_e2e_farmer_confirms_job_and_operator_cannot(farmer, machine_type):
         await feed(updates.callback(222, f"job:ok:{job.pk}"))
         await sync_to_async(job.refresh_from_db)()
         assert job.farmer_confirmation == Job.FarmerConfirmation.PENDING
-        assert fake.sent_messages(222)[-1]["reply_markup"]["keyboard"][0][0]["request_contact"] is True
+        assert fake.screens(222)[-1]["reply_markup"]["keyboard"][0][0]["request_contact"] is True
 
         # Farmer chat confirms
         await feed(updates.callback(111, f"job:ok:{job.pk}"))
@@ -557,23 +581,24 @@ def test_e2e_isolation_bills_and_operator_guard_during_booking_and_operator_free
 
         # Bills button still answers while booking waits for area
         await feed(updates.callback(111, "menu:bills", language_code="en"))
-        bills_msg = fake.sent_messages(111)[-1]
+        bills_msg = fake.screens(111)[-1]
         assert bill.number in bills_msg["text"]
 
-        # An old operator button points to the portal instead of starting work.
+        # An unknown old menu button gets the "coming soon" notice with a way back.
         await feed(updates.callback(111, "menu:start_job", language_code="en"))
-        guard_msg = fake.sent_messages(111)[-1]
-        assert "web portal" in guard_msg["text"].lower()
+        guard_msg = fake.screens(111)[-1]
+        assert "coming soon" in guard_msg["text"].lower()
+        assert "menu:home" in _inline_callbacks(guard_msg)
 
         # Booking conversation is still at AREA_VALUE and accepts the area now
         await feed(updates.text(111, "2.5", language_code="en"))
-        crop_msg = fake.sent_messages(111)[-1]
+        crop_msg = fake.screens(111)[-1]
         assert "book:crop:skip" in _inline_callbacks(crop_msg)
 
         # Operator's free text outside any conversation produces no crash
-        op_count_before = len(fake.sent_messages(222))
+        op_count_before = len(fake.screens(222))
         await feed(updates.text(222, "hello from field"))
-        assert len(fake.sent_messages(222)) == op_count_before
+        assert len(fake.screens(222)) == op_count_before
 
     async_to_sync(_drive_app)(fake, scenario)
 

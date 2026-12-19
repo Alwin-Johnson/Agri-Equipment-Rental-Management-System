@@ -6,6 +6,7 @@ from telegram.ext import ContextTypes
 from bot.handlers.start import send_menu
 from bot.keyboards import share_contact_keyboard
 from bot.language import pick
+from bot.services.screen import show
 from bot.services import identity
 from core.models import Farmer
 
@@ -42,7 +43,7 @@ async def handle_contact(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 
     # Only the sender's own contact may be linked (blocks forwarded contact cards).
     if user is None or contact.user_id is None or contact.user_id != user.id:
-        await context.bot.send_message(
+        await show(context,
             chat_id=chat_id, text=pick(language, NOT_OWN_HI, NOT_OWN_EN),
             reply_markup=share_contact_keyboard(language),
         )
@@ -73,7 +74,7 @@ async def handle_contact(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     else:  # IN_USE
         text = pick(language, IN_USE_HI, IN_USE_EN)
 
-    await context.bot.send_message(
+    await show(context,
         chat_id=chat_id,
         text=text,
         reply_markup=share_contact_keyboard(language),

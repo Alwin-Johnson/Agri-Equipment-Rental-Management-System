@@ -16,12 +16,13 @@ from bookings.estimates import estimate_price
 from bookings.models import Booking
 from bookings.services import booking_today
 from bot.handlers.access import farmer_language, require_linked_farmer
-from bot.handlers.start import MENU_PROMPT_EN, MENU_PROMPT_HI, start
+from bot.handlers.start import MENU_PROMPT_EN, MENU_PROMPT_HI, show_menu, start
 from bot.keyboards import (
-    area_unit_keyboard, cancel_button, cancel_only_keyboard, confirm_booking_keyboard,
-    crop_keyboard, farmer_menu, when_keyboard,
+    area_unit_keyboard, cancel_only_keyboard, confirm_booking_keyboard,
+    crop_keyboard, farmer_menu, nav_row, when_keyboard,
 )
 from bot.language import pick
+from bot.services.screen import show
 from bot.services.booking_data import (
     active_machine_types, all_districts, area_exceeds_limit, create_booking,
     get_village, get_active_machine_type, summary_data, village_choices,
@@ -66,7 +67,7 @@ def _machine_type_keyboard(machine_types: list[MachineType], lang: str) -> Inlin
         rows.append([
             InlineKeyboardButton(f"{mt.name}: {inr(mt.rate)}/{unit}", callback_data=f"book:mt:{mt.pk}")
         ])
-    rows.append([cancel_button(lang)])
+    rows.append(nav_row(lang))
     return InlineKeyboardMarkup(rows)
 
 
@@ -74,7 +75,7 @@ def _village_keyboard(villages: list[Village], show_change_district: bool, lang:
     rows = [[InlineKeyboardButton(v.name, callback_data=f"book:vil:{v.pk}")] for v in villages]
     if show_change_district:
         rows.append([InlineKeyboardButton(pick(lang, "जिला बदलें", "Change district"), callback_data="book:districts")])
-    rows.append([cancel_button(lang)])
+    rows.append(nav_row(lang))
     return InlineKeyboardMarkup(rows)
 
 
@@ -82,7 +83,7 @@ async def _prompt_machine_type(chat_id: int, context: ContextTypes.DEFAULT_TYPE,
     machine_types = await sync_to_async(active_machine_types, thread_sensitive=True)()
     if not machine_types:
         context.user_data.pop("booking", None)
-        await context.bot.send_message(
+        await show(context,
             chat_id=chat_id,
             text=pick(
                 lang,
@@ -91,7 +92,7 @@ async def _prompt_machine_type(chat_id: int, context: ContextTypes.DEFAULT_TYPE,
             ),
         )
         return ConversationHandler.END
-    await context.bot.send_message(
+    await show(context,
         chat_id=chat_id,
         text=pick(lang, "कौन-सी मशीन चाहिए?", "Which equipment do you need?"),
         reply_markup=_machine_type_keyboard(machine_types, lang),
@@ -107,7 +108,7 @@ async def _prompt_village(
     )
     if not villages:
         context.user_data.pop("booking", None)
-        await context.bot.send_message(
+        await show(context,
             chat_id=chat_id,
             text=pick(
                 lang,
@@ -116,7 +117,7 @@ async def _prompt_village(
             ),
         )
         return ConversationHandler.END
-    await context.bot.send_message(
+    await show(context,
         chat_id=chat_id,
         text=pick(lang, "किस गाँव में काम करवाना है?", "Which village is the field in?"),
         reply_markup=_village_keyboard(villages, has_other_districts, lang),
@@ -125,7 +126,7 @@ async def _prompt_village(
 
 
 async def _prompt_area_unit(chat_id: int, context: ContextTypes.DEFAULT_TYPE, lang: str) -> int:
-    await context.bot.send_message(
+    await show(context,
         chat_id=chat_id,
         text=pick(lang, "क्षेत्रफल की इकाई चुनें:", "Choose the area unit:"),
         reply_markup=area_unit_keyboard(lang),
@@ -134,7 +135,7 @@ async def _prompt_area_unit(chat_id: int, context: ContextTypes.DEFAULT_TYPE, la
 
 
 async def _prompt_area_value(chat_id: int, context: ContextTypes.DEFAULT_TYPE, lang: str) -> int:
-    await context.bot.send_message(
+    await show(context,
         chat_id=chat_id,
         text=pick(
             lang,
@@ -147,7 +148,7 @@ async def _prompt_area_value(chat_id: int, context: ContextTypes.DEFAULT_TYPE, l
 
 
 async def _prompt_crop(chat_id: int, context: ContextTypes.DEFAULT_TYPE, lang: str) -> int:
-    await context.bot.send_message(
+    await show(context,
         chat_id=chat_id,
         text=pick(lang, CROP_PROMPT_HI, CROP_PROMPT_EN),
         reply_markup=crop_keyboard(lang),
@@ -156,7 +157,7 @@ async def _prompt_crop(chat_id: int, context: ContextTypes.DEFAULT_TYPE, lang: s
 
 
 async def _prompt_when(chat_id: int, context: ContextTypes.DEFAULT_TYPE, lang: str) -> int:
-    await context.bot.send_message(
+    await show(context,
         chat_id=chat_id,
         text=pick(lang, "मशीन कब चाहिए?", "When do you need the equipment?"),
         reply_markup=when_keyboard(lang),
@@ -169,6 +170,7 @@ async def _advance_booking(
 ) -> int:
     """Move to the first missing step of the booking conversation."""
     lang = farmer_language(context)
+    draft.pop("_view", None)
     if "machine_type_id" not in draft:
         return await _prompt_machine_type(chat_id, context, lang)
     if "village_id" not in draft:
@@ -208,7 +210,7 @@ async def prompt_voice_booking(update: Update, context: ContextTypes.DEFAULT_TYP
     if farmer is None:
         return ConversationHandler.END
     lang = farmer_language(context)
-    await context.bot.send_message(
+    await show(context,
         chat_id=update.effective_chat.id,
         text=pick(
             lang,
@@ -232,7 +234,7 @@ async def start_voice_booking(update: Update, context: ContextTypes.DEFAULT_TYPE
 
     active_types = await sync_to_async(active_machine_types, thread_sensitive=True)()
     if not active_types:
-        await context.bot.send_message(
+        await show(context,
             chat_id=chat_id,
             text=pick(
                 lang,
@@ -246,7 +248,7 @@ async def start_voice_booking(update: Update, context: ContextTypes.DEFAULT_TYPE
 
     if not has_match:
         context.user_data["booking"] = {"farmer_id": farmer.pk}
-        await context.bot.send_message(chat_id=chat_id, text=pick(lang, VOICE_FALLBACK_HI, VOICE_FALLBACK_EN))
+        await show(context, chat_id=chat_id, text=pick(lang, VOICE_FALLBACK_HI, VOICE_FALLBACK_EN))
         return await _prompt_machine_type(chat_id, context, lang)
 
     context.user_data["booking"] = draft
@@ -271,13 +273,18 @@ async def choose_machine_type(update: Update, context: ContextTypes.DEFAULT_TYPE
 
 
 async def show_districts(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    query = update.callback_query
-    await query.answer()
+    await update.callback_query.answer()
+    return await _show_district_list(update, context)
+
+
+async def _show_district_list(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     lang = farmer_language(context)
     districts = await sync_to_async(all_districts, thread_sensitive=True)()
     rows = [[InlineKeyboardButton(d.name, callback_data=f"book:dist:{d.pk}")] for d in districts]
-    rows.append([cancel_button(lang)])
-    await context.bot.send_message(
+    rows.append(nav_row(lang))
+    if draft := context.user_data.get("booking"):
+        draft["_view"] = "districts"
+    await show(context,
         chat_id=update.effective_chat.id,
         text=pick(lang, "जिला चुनें:", "Choose a district:"),
         reply_markup=InlineKeyboardMarkup(rows),
@@ -297,7 +304,8 @@ async def choose_district(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     villages, has_other_districts = await sync_to_async(village_choices, thread_sensitive=True)(
         draft["farmer_id"], district_id
     )
-    await context.bot.send_message(
+    draft["_view"] = "district_villages"
+    await show(context,
         chat_id=update.effective_chat.id,
         text=pick(lang, "गाँव चुनें:", "Choose a village:"),
         reply_markup=_village_keyboard(villages, has_other_districts, lang),
@@ -352,7 +360,7 @@ async def receive_area_value(update: Update, context: ContextTypes.DEFAULT_TYPE)
 
     area = parse_area_number(update.effective_message.text)
     if area is None:
-        await context.bot.send_message(
+        await show(context,
             chat_id=update.effective_chat.id,
             text=pick(
                 lang,
@@ -369,7 +377,7 @@ async def receive_area_value(update: Update, context: ContextTypes.DEFAULT_TYPE)
     )
     if too_large:
         max_area = format_decimal(limits.max_area_acres)
-        await context.bot.send_message(
+        await show(context,
             chat_id=update.effective_chat.id,
             text=pick(
                 lang,
@@ -392,7 +400,7 @@ async def receive_crop(update: Update, context: ContextTypes.DEFAULT_TYPE) -> in
 
     crop = (update.effective_message.text or "").strip()
     if not crop or len(crop) > 100:
-        await context.bot.send_message(
+        await show(context,
             chat_id=update.effective_chat.id,
             text=pick(lang, CROP_ERROR_HI, CROP_ERROR_EN),
             reply_markup=crop_keyboard(lang),
@@ -434,6 +442,8 @@ async def _send_confirmation_summary(
 ) -> int:
     lang = farmer_language(context)
     draft = context.user_data["booking"]
+    draft.pop("_view", None)
+    draft.pop("_snapshot", None)
     draft["preferred_from"] = preferred_from.isoformat()
     draft["preferred_to"] = preferred_to.isoformat()
 
@@ -491,7 +501,7 @@ async def _send_confirmation_summary(
         f"Dates: {date_text}"
         f"{est_line_en}"
     )
-    await context.bot.send_message(
+    await show(context,
         chat_id=chat_id,
         text=pick(lang, summary_hi, summary_en),
         reply_markup=confirm_booking_keyboard(lang),
@@ -508,7 +518,8 @@ async def choose_when(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int
 
     choice = query.data.split(":")[2]
     if choice == "custom":
-        await context.bot.send_message(
+        context.user_data["booking"]["_view"] = "custom_date"
+        await show(context,
             chat_id=update.effective_chat.id,
             text=pick(
                 lang,
@@ -526,7 +537,7 @@ async def choose_when(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int
         preferred_from > today + timedelta(days=limits.max_advance_days)
         or (preferred_to - preferred_from).days > limits.max_range_days
     ):
-        await context.bot.send_message(
+        await show(context,
             chat_id=update.effective_chat.id,
             text=pick(
                 lang,
@@ -549,7 +560,7 @@ async def receive_custom_date(update: Update, context: ContextTypes.DEFAULT_TYPE
     parsed = parse_custom_date(update.effective_message.text, today)
     limits = await sync_to_async(TelegramBookingLimits.current, thread_sensitive=True)()
     if parsed is None or not today <= parsed <= today + timedelta(days=limits.max_advance_days):
-        await context.bot.send_message(
+        await show(context,
             chat_id=update.effective_chat.id,
             text=pick(
                 lang,
@@ -576,14 +587,14 @@ async def confirm_booking(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     except ValidationError as exc:
         context.user_data.pop("booking", None)
         detail = " ".join(exc.messages)
-        await context.bot.send_message(
+        await show(context,
             chat_id=update.effective_chat.id,
             text=pick(lang, f"बुकिंग नहीं बन सकी: {detail}", f"Could not create booking: {detail}"),
         )
         return ConversationHandler.END
 
     context.user_data.pop("booking", None)
-    await context.bot.send_message(
+    await show(context,
         chat_id=update.effective_chat.id,
         text=pick(
             lang,
@@ -591,7 +602,7 @@ async def confirm_booking(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
             f"Booking received! Number #{booking.pk}. The office will assign a machine and send you a message.",
         ),
     )
-    await context.bot.send_message(
+    await show(context,
         chat_id=update.effective_chat.id,
         text=pick(lang, MENU_PROMPT_HI, MENU_PROMPT_EN),
         reply_markup=farmer_menu(lang),
@@ -627,7 +638,7 @@ async def change_booking(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         )
     ]
     rows.append([InlineKeyboardButton(pick(lang, "वापस सारांश पर", "Back to summary"), callback_data="book:edit:back")])
-    await context.bot.send_message(
+    await show(context,
         chat_id=update.effective_chat.id,
         text=pick(lang, "क्या बदलना है?", "What do you want to change?"),
         reply_markup=InlineKeyboardMarkup(rows),
@@ -641,9 +652,57 @@ async def edit_booking_field(update: Update, context: ContextTypes.DEFAULT_TYPE)
     draft = context.user_data.get("booking")
     if not draft:
         return ConversationHandler.END
-    for key in EDIT_FIELDS.get(query.data.split(":")[2], ()):
+    fields = EDIT_FIELDS.get(query.data.split(":")[2], ())
+    if fields:
+        # Back during an edit discards it and returns to the summary.
+        draft["_snapshot"] = {k: v for k, v in draft.items() if k != "_snapshot"}
+    for key in fields:
         draft.pop(key, None)
     return await _advance_booking(update.effective_chat.id, context, draft)
+
+
+# Draft fields in the order the flow asks for them. Back drops the newest answered one and
+# re-asks it. A voice draft that skipped the crop step also skips it when going back.
+BACK_ORDER = (
+    ("preferred_from", "preferred_to"),
+    ("crop", "crop_done"),
+    ("area_value",),
+    ("area_unit",),
+    ("village_id",),
+    ("machine_type_id",),
+)
+
+
+async def back_booking(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    """Go back one step; from the first step return to the main menu."""
+    await update.callback_query.answer()
+    lang = farmer_language(context)
+    chat_id = update.effective_chat.id
+    draft = context.user_data.get("booking") or {}
+
+    view = draft.pop("_view", None)
+    if view == "districts":
+        return await _prompt_village(chat_id, context, draft, lang)
+    if view == "district_villages":
+        return await _show_district_list(update, context)
+    if view == "custom_date":
+        return await _prompt_when(chat_id, context, lang)
+
+    snapshot = draft.pop("_snapshot", None)
+    if snapshot is not None:
+        draft.clear()
+        draft.update(snapshot)
+        return await _advance_booking(chat_id, context, draft)
+
+    for keys in BACK_ORDER:
+        if any(key in draft for key in keys):
+            for key in keys:
+                draft.pop(key, None)
+            return await _advance_booking(chat_id, context, draft)
+
+    context.user_data.pop("booking", None)
+    await show_menu(context, chat_id, lang)
+    return ConversationHandler.END
 
 
 async def cancel_booking(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
@@ -652,9 +711,10 @@ async def cancel_booking(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     lang = farmer_language(context)
     context.user_data.pop("booking", None)
     if update.effective_chat:
-        await context.bot.send_message(
+        await show(context,
             chat_id=update.effective_chat.id,
             text=pick(lang, "बुकिंग प्रक्रिया रद्द कर दी गई।", "Booking cancelled."),
+            reply_markup=farmer_menu(lang),
         )
     return ConversationHandler.END
 
@@ -669,7 +729,7 @@ async def timeout_booking(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     lang = farmer_language(context)
     context.user_data.pop("booking", None)
     if update and update.effective_chat:
-        await context.bot.send_message(
+        await show(context,
             chat_id=update.effective_chat.id,
             text=pick(
                 lang,
@@ -732,6 +792,7 @@ def booking_conversation_handler() -> ConversationHandler:
             CommandHandler(["start", "help"], escape_to_menu, filters=filters.ChatType.PRIVATE),
             CommandHandler("cancel", cancel_booking, filters=filters.ChatType.PRIVATE),
             CallbackQueryHandler(cancel_booking, pattern=r"^book:cancel$"),
+            CallbackQueryHandler(back_booking, pattern=r"^book:back$"),
         ],
         allow_reentry=True,
         conversation_timeout=timedelta(minutes=settings.BOT_CONVERSATION_TIMEOUT_MINUTES),

@@ -12,7 +12,9 @@ from bookings.models import Booking
 from bookings.services import booking_summary_text, farmer_bookings, farmer_cancel_booking
 from bookings.status import InvalidTransition
 from bot.handlers.access import require_linked_farmer, farmer_language
+from bot.keyboards import back_button, back_only_keyboard, farmer_menu
 from bot.language import pick
+from bot.services.screen import show
 from core.models import Farmer
 from dashboard.templatetags.ks import inr
 
@@ -53,9 +55,10 @@ async def show_my_bookings(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     lang = farmer_language(context)
     bookings = await sync_to_async(farmer_bookings, thread_sensitive=True)(farmer)
     if not bookings:
-        await context.bot.send_message(
+        await show(context,
             chat_id=update.effective_chat.id,
             text=pick(lang, "अभी आपकी कोई बुकिंग नहीं है।", "You have no bookings yet."),
+            reply_markup=back_only_keyboard(lang),
         )
         return
 
@@ -70,10 +73,10 @@ async def show_my_bookings(update: Update, context: ContextTypes.DEFAULT_TYPE) -
                     callback_data=f"bk:cancel:{booking.pk}",
                 )
             ])
-    await context.bot.send_message(
+    await show(context,
         chat_id=update.effective_chat.id,
         text="\n".join(lines),
-        reply_markup=InlineKeyboardMarkup(buttons) if buttons else None,
+        reply_markup=InlineKeyboardMarkup(buttons + [[back_button(lang, "menu:home")]]),
     )
 
 
@@ -94,12 +97,13 @@ async def booking_cancel_action(update: Update, context: ContextTypes.DEFAULT_TY
             farmer.pk, booking_id
         )
         if booking is None:
-            await context.bot.send_message(
+            await show(context,
                 chat_id=update.effective_chat.id,
                 text=pick(lang, "यह बुकिंग रद्द नहीं की जा सकती।", "This booking cannot be cancelled."),
+                reply_markup=farmer_menu(lang),
             )
             return
-        await context.bot.send_message(
+        await show(context,
             chat_id=update.effective_chat.id,
             text=pick(
                 lang,
@@ -110,7 +114,8 @@ async def booking_cancel_action(update: Update, context: ContextTypes.DEFAULT_TY
                 [
                     InlineKeyboardButton(pick(lang, "हाँ", "Yes"), callback_data=f"bk:cancel_yes:{booking.pk}"),
                     InlineKeyboardButton(pick(lang, "नहीं", "No"), callback_data=f"bk:cancel_no:{booking.pk}"),
-                ]
+                ],
+                [back_button(lang, "menu:bookings")],
             ]),
         )
         return
@@ -127,12 +132,13 @@ async def booking_cancel_action(update: Update, context: ContextTypes.DEFAULT_TY
             )
         else:
             text = pick(lang, "यह बुकिंग रद्द नहीं की जा सकती।", "This booking cannot be cancelled.")
-        await context.bot.send_message(chat_id=update.effective_chat.id, text=text)
+        await show(context, chat_id=update.effective_chat.id, text=text, reply_markup=farmer_menu(lang))
         return
 
-    await context.bot.send_message(
+    await show(context,
         chat_id=update.effective_chat.id,
         text=pick(lang, f"बुकिंग #{booking_id} बनी रहेगी।", f"Booking #{booking_id} is kept."),
+        reply_markup=farmer_menu(lang),
     )
 
 
@@ -144,9 +150,10 @@ async def show_my_bills(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     lang = farmer_language(context)
     bills = await sync_to_async(_unpaid_bills_for_farmer, thread_sensitive=True)(farmer.pk)
     if not bills:
-        await context.bot.send_message(
+        await show(context,
             chat_id=update.effective_chat.id,
             text=pick(lang, "आपका कोई बिल बाकी नहीं है।", "You have no unpaid bills."),
+            reply_markup=back_only_keyboard(lang),
         )
         return
 
@@ -165,4 +172,6 @@ async def show_my_bills(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
                 f"Pay via UPI: {settings.UPI_VPA}",
             )
         )
-    await context.bot.send_message(chat_id=update.effective_chat.id, text="\n".join(lines))
+    await show(
+        context, chat_id=update.effective_chat.id, text="\n".join(lines), reply_markup=back_only_keyboard(lang)
+    )
