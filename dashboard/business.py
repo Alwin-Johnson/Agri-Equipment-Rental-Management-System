@@ -13,6 +13,8 @@ from bookings.models import Assignment
 from core.models import Machine
 from operations.models import DieselFill, Job, ServiceLog
 
+from .templatetags.ks import inr
+
 
 PERIODS = {"today": "Today", "week": "This week", "season": "This season"}
 ZERO = Decimal(0)
@@ -30,6 +32,57 @@ def period_bounds(today, period):
         return date(today.year, 6, 1), date(today.year, 10, 31)
     year = today.year if today.month >= 11 else today.year - 1
     return date(year, 11, 1), date(year + 1, 5, 31)
+
+
+# Bar chart layout in px: a label line, then one bar line per series.
+LABEL_HEIGHT, BAR_STEP, ROW_GAP = 20, 16, 10
+TOP_VILLAGES = 8
+
+
+def hours_text(hours):
+    return f"{hours.normalize():f} h"
+
+
+def bar_chart(title, rows, empty, series=("",), fmt=inr):
+    """Lay out rows of (label, values) as horizontal bars for templates/dashboard/bar_chart.html.
+
+    Bar widths are percentages of the largest value, so it fills the bar area and zero draws no bar.
+    Each value is drawn on its own line, labelled with its series name. No positive value gives no rows.
+    """
+    top = max((value for _, values in rows for value in values), default=ZERO)
+    if top <= 0:
+        return {"title": title, "empty": empty, "rows": []}
+    laid_out, summary, y = [], [], 0
+    for label, values in rows:
+        texts = [f"{name} {fmt(value)}".strip() for name, value in zip(series, values)]
+        laid_out.append({"label": label, "y": y + 14, "bars": [
+            {
+                "width": (Decimal(max(value, 0)) * 100 / top).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP),
+                "y": y + LABEL_HEIGHT + index * BAR_STEP, "text_y": y + LABEL_HEIGHT + index * BAR_STEP + 10,
+                "text": text, "series": index,
+            }
+            for index, (value, text) in enumerate(zip(values, texts))
+        ]})
+        summary.append(f"{label} {', '.join(texts)}")
+        y += LABEL_HEIGHT + len(values) * BAR_STEP + ROW_GAP
+    return {
+        "title": title, "empty": empty, "rows": laid_out, "height": y - ROW_GAP,
+        "label": f"{title}: {'; '.join(summary)}.",
+    }
+
+
+def income_rows(lines, first, last, period):
+    """Billed income per day, or per month across a season."""
+    if period != "season":
+        totals = totals_by(lines, "bill__issued_on", "amount")
+        days = [first + timedelta(days=offset) for offset in range((last - first).days + 1)]
+        return [(f"{day:%a} {day.day} {day:%b}", [totals.get(day, ZERO)]) for day in days]
+    totals = totals_by(lines.annotate(month=TruncMonth("bill__issued_on")), "month", "amount")
+    rows, month = [], first.replace(day=1)
+    while month <= last:
+        rows.append((f"{month:%b %Y}", [totals.get(month, ZERO)]))
+        month = month_due(month.year * 12 + month.month, 1)
+    return rows
 
 
 def totals_by(queryset, field, amount):
@@ -126,14 +179,34 @@ def business_report(today, period):
     unpaid = with_balances(Bill.objects.select_related("farmer__village")).filter(
         status__in=UNPAID, outstanding__gt=0,
     )
+    villages = collection_summary(unpaid, today)["villages"]
+    machines = machine_results(lines, first, last, start, end, today)
     return {
         "first": first, "last": last,
         "billed": lines.aggregate(total=Sum("amount", default=ZERO))["total"],
         "collected": payments.aggregate(total=Sum("amount", default=ZERO))["total"],
         "owed": unpaid.filter(pk__in=bills).aggregate(total=Sum("outstanding", default=ZERO))["total"],
-        "villages": collection_summary(unpaid, today)["villages"],
-        "machines": machine_results(lines, first, last, start, end, today),
+        "villages": villages,
+        "machines": machines,
         "loans": loan_results(today),
         "claims": SubsidyClaim.objects.select_related("machine"),
         "operators": operator_results(start, end),
+        "income_chart": bar_chart(
+            "Income billed", income_rows(lines, first, last, period), "No income billed in this period.",
+        ),
+        "village_chart": bar_chart(
+            "Villages owing the most", [(village.name, [balance]) for village, balance in villages[:TOP_VILLAGES]],
+            "No outstanding village balances.",
+        ),
+        "machine_money_chart": bar_chart(
+            "Income and running cost",
+            [(str(row["machine"]), [row["income"], row["cost"]])
+             for row in sorted(machines, key=lambda row: (-row["income"], -row["cost"]))],
+            "No income or running cost for this period.", series=("Income", "Cost"),
+        ),
+        "machine_hours_chart": bar_chart(
+            "Booked hours",
+            [(str(row["machine"]), [row["hours"]]) for row in sorted(machines, key=lambda row: -row["hours"])],
+            "No machine hours booked for this period.", fmt=hours_text,
+        ),
     }
