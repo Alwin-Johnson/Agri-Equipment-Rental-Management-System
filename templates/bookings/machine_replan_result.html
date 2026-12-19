@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Re-plan done | KhetSaathi{% endblock %}
+{% block content %}
+<header class="head">
+    <div>
+        <nav class="crumb" aria-label="Breadcrumb"><a href="{% url 'core:machines' %}">Machines</a><span aria-hidden="true">/</span><a href="{% url 'core:machine-detail' machine.pk %}">{{ machine.name }}</a><span aria-hidden="true">/</span><span>Re-plan</span></nav>
+        <h1 class="h1">Re-plan result</h1>
+        <p class="head-sub">{{ counts.moved }} moved, {{ counts.queued }} back in the queue, {{ counts.failed }} failed, {{ counts.skipped }} skipped. Farmers were told about the moved and queued bookings.</p>
+    </div>
+</header>
+<ul class="rows">
+    {% for result in results %}
+        <li class="row"><span class="row-main"><a class="row-link" href="{% url 'bookings:detail' result.booking.pk %}">{{ result.booking.farmer|default:"Booking" }}</a><span class="sub">{{ result.detail }}</span></span>
+            <span class="status"><span class="dot {% if result.outcome == 'moved' %}s-ok{% elif result.outcome == 'queued' %}s-queued{% else %}s-danger{% endif %}" aria-hidden="true"></span>{{ result.outcome|capfirst }}</span></li>
+    {% endfor %}
+</ul>
+<p><a class="btn" href="{% url 'core:machine-detail' machine.pk %}">Back to {{ machine.name }}</a></p>
+{% endblock %}

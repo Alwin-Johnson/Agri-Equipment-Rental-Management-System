@@ -11,6 +11,7 @@
     <div class="head-actions">
         <a class="btn" href="{% url 'core:machine-edit' machine.pk %}">Edit machine</a>
         <button type="button" class="btn" onclick="document.getElementById('breakdown-dialog').showModal()">Report breakdown</button>
+        {% if replan_count %}<a class="btn btn-primary" href="{% url 'bookings:machine-replan' machine.pk %}">Re-plan affected bookings ({{ replan_count }})</a>{% endif %}
         {% if can_fix %}<button type="button" class="btn" onclick="document.getElementById('mark-fixed-dialog').showModal()">Mark fixed</button>{% endif %}
         <button type="button" class="btn btn-primary" onclick="document.getElementById('service-dialog').showModal()">Record service</button>
     </div>

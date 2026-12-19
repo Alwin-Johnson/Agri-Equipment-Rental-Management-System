@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% load ks %}
+{% block title %}Re-plan {{ machine }} | KhetSaathi{% endblock %}
+{% block content %}
+<header class="head">
+    <div>
+        <nav class="crumb" aria-label="Breadcrumb"><a href="{% url 'core:machines' %}">Machines</a><span aria-hidden="true">/</span><a href="{% url 'core:machine-detail' machine.pk %}">{{ machine.name }}</a><span aria-hidden="true">/</span><span>Re-plan</span></nav>
+        <h1 class="h1">Re-plan {{ machine.name }}</h1>
+        <p class="head-sub">{{ machine.name }} is out of action. Each scheduled booking gets the earliest free machine and operator, in queue order. Nothing changes until you confirm.</p>
+    </div>
+</header>
+
+{% if rows %}
+<form method="post" action="{% url 'bookings:machine-replan' machine.pk %}" class="stack-sm">
+    {% csrf_token %}
+    <div class="tbox">
+        <table class="t stack">
+            <thead><tr>
+                <th scope="col"><span class="visually-hidden">Apply</span></th><th scope="col">Booking</th>
+                <th scope="col">Now</th><th scope="col">Proposed</th>
+            </tr></thead>
+            <tbody>
+                {% for row in rows %}
+                    {% with booking=row.booking proposal=row.proposal %}
+                    <tr>
+                        <td data-label=""><input type="checkbox" name="apply" value="{{ booking.pk }}" id="apply-{{ booking.pk }}" checked aria-label="Re-plan {{ booking.farmer }}"></td>
+                        <th scope="row" data-label=""><a class="row-link" href="{% url 'bookings:detail' booking.pk %}">{{ booking.farmer }}</a><span class="sub">{{ booking.village.name }} · {{ booking.machine_type }} · {{ booking.area_acres|floatformat:"-2" }} ac</span></th>
+                        <td data-label="Now">{{ row.old_assignment.slot|clock_range }}<span class="sub">{{ row.old_assignment.slot.lower|date:"j M" }} · {{ row.old_assignment.machine }}</span></td>
+                        <td data-label="Proposed">
+                            {% if proposal %}
+                                <strong>{{ proposal.machine }}</strong> with {{ proposal.operator }}
+                                <span class="sub">{{ proposal.start|date:"j M, H:i" }} to {{ proposal.end|date:"H:i" }}{% if proposal.travel_minutes %} · {{ proposal.travel_minutes }} min travel{% endif %}</span>
+                                <input type="hidden" name="machine_{{ booking.pk }}" value="{{ proposal.machine.pk }}">
+                                <input type="hidden" name="operator_{{ booking.pk }}" value="{{ proposal.operator.pk }}">
+                                <input type="hidden" name="start_{{ booking.pk }}" value="{{ proposal.start.isoformat }}">
+                                <input type="hidden" name="end_{{ booking.pk }}" value="{{ proposal.end.isoformat }}">
+                                <input type="hidden" name="travel_{{ booking.pk }}" value="{{ proposal.travel_minutes }}">
+                            {% else %}
+                                <span class="status"><span class="dot s-queued" aria-hidden="true"></span>No free slot, back to queue</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endwith %}
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <div class="head-actions">
+        <a class="btn" href="{% url 'core:machine-detail' machine.pk %}">Cancel</a>
+        <button class="btn btn-primary" type="submit">Confirm re-plan</button>
+    </div>
+    <p class="help">Each ticked farmer gets a Hindi message after you confirm. Old assignments stay in the booking history.</p>
+</form>
+{% else %}
+    <p class="empty">No scheduled bookings are waiting on {{ machine.name }}.</p>
+    <p><a class="btn" href="{% url 'core:machine-detail' machine.pk %}">Back to {{ machine.name }}</a></p>
+{% endif %}
+{% endblock %}
