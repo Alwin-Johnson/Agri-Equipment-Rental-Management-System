@@ -102,9 +102,27 @@ class Command(BaseCommand):
                 f"{len(machines)} machines, {len(operators)} operators, 30 bookings and 12 bills."
             ))
 
+        seed_group_terms()
         seed_financing(today)
         seed_logins(self, password, options["reset_passwords"])
         self.stdout.write(f"Demo logins: owner (Owner), office (Admin). Password: {password}")
+
+
+def seed_group_terms():
+    """Name the demo sowing group, and give it a machine type and agreed rate. Only fills blank fields."""
+    group = BookingGroup.objects.filter(notes="Simrol sowing group").first()
+    drill = MachineType.objects.filter(code="seed-drill").first()
+    if group is None or drill is None:
+        return
+    updates = {}
+    if not group.name:
+        updates["name"] = "Simrol sowing group"
+    if group.machine_type_id is None:
+        updates["machine_type"] = drill
+    if group.agreed_rate is None:
+        updates["agreed_rate"] = Decimal("800.00")
+    if updates:
+        BookingGroup.objects.filter(pk=group.pk).update(**updates)
 
 
 def seed_logins(command, password, reset_passwords):
