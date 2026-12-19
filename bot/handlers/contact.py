@@ -52,7 +52,15 @@ async def handle_contact(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 
     if outcome in (identity.LINKED, identity.ALREADY_LINKED):
         role = "farmer" if isinstance(record, Farmer) else "operator"
-        stored_language = record.preferred_language if role == "farmer" else language
+        explicit_language = context.user_data.get("lang_explicit")
+        stored_language = (
+            explicit_language
+            or (record.preferred_language if role == "farmer" else None)
+            or language
+        )
+        if role == "farmer" and explicit_language:
+            # An explicitly chosen language wins over the stored preference.
+            await identity.set_farmer_language(record.pk, explicit_language)
         await send_menu(context, chat_id, role, stored_language, remove_reply_keyboard=True)
         return
 

@@ -83,3 +83,12 @@ async def get_linked_account(chat_id: int) -> tuple[str, Farmer | Operator] | No
 
 async def link_by_phone(chat_id: int, phone: str) -> tuple[str, Farmer | Operator | None]:
     return await sync_to_async(_link_by_phone, thread_sensitive=True)(chat_id, phone)
+
+
+def _set_farmer_language(farmer_id: int, language: str) -> None:
+    Farmer.objects.filter(pk=farmer_id).update(preferred_language=language)
+
+
+async def set_farmer_language(farmer_id: int, language: str) -> None:
+    """Persist an explicitly chosen language to Farmer.preferred_language."""
+    await sync_to_async(_set_farmer_language, thread_sensitive=True)(farmer_id, language)
