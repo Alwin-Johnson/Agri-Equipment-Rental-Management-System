@@ -236,9 +236,11 @@ def test_render_today_previews(staff_client):
 def test_motion_is_guarded_for_reduced_motion():
     css = (Path(settings.BASE_DIR) / "static/css/app.css").read_text(encoding="utf-8")
     motion = css[css.index("/* 21. Motion"):]
-    assert "@view-transition" in motion
-    for rule in ("@view-transition", "view-transition-name: seg-active", "view-transition-name: tab-active"):
-        assert motion.index("@media (prefers-reduced-motion: no-preference)") < motion.index(rule)
+    assert "@view-transition" not in css
+    assert "view-transition-name" not in css
+    guard = motion.index("@media (prefers-reduced-motion: no-preference)")
+    for rule in (".toast--leaving", ".htmx-added"):
+        assert guard < motion.index(rule)
     assert "transition: all" not in css
 
 
