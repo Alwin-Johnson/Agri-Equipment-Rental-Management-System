@@ -14,8 +14,10 @@
     var colours = { open: "#2F6B3A", waiting: "#C27803", neutral: "#6B7280" };
     var words = { open: "Open: 100 mm reached", waiting: "Waiting for rain", neutral: "No rain rule" };
     var map = L.map(box, { scrollWheelZoom: false });
+    // OSM refuses tile requests with no Referer; the site-wide policy is same-origin, so send the origin for tiles only.
     var tiles = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
         maxZoom: 18,
+        referrerPolicy: "strict-origin-when-cross-origin",
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
     }).addTo(map);
     var notice = box.querySelector(".map-fallback");
