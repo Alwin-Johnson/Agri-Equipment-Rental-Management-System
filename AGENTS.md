@@ -65,9 +65,25 @@ From the README ownership table:
 
 Bookings with `requires_rain` (from `MachineType.needs_rain_to_open`) wait until their village has 100 mm of `RainfallReading` since the most recent 1 June (IST); the rule and its helpers live in `bookings/rain.py`. `assign` and `assign_group` refuse a waiting booking unless the staff member ticks "Field is ready (farmer confirmed)", which appends a `Rain rule overridden by …` line to `booking.notes`. Readings come from the Rainfall page (MANUAL) or `uv run python manage.py fetch_rainfall` (API, which never overwrites a MANUAL reading).
 
+Rain can be fetched from the Rainfall page with **Fetch latest rain** (staff, POST). It runs `bookings.rain.fetch_rainfall`, the same function as `fetch_rainfall`, with a 5 s timeout, and reports "Fetched N readings for M villages; K skipped" (a failure shows an error toast). Manual readings are still never overwritten.
+
+### Public fair queue and maps
+
+`/queue/` (`bookings/public_queue.py`) is a read-only page that needs no login, so farmers and sarpanches can check their place. It is PII-safe by design: farmers appear as first name plus last initial with a `KS-<id>` reference, and it never shows phone numbers, notes or amounts. It lists open bookings in fair queue order (oldest first) with each unassigned booking's place in its machine type's queue (filters never renumber places), expected slot (or requested window), status and per-village rain progress toward 100 mm. Filters: `?village=<id>&machine_type=<id>`. The results block polls itself every 60 s over HTMX. A share block gives the absolute URL, a QR (segno) and a WhatsApp link. Staff reach it from the **Public queue** button on Bookings.
+
+Maps use Leaflet 1.9.4, vendored under `static/vendor/leaflet/` (BSD-2, LICENSE included) with OpenStreetMap tiles. `templates/includes/leaflet_map.html` plus `static/js/ks-map.js` read a `map_points` JSON blob (`{"villages": [...], "machines": [...]}`) rendered with `json_script`; there is no API. Village markers are green (100 mm reached), amber (waiting for rain) or grey (no rain-rule bookings). `/schedule/` also plots machines working today at their job village. If Leaflet or the tiles do not load, a notice is shown and the lists still work.
+
+### Breakdown re-plan
+
+When a machine has an open breakdown, the machine page shows **Re-plan affected bookings (N)** (`/bookings/machines/<id>/re-plan/`, staff). `bookings/replan.py`: `affected_bookings` are SCHEDULED bookings with an active assignment on that machine that ends after now, in fair queue order. `preview_replan` runs `scheduler.propose` (with `exclude_machine`) for each in turn inside a transaction that is rolled back, so each proposal counts the earlier ones and nothing is written. The preview page has a checkbox per row (old slot, proposed machine/operator/slot, or "no free slot, back to queue"). `apply_replan` applies the ticked rows in one transaction, each in its own savepoint: the old assignment is set `is_active=False` (never deleted), the new one is created after the same machine/operator clash checks as the assign form, a clash or `IntegrityError` is reported for that booking only, and a booking with no slot moves to `QUEUED` through `bookings/status.py` with a note. Farmers get a Hindi message after commit (`booking_changed:<assignment id>`, or `booking_requeued:...`).
+
+### Follow-up offers (straw reaper after a combine)
+
+`MachineType.follow_up_type` (nullable, `SET_NULL`, related name `offered_after`; editable in Settings → Machine types) names the machine type offered to the farmer after a job of this type completes. `core/migrations/0007` links a type whose name contains "combine" to the single type whose name contains "straw reaper", and `seed_demo` links Combine to Straw reaper. In `bookings/follow_up.py`, `offer_for_job` uses the acres covered (booked area as fallback) and a window of tomorrow to seven days ahead. The job-completed Telegram message then has one more button (`job:follow:<job id>`, Hindi or English by the farmer's language; no button on WhatsApp). Tapping it shows a confirm screen as a new message with Back (`job:follow_yes:<id>` confirms), and `book_follow_up` creates a `REQUESTED` booking (crop "Straw management after combine harvest", `Booking.follow_up_of` set). Only the job's own farmer can book, and only once: a unique constraint on `follow_up_of` backs the check.
+
 ### Travel time and the scheduler
 
-Travel is the straight-line distance between two villages at 25 km/h, rounded up to the next 5 minutes (`bookings/travel.py`). A machine leaves from the village of its previous job that day, or from `Machine.base_village` for the first job. Blank travel on assign and assign-group is worked out this way. `bookings/scheduler.py` (`propose`, `next_in_queue`) only proposes the earliest free slot in queue order. A person confirms it through the normal assign form, so the rain rule, clash checks and notifications still apply. The scheduler never creates an assignment itself.
+Travel is the straight-line distance between two villages at 25 km/h, rounded up to the next 5 minutes (`bookings/travel.py`). A machine leaves from the village of its previous job that day, or from `Machine.base_village` for the first job. Blank travel on assign and assign-group is worked out this way. `bookings/scheduler.py` (`propose`, `next_in_queue`) only proposes the earliest free slot in queue order (`propose` takes `exclude_machine` for re-plans). A person confirms it through the normal assign form, so the rain rule, clash checks and notifications still apply. The scheduler never creates an assignment itself.
 
 ### Double-booking is prevented in the database
 
@@ -132,6 +148,8 @@ Both office roles use `/login/`. The `Owner` group and superusers land on `/busi
 - **(built)** View recent bookings (`My Bookings`) and cancel `REQUESTED` or `QUEUED` bookings with confirmation.
 - **(built)** View unpaid bills and the configured UPI ID (`Bills and Payments`, read-only).
 - **(built)** Confirm or dispute a completed job and bill from the completion message buttons.
+- **(built)** After a combine job, book a straw reaper for the same field in one tap (follow-up offer).
+- **(built)** Check the public queue at `/queue/` without signing in.
 
 **Operator (Telegram bot)**
 
@@ -148,6 +166,8 @@ Both office roles use `/login/`. The `Owner` group and superusers land on `/busi
 - **(built)** See the booking queue in fair order and filter it by village, machine, status or dates.
 - **(built)** Assign a free machine and operator to a booking, including travel time. Staff pick the slot first; the machine and operator lists then hold only who is free, nearest first (`bookings/assign_options.py`), with road times from OSRM cached in `VillageTravel` and straight-line distance as the fallback. The system refuses double-booking. Re-plan when rain or a breakdown changes things, keeping history.
 - **(built)** Cancel a booking, with confirmation.
+- **(built)** After a breakdown, re-plan every affected scheduled booking in one go from the machine page (preview, tick, confirm).
+- **(built)** Fetch the latest rain from the Rainfall page, and share the public queue page.
 - **(built)** Add and edit farmers and select a `BookingGroup` on a booking. **(built)** Group or sarpanch bookings at the agreed rate: staff add each member's field and assign all open bookings to one machine and operator in one go (`bookings/groups.py`). Only Owners set `agreed_rate`.
 - **(built)** See machine status, record a service, report a breakdown and mark a machine fixed.
 - **(built)** Check small tools out and in at `/tools/`: check out with the farmer’s deposit, return with a live settlement preview (late days, late fee, damage deduction, refund), send overdue reminders, and mark a damaged tool repaired. A damaged return sends the tool to `REPAIR` and issues the bill.
@@ -174,12 +194,14 @@ Both office roles use `/login/`. The `Owner` group and superusers land on `/busi
 | Page / URL | Owner | Admin |
 | --- | --- | --- |
 | Sign in and log out (`/login/`, `/logout/`) | Yes | Yes |
+| Public queue (`/queue/`, no sign-in) | Anyone | Anyone |
 | Today (`/`) | Yes | Home |
 | Business (`/business/`) | Home | 403 |
 | Bookings and actions (`/bookings/`, `bookings`) | Yes | Yes |
 | Machines and Farmers (`/machines/`, `/farmers/`, `core`) | Yes | Yes |
 | Service, breakdown, diesel and spare-part actions (`/machines/<id>/…`, `/machines/spares/`, `operations`) | Yes | Yes |
 | Tools (`/tools/`, `operations`) | Yes | Yes |
+| Breakdown re-plan (`/bookings/machines/<id>/re-plan/`) | Yes | Yes |
 | Money and payments (`/money/`, `billing`) | Yes | Yes |
 | Settings (`/settings/`, `settings`) | Yes | 403 |
 | All records (`/admin/`, `admin`) | With `is_staff=True` | Admin sign-in redirect |
