@@ -236,3 +236,32 @@ def test_another_farmers_bill_is_refused(linked, bill):
     assert not [c for c in fake.calls if c[0] == "sendDocument"]
     alerts = [p for m, p in fake.calls if m == "answerCallbackQuery"]
     assert alerts and alerts[-1].get("show_alert")
+
+
+def _run_settings(monkeypatch, **env):
+    import runpy
+    from pathlib import Path
+
+    for key, value in env.items():
+        monkeypatch.setenv(key, value)
+    return runpy.run_path(str(Path("config/settings.py").resolve()))
+
+
+def test_literal_backslash_n_in_address_becomes_a_line_break(monkeypatch):
+    ns = _run_settings(monkeypatch, BUSINESS_ADDRESS=r"Near Krishi Upaj Mandi, Simrol Road\nSimrol, Indore district")
+    assert ns["BUSINESS_ADDRESS"] == "Near Krishi Upaj Mandi, Simrol Road\nSimrol, Indore district"
+
+
+def test_business_name_takes_priority_over_upi_payee_name(monkeypatch):
+    ns = _run_settings(monkeypatch, BUSINESS_NAME="Own Name", UPI_PAYEE_NAME="Payee")
+    assert ns["BUSINESS_NAME"] == "Own Name"
+    ns = _run_settings(monkeypatch, BUSINESS_NAME="", UPI_PAYEE_NAME="Payee")
+    assert ns["BUSINESS_NAME"] == "Payee"
+
+
+@override_settings(BUSINESS_ADDRESS="Near Mandi, Simrol Road\nSimrol, Indore district")
+def test_each_address_line_is_printed_on_its_own_line(bill, monkeypatch):
+    seen = _capture_html(bill, monkeypatch)
+    assert seen["context"]["address_lines"] == ["Near Mandi, Simrol Road", "Simrol, Indore district"]
+    assert '<div class="sub">Near Mandi, Simrol Road</div>' in seen["html"]
+    assert '<div class="sub">Simrol, Indore district</div>' in seen["html"]
