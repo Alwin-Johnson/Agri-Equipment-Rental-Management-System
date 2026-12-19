@@ -1,0 +1,62 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#2F6B3A">
+    <meta name="csrf-token" content="{{ csrf_token }}">
+    <title>KhetSaathi Operator</title>
+    <link rel="manifest" href="{% url 'operator:manifest' %}">
+    <link rel="icon" href="{% static 'icons/operator-192.png' %}" type="image/png">
+    <link rel="apple-touch-icon" href="{% static 'icons/operator-192.png' %}">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <script>try { var t = localStorage.getItem("theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
+    <link rel="stylesheet" href="{% static 'css/app.css' %}">
+    <link rel="stylesheet" href="{% static 'css/operator.css' %}">
+</head>
+<body class="op" data-operator="{{ operator.pk|default:'' }}">
+<header class="op-top">
+    <div class="brand"><a href="{% url 'operator:portal' %}" aria-label="KhetSaathi Operator"><span class="brand-dot" aria-hidden="true"></span><span class="brand-name"><strong>KhetSaathi</strong><span>{{ operator.name|default:user.get_username }}</span></span></a></div>
+    <div class="op-top-actions">
+        <button class="btn" type="button" id="op-lang" aria-label="Language">हिन्दी</button>
+        <form action="{% url 'logout' %}" method="post" id="op-logout">{% csrf_token %}<button class="btn btn-ghost" type="submit" data-i18n="logout">Log out</button></form>
+    </div>
+</header>
+{% if not operator %}
+<main class="op-main">
+    <section class="card-page" aria-labelledby="op-nolink-h">
+        <h1 class="h1" id="op-nolink-h">No operator profile linked</h1>
+        <p class="muted">This login is not linked to an active operator record. Ask the office to link it to you in Settings, then sign in again.</p>
+    </section>
+</main>
+{% else %}
+<div id="op-banner" class="op-banner" role="status" aria-live="polite" hidden>
+    <span id="op-banner-text"></span>
+    <button class="btn" type="button" id="op-sync" data-i18n="syncNow">Sync now</button>
+</div>
+<main class="op-main" id="main" tabindex="-1">
+    <nav class="op-tabs" role="tablist" aria-label="Jobs">
+        <button role="tab" data-scope="today" aria-selected="true" data-i18n="tabToday">Today</button>
+        <button role="tab" data-scope="upcoming" aria-selected="false" data-i18n="tabUpcoming">Upcoming</button>
+        <button role="tab" data-scope="active" aria-selected="false" data-i18n="tabActive">Active</button>
+        <button role="tab" data-scope="completed" aria-selected="false" data-i18n="tabCompleted">Completed</button>
+    </nav>
+    <p id="op-stale" class="op-note" hidden></p>
+    <section id="op-attention" class="op-attention" aria-live="polite" hidden></section>
+    <section id="op-jobs" class="op-jobs" aria-live="polite"></section>
+</main>
+<footer class="op-dock">
+    <button class="btn" type="button" id="op-diesel" data-i18n="diesel">Diesel fill</button>
+    <button class="btn" type="button" id="op-breakdown" data-i18n="breakdown">Report breakdown</button>
+</footer>
+<dialog class="dialog op-sheet" id="op-sheet" aria-labelledby="op-sheet-title"></dialog>
+<div class="toasts" id="op-toasts" role="status" aria-live="polite"></div>
+<noscript><p class="op-note">The operator portal needs JavaScript.</p></noscript>
+<script src="{% static 'js/field-area.js' %}"></script>
+<script src="{% static 'js/offline-queue.js' %}"></script>
+<script src="{% static 'js/operator.js' %}"></script>
+{% endif %}
+</body>
+</html>

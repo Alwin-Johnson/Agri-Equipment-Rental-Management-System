@@ -10,7 +10,7 @@ from django.urls import Resolver404, resolve, reverse
 from django.utils.cache import patch_vary_headers
 
 
-from core.roles import all_records_allowed, forbidden, is_admin, is_owner
+from core.roles import all_records_allowed, forbidden, is_admin, is_operator, is_owner
 
 
 class StaffLoginForm(AuthenticationForm):
@@ -67,12 +67,17 @@ class StaffLoginView(LoginView):
 
     def form_valid(self, form):
         response = super().form_valid(form)
-        if not is_admin(self.request.user):
+        if not is_admin(self.request.user) and not is_operator(self.request.user):
             return forbidden(self.request)
         return response
 
     def get_success_url(self):
         target = self.get_redirect_url()
+        if not is_admin(self.request.user) and is_operator(self.request.user):
+            # Operators only ever land in their portal.
+            if target and urlsplit(target).path.startswith("/operator/") and not target.startswith("/operator/api/"):
+                return target
+            return reverse("operator:portal")
         if target:
             try:
                 match = resolve(unquote(urlsplit(target).path))
