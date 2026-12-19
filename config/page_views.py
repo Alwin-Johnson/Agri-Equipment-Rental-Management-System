@@ -2,7 +2,9 @@ from urllib.parse import unquote, urlsplit
 
 from django.contrib.auth.forms import AuthenticationForm
 from django.contrib.auth.views import LoginView
+from django import forms
 from django.core.paginator import Paginator
+from django.utils.dateformat import format as format_date
 from django.shortcuts import render
 from django.urls import Resolver404, resolve, reverse
 from django.utils.cache import patch_vary_headers
@@ -18,6 +20,31 @@ class StaffLoginForm(AuthenticationForm):
     }
 
 
+def filter_pills(request, filters):
+    """One removable pill per filter set in the URL, search excluded."""
+    data = getattr(filters, "cleaned_data", {})
+    pills = []
+    for field in filters.visible_fields():
+        value = data.get(field.name)
+        if field.name == "q" or not request.GET.get(field.name) or value in (None, "", False):
+            continue
+        if isinstance(field.field, forms.BooleanField):
+            text = field.label
+        elif isinstance(field.field, forms.ModelChoiceField):
+            text = f"{field.label}: {value}"
+        elif isinstance(field.field, forms.ChoiceField):
+            text = f"{field.label}: {dict(field.field.choices).get(value, value)}"
+        elif isinstance(field.field, forms.DateField):
+            text = f"{field.label}: {format_date(value, 'j M Y')}"
+        else:
+            text = f"{field.label}: {value}"
+        query = request.GET.copy()
+        query.pop(field.name, None)
+        query.pop("page", None)
+        pills.append({"text": text, "url": f"{request.path}?{query.urlencode()}" if query else request.path})
+    return pills
+
+
 def list_page(request, template, items, filters, **context):
     page = Paginator(items, 25).get_page(request.GET.get("page"))
     query = request.GET.copy()
@@ -25,6 +52,7 @@ def list_page(request, template, items, filters, **context):
     context.update(
         page=page, filters=filters, filter_query=query.urlencode(),
         has_filters=any(value.strip() for _, values in query.lists() for value in values),
+        pills=filter_pills(request, filters),
     )
     partial = request.headers.get("HX-Request") == "true" and not request.headers.get("HX-History-Restore-Request")
     if partial:

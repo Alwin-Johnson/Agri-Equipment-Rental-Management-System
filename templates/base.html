@@ -8,67 +8,54 @@
     <meta name="theme-color" content="#2F6B3A">
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%232F6B3A'/%3E%3Ctext x='16' y='23' text-anchor='middle' font-family='system-ui,sans-serif' font-size='22' font-weight='700' fill='white'%3EK%3C/text%3E%3C/svg%3E">
     <title>{% block title %}KhetSaathi{% endblock %}</title>
+    <script>try { var t = localStorage.getItem("theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
     <link rel="stylesheet" href="{% static 'css/app.css' %}">
     <script src="{% static 'js/htmx.min.js' %}" defer></script>
 </head>
 <body>
     <a class="skip-link" href="#main">Skip to content</a>
     <div class="app{% if not office_role %} app--guest{% endif %}">
-        <header class="topbar">
-            <a href="{% url 'home' %}" class="topbar__brand">
-                <span class="topbar__name">Dharti Agri Rentals</span>
-                <span class="topbar__subtitle">KhetSaathi</span>
-            </a>
-            {% if office_role %}
-                <div class="topbar__booking{% block mobile_booking_class %}{% if has_page_booking_action %} topbar__booking--duplicate{% endif %}{% endblock %}">
-                    {% now "Y-m-d" as shell_day %}
-                    <time datetime="{{ shell_day }}">{% now "l, j F" %}</time>
-                    <a href="{% url 'bookings:new' %}" class="btn btn--primary">New booking</a>
-                </div>
-                <div class="topbar__account">
-                    <span class="topbar__user">{{ user.get_full_name|default:user.get_username }}</span>
-                    <span class="tag">{{ office_role }}</span>
-                    <form action="{% url 'logout' %}" method="post">
-                        {% csrf_token %}
-                        <button class="btn btn--action" type="submit">Log out</button>
-                    </form>
-                </div>
-                <details class="topbar__menu">
-                    <summary class="btn btn--secondary"><span>{{ user.get_full_name|default:user.get_username }}</span></summary>
-                    <div class="topbar__menu-items">
-                        <div class="topbar__menu-user">
-                            <span>{{ user.get_full_name|default:user.get_username }}</span>
-                            <span class="tag">{{ office_role }}</span>
-                        </div>
-                        {% if office_role == "Owner" %}
-                            <a href="{% url 'settings:home' %}" class="btn btn--action">Settings</a>
-                        {% endif %}
-                        <form action="{% url 'logout' %}" method="post">
-                            {% csrf_token %}
-                            <button class="btn btn--action" type="submit">Log out</button>
-                        </form>
-                    </div>
-                </details>
-            {% endif %}
-        </header>
-
         {% if office_role %}
-            <nav class="sidebar" aria-label="Main">
-                {% include "includes/main_nav.html" with show_settings=True %}
-            </nav>
-            <nav class="bottom-nav" aria-label="Main (mobile)">
-                {% include "includes/bottom_nav.html" %}
-            </nav>
-        {% endif %}
-        <main id="main" class="content" tabindex="-1">
-            {% for message in messages %}
-                <div class="toast" role="status">
-                    <p>{{ message }}</p>
-                    <button type="button" class="btn btn--action" onclick="this.parentElement.remove()" aria-label="Dismiss message">Dismiss</button>
+            <aside class="side">
+                <div class="brand">{% include "includes/brand.html" %}{% include "includes/theme_toggle.html" %}</div>
+                <nav class="nav" aria-label="Main">{% include "includes/main_nav.html" %}</nav>
+                <div class="account">
+                    <span><strong>{{ user.get_full_name|default:user.get_username }}</strong> <span>· {{ office_role }}</span></span>
+                    <form action="{% url 'logout' %}" method="post">{% csrf_token %}<button class="link-muted" type="submit">Log out</button></form>
                 </div>
-            {% endfor %}
+            </aside>
+            <div class="mobile-top"><div class="brand">{% include "includes/brand.html" %}</div>{% include "includes/theme_toggle.html" %}</div>
+        {% else %}
+            <div class="guest-top">{% include "includes/theme_toggle.html" %}</div>
+        {% endif %}
+        <main id="main" class="main" tabindex="-1">
+            {% if nav_section == "Settings" %}<div class="settings-layout">{% include "core/settings/nav.html" %}<div class="settings-pane">{% endif %}
             {% block content %}{% endblock %}
+            {% if nav_section == "Settings" %}</div></div>{% endif %}
         </main>
+        {% if office_role %}
+            <nav class="bottom-nav" aria-label="Main (mobile)">{% include "includes/bottom_nav.html" %}</nav>
+        {% endif %}
     </div>
+    <div class="toasts" role="status" aria-live="polite">
+        {% for message in messages %}
+            <div class="toast{% if message.level_tag == 'error' %} toast--error{% endif %}">
+                <p>{{ message }}</p>
+                <button type="button" onclick="this.parentElement.remove()" aria-label="Dismiss message">×</button>
+            </div>
+        {% endfor %}
+    </div>
+    <script>
+        function ksTheme() {
+            var root = document.documentElement;
+            var dark = root.dataset.theme ? root.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+            root.dataset.theme = dark ? "light" : "dark";
+            try { localStorage.setItem("theme", root.dataset.theme); } catch (e) {}
+        }
+        // Success messages fade after 8 seconds; errors stay until dismissed.
+        document.querySelectorAll(".toast:not(.toast--error)").forEach(function (toast) {
+            setTimeout(function () { toast.remove(); }, 8000);
+        });
+    </script>
 </body>
 </html>

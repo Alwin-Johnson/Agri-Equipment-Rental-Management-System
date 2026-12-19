@@ -1,1 +1,1 @@
-<span class="status status--{{ booking.status|lower }}">{{ booking.get_status_display }}</span>
+<span class="status"><span class="dot s-{{ booking.status|lower }}" aria-hidden="true"></span>{{ booking.get_status_display }}</span>

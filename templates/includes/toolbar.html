@@ -1,0 +1,37 @@
+{% load ks %}
+<form class="toolbar" method="get" action="{{ request.path }}"
+      hx-get="{{ request.path }}" hx-trigger="input delay:300ms, submit"
+      hx-target="#results" hx-swap="outerHTML" hx-push-url="true"
+      hx-sync="this:replace" hx-indicator="this">
+    {% for field in filters.hidden_fields %}{{ field }}{% endfor %}
+    {% if filters.q %}
+        <label class="search"><span class="visually-hidden">Search</span>
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 11a7 7 0 1 0 14 0a7 7 0 1 0-14 0M20 20l-4-4"/></svg>
+            {{ filters.q }}
+        </label>
+    {% endif %}
+    {% if filters.visible_fields|length > 1 or not filters.q %}
+        <details class="filters">
+            <summary class="btn">
+                <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h16M7 12h10M10 18h4"/></svg>Filters
+                {% include "includes/filter_badge.html" %}
+            </summary>
+            <div class="popover" role="group" aria-label="Filters">
+                {% for field in filters.visible_fields %}{% if field.name != "q" and field.widget_type == "radioselect" %}
+                    <fieldset class="f"><legend>{{ field.label }}</legend><div class="chips">{{ field }}</div></fieldset>
+                {% endif %}{% endfor %}
+                <div class="pop-grid">
+                    {% for field in filters.visible_fields %}{% if field.name != "q" and field.widget_type != "radioselect" %}
+                        <div class="f">{% if field.widget_type == "checkbox" %}{{ field }}{{ field.label_tag }}{% else %}{{ field.label_tag }}{{ field }}{% endif %}</div>
+                    {% endif %}{% endfor %}
+                </div>
+                <div class="pop-foot">
+                    <a class="link-muted" href="{{ request.path }}">Clear all</a>
+                    <button class="btn btn-primary" type="submit" onclick="this.closest('details').open = false">Done</button>
+                </div>
+            </div>
+        </details>
+    {% endif %}
+    {% include "includes/active_filters.html" %}
+    <span class="htmx-indicator">Updating…</span>
+</form>

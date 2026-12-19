@@ -1,0 +1,1 @@
+{% with count=page.paginator.count %}<p class="count">{{ count }} {{ noun|default:"item" }}{{ count|pluralize }}</p>{% endwith %}

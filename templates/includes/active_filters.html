@@ -1,0 +1,1 @@
+<span id="active-filters" class="pills"{% if oob %} hx-swap-oob="true"{% endif %}>{% for pill in pills %}<span class="pill">{{ pill.text }}<a href="{{ pill.url }}" aria-label="Remove filter {{ pill.text }}">×</a></span>{% endfor %}</span>

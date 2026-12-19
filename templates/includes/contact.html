@@ -1,12 +1,10 @@
 {% if phone %}
-    <div class="contact-actions{% if compact %} contact-actions--compact{% endif %}" aria-label="Contact {{ farmer }}">
-        <a class="btn btn--action" href="tel:+91{{ phone }}">
-            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M6 3h4l2 5-3 2a12 12 0 0 0 5 5l2-3 5 2v4c0 2-2 3-4 3C10 20 4 14 3 7c0-2 1-4 3-4Z"/></svg>
-            <span>Call<span class="visually-hidden"> {{ farmer }}</span></span>
+    <span class="actions-row" aria-label="Contact {{ farmer }}">
+        <a class="btn{% if compact %} btn-icon btn-ghost{% endif %}" href="tel:+91{{ phone }}"{% if compact %} aria-label="Call {{ farmer }}"{% endif %}>
+            <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg>{% if not compact %}Call<span class="visually-hidden"> {{ farmer }}</span>{% endif %}
         </a>
-        <a class="btn btn--action" href="{{ whatsapp }}">
-            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 16a9 9 0 1 1 4 4l-5 1 1-5Z"/><path d="M9 8c-2 2 3 7 5 7l2-2m-7-5 1 2m4 3 2 1"/></svg>
-            <span>WhatsApp<span class="visually-hidden"> {{ farmer }}</span></span>
+        <a class="btn{% if compact %} btn-icon btn-ghost{% endif %}" href="{{ whatsapp }}"{% if compact %} aria-label="WhatsApp {{ farmer }}"{% endif %}>
+            <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21l1.7-5A8.5 8.5 0 1 1 8 19.3L3 21"/></svg>{% if not compact %}WhatsApp<span class="visually-hidden"> {{ farmer }}</span>{% endif %}
         </a>
-    </div>
+    </span>
 {% endif %}

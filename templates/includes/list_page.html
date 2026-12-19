@@ -1,27 +1,17 @@
 {% extends "base.html" %}
 {% block title %}{{ heading }} | KhetSaathi{% endblock %}
 {% block content %}
-<div class="page-stack">
-    {% include "includes/page_header.html" %}
-    {% block overview %}{% endblock %}
-    <form class="panel panel--flat filter-bar" method="get" action="{{ request.path }}"
-          hx-get="{{ request.path }}" hx-trigger="input delay:300ms, submit"
-          hx-target="#results" hx-swap="outerHTML" hx-push-url="true"
-          hx-sync="this:replace" hx-indicator="this">
-        {% for field in filters.hidden_fields %}{{ field }}{% endfor %}
-        {% for field in filters.visible_fields %}
-            <div class="form-field">
-                {{ field.label_tag }}{{ field }}
-                {% for error in field.errors %}<p class="form-field__errors">{{ error }}</p>{% endfor %}
-            </div>
-        {% endfor %}
-        <div class="filter-bar__actions">
-            <button class="btn btn--secondary" type="submit">Apply filters</button>
-            {% include "includes/clear_filters.html" %}
-        </div>
-        <span class="htmx-indicator" role="status">Updating results…</span>
-    </form>
-    {% block results %}{% endblock %}
-    {% block related %}{% endblock %}
-</div>
+{% block page_header %}
+<header class="head">
+    <div>
+        {% if crumb_url %}<nav class="crumb" aria-label="Breadcrumb"><a href="{{ crumb_url }}">{{ crumb_label }}</a><span aria-hidden="true">/</span><span>{{ heading }}</span></nav>{% elif eyebrow %}<span class="eyebrow">{{ eyebrow }}</span>{% endif %}
+        <h1 class="h1">{{ heading }}</h1>
+    </div>
+    <div class="head-actions">{% block head_actions %}{% endblock %}{% if action_url %}<a class="btn btn-primary" href="{{ action_url }}">{% include "includes/icon_plus.html" %}{{ action_label }}</a>{% endif %}</div>
+</header>
+{% endblock %}
+{% block overview %}{% endblock %}
+{% block toolbar %}{% include "includes/toolbar.html" %}{% endblock %}
+{% block results %}{% endblock %}
+{% block related %}{% endblock %}
 {% endblock %}

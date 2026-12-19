@@ -41,6 +41,21 @@ def compact_time_range(slot):
     return f"{start_label} – {clock(end)}"
 
 
+@register.filter
+def clock_range(slot):
+    """24-hour range like 07:00–10:00, the format the schedule uses."""
+    start, end = (template_localtime(value) if value is not None else None for value in (slot.lower, slot.upper))
+    if start is None and end is None:
+        return "Any time"
+    if start is None:
+        return f"Until {end:%H:%M}"
+    if end is None:
+        return f"From {start:%H:%M}"
+    if start.date() != end.date():
+        return f"{start:%H:%M} – {end.day} {end:%b} {end:%H:%M}"
+    return f"{start:%H:%M}–{end:%H:%M}"
+
+
 @register.simple_tag
 def form_input(field):
     attrs = {"aria-required": "true"} if field.field.required else None
@@ -48,3 +63,16 @@ def form_input(field):
     if field.field.show_hidden_initial:
         widget += field.as_hidden(only_initial=True)
     return widget
+
+
+@register.filter
+def date_range(booking):
+    """Short preferred dates: "19 Dec", "19–21 Dec" or "30 Dec – 2 Jan"."""
+    first, last = booking.preferred_from, booking.preferred_to
+    if not first or not last:
+        return ""
+    if first == last:
+        return f"{first.day} {first:%b}"
+    if (first.year, first.month) == (last.year, last.month):
+        return f"{first.day}–{last.day} {last:%b}"
+    return f"{first.day} {first:%b} – {last.day} {last:%b}"

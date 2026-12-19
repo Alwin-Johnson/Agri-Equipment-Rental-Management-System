@@ -1,7 +1,8 @@
-<header class="page-header">
+<header class="head">
     <div>
-        <h1>{{ heading }}</h1>
-        {% if subtitle %}<p>{{ subtitle }}</p>{% endif %}
+        {% if crumb_url %}<nav class="crumb" aria-label="Breadcrumb"><a href="{{ crumb_url }}">{{ crumb_label }}</a><span aria-hidden="true">/</span><span>{{ crumb_here|default:heading }}</span></nav>{% elif eyebrow %}<span class="eyebrow">{{ eyebrow }}</span>{% endif %}
+        <h1 class="h1">{{ heading }}</h1>
+        {% if subtitle %}<p class="head-sub">{{ subtitle }}</p>{% endif %}
     </div>
-    {% if action_url %}<a class="btn btn--primary" href="{{ action_url }}">{{ action_label }}</a>{% endif %}
+    {% if action_url %}<div class="head-actions"><a class="btn btn-primary" href="{{ action_url }}">{{ action_label }}</a></div>{% endif %}
 </header>

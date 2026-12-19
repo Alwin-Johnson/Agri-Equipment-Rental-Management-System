@@ -1,0 +1,11 @@
+<dialog class="dialog" id="{{ id }}" aria-labelledby="{{ id }}-title">
+    <form class="dialog-body" method="post" action="{{ action }}">
+        {% csrf_token %}
+        <h2 id="{{ id }}-title">{{ title }}</h2>
+        <p>{{ text }}</p>
+        <div class="dialog-foot">
+            <button type="button" class="btn" onclick="this.closest('dialog').close()">{{ keep }}</button>
+            <button type="submit" class="btn {{ confirm_class|default:'btn-primary' }}">{{ confirm }}</button>
+        </div>
+    </form>
+</dialog>
