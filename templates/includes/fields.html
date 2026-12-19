@@ -10,6 +10,14 @@
         </ul>
     </div>
 {% endif %}
+{% if assignment_suggestions %}
+    <div class="clash-suggestions">
+        <h3>Try instead</h3>
+        <ul>
+            {% for label, url in assignment_suggestions %}<li><a class="btn btn--secondary" href="{{ url }}">{{ label }}</a></li>{% endfor %}
+        </ul>
+    </div>
+{% endif %}
 <div class="form-grid">
     {% for hidden in form.hidden_fields %}{{ hidden }}{% endfor %}
     {% for field in form.visible_fields %}
