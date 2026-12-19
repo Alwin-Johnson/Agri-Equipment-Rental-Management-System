@@ -1,5 +1,9 @@
 """Real Hindi voice notes through the real AI: Gemini, and Groq with Gemini switched off.
 
+The voice notes in tests/hindi_clips/ are rural Malwa-style Hindi ("chaiye", "riyo hoon",
+"mhaare"), the way a farmer near Indore talks. They were recorded once with a text-to-speech
+voice and saved as Telegram-style OGG, so these tests need no speech service of their own.
+
 Calls the live APIs, so it is skipped unless you ask for it:
     PowerShell: $env:LIVE_AI_TESTS=1; uv run pytest tests/test_ai_hindi.py -v
     bash:       LIVE_AI_TESTS=1 uv run pytest tests/test_ai_hindi.py -v
@@ -18,7 +22,38 @@ import pytest
 
 from ai import ai
 from core.management.commands.seed_demo import seed_farmers, seed_fleet
-from make_hindi_clips import CLIP_DIR, CLIPS
+
+CLIP_DIR = Path(__file__).parent / "hindi_clips"
+
+# Each clip: what the farmer says, and what voice_to_booking must get out of it.
+# days_ahead: 1 = kal (tomorrow), 2 = parson, None = no date said.
+CLIPS = [
+    {
+        "file": "rotavator_kal_simrol.ogg",
+        "text": "राम राम भाई साब। म्हारे को कल बारह बीघा खेत में रोटावेटर चइये, सिमरोल से बोल रियो हूँ।",
+        "machine": "tractor", "area": "12", "unit": "BIGHA", "village": "Simrol", "days_ahead": 1,
+    },
+    {
+        "file": "seed_drill_parson.ogg",
+        "text": "भैया परसों साढ़े तीन एकड़ में बुवाई करनी है, सीड ड्रिल भिजवा दो।",
+        "machine": "seed-drill", "area": "3.5", "unit": "ACRE", "village": None, "days_ahead": 2,
+    },
+    {
+        "file": "harvester_kampel.ogg",
+        "text": "हार्वेस्टर चइये गेहूँ की कटाई के वास्ते, बीस बीघा है, कम्पेल गाँव में।",
+        "machine": "combine", "area": "20", "unit": "BIGHA", "village": "Kampel", "days_ahead": None,
+    },
+    {
+        "file": "straw_reaper_dudhiya.ogg",
+        "text": "कटाई हो गई है, अब भूसा बनाने वाली मशीन चइये। आठ एकड़ है, दूधिया से हूँ।",
+        "machine": "straw-reaper", "area": "8", "unit": "ACRE", "village": "Dudhiya", "days_ahead": None,
+    },
+    {
+        "file": "no_details.ogg",
+        "text": "हाँ जी नमस्ते, मशीन के बारे में पूछना था, बाद में फोन करता हूँ।",
+        "machine": None, "area": None, "unit": None, "village": None, "days_ahead": None,
+    },
+]
 
 pytestmark = pytest.mark.skipif(
     not os.environ.get("LIVE_AI_TESTS"), reason="calls the real AI; set LIVE_AI_TESTS=1 to run",
@@ -43,8 +78,6 @@ def demo_data(db):
 @pytest.mark.parametrize("clip", CLIPS, ids=[clip["file"] for clip in CLIPS])
 def test_hindi_voice_note(demo_data, cache_root, monkeypatch, clip, provider):
     path = CLIP_DIR / clip["file"]
-    if not path.exists():
-        pytest.skip("clip missing: run uv run python tests/make_hindi_clips.py")
 
     # One cache folder per provider, so the Groq run can't reuse Gemini's answer.
     monkeypatch.setattr(ai, "CACHE_DIR", cache_root / provider)
