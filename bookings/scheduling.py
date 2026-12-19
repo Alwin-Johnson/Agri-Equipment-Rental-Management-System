@@ -91,8 +91,19 @@ class Alternative:
     label: str
 
 
+# strftime's "%-I" and "%-d" (no leading zero) work on Linux and Mac but raise
+# "Invalid format string" on Windows, so the leading zero is dropped by hand here.
+def short_time(value):
+    return f"{value.hour % 12 or 12}:{value:%M}"
+
+
 def time_label(value):
-    return timezone.localtime(value, timezone.get_default_timezone()).strftime("%-I:%M %p")
+    local = timezone.localtime(value, timezone.get_default_timezone())
+    return f"{short_time(local)} {local:%p}"
+
+
+def day_label(value):
+    return f"{value.day} {value:%b}"
 
 
 def range_label(start, end):
@@ -136,7 +147,7 @@ def clash_suggestions(machine, operator, start, end, travel_minutes, machines, o
             match = next(((a + travel, a + travel + duration) for a, b in gaps if b - a >= travel + duration), None)
             if match and match[0] != start:
                 new_start, new_end = match
-                date_label = f" on {day:%-d %b}" if day != start.date() else ""
+                date_label = f" on {day_label(day)}" if day != start.date() else ""
                 label = f"{machine} is free from {time_label(new_start)}{date_label}. Use {time_label(new_start)} – {time_label(new_end)}."
                 suggestions.append(Alternative(machine, operator, new_start, new_end, label))
                 break
