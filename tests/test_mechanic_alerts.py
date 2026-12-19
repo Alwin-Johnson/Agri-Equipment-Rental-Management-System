@@ -260,7 +260,10 @@ def test_no_mechanic_linked_keeps_no_channel_log_with_follow_up_message(
     Mechanic.objects.create(name="Unlinked", phone="9000000066")  # no chat id
     breakdown = _report(machine, operator, django_capture_on_commit_callbacks)
     assert sent == []
-    log = NotificationLog.objects.get(template_key=f"breakdown_reported:{breakdown.pk}")
+    # The staff email log shares this key on the EMAIL channel; only the Telegram one is checked here.
+    log = NotificationLog.objects.get(
+        template_key=f"breakdown_reported:{breakdown.pk}", channel=NotificationLog.Channel.TELEGRAM,
+    )
     assert log.status == NotificationLog.Status.NO_CHANNEL
     assert "Settings → Mechanics" in log.error
     assert breakdown.mechanic_status_label() == "No mechanic linked"
