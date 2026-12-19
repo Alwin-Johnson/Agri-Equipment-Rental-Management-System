@@ -79,7 +79,19 @@ def machine_rows_and_alerts(machines):
         remaining = machine.service_due_in_hours
         interval = machine.machine_type.service_interval_hours
         used_pct = max(0, min(100, (interval - remaining) * 100 / interval)) if interval else 100
+        if machine.status == Machine.Status.BROKEN:
+            status, status_class = "Broken", "bg-brick text-white"
+        elif machine.status == Machine.Status.IN_SERVICE:
+            status, status_class = "In service", "bg-monsoon text-white"
+        elif machine.is_service_overdue:
+            status, status_class = "Service overdue", "bg-brick text-white"
+        elif remaining <= 20:
+            status, status_class = "Service soon", "bg-haldi/20 text-soil"
+        else:
+            status, status_class = "Ready", "bg-leaf-light text-leaf"
+
         rows.append({
+            "status": status, "status_class": status_class,
             "machine": machine, "remaining": remaining, "hours": abs(remaining), "used_pct": used_pct,
         })
 
@@ -148,7 +160,7 @@ def home(request):
 
     return render(request, "dashboard/home.html", {
         "opened_at": opened_at,
-        "setup_steps": setup_steps(bool(machines)),
+        "setup_steps": setup_steps(bool(rows)),
         "assignments": assignments,
         "machine_rows": rows,
         "machines_needing_attention": len(attention_ids),
