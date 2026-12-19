@@ -220,7 +220,8 @@ def test_complete_job_validates_end_reading_creates_bill_and_notifies_farmer(
     a1.booking.save(update_fields=["status"])
     job = Job.objects.create(
         assignment=a1,
-        started_at=timezone.now() - timedelta(hours=2),
+        # Started just now, so a run between 00:00 and 02:00 IST is not billed as two days.
+        started_at=timezone.now(),
         start_hour_meter=Decimal("500.00"),
     )
 
