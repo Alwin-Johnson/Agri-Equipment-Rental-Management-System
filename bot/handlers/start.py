@@ -65,6 +65,7 @@ async def send_menu(
 
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    context.user_data.pop("booking", None)
     chat_id = update.effective_chat.id
     user = update.effective_user
     telegram_language = user.language_code if user else None

@@ -11,6 +11,7 @@ from telegram.ext import (
     filters,
 )
 
+from bot.handlers.booking import booking_cancel_action, booking_conversation_handler
 from bot.handlers.contact import handle_contact
 from bot.handlers.menu import menu_action
 from bot.handlers.start import help_command, start
@@ -29,7 +30,11 @@ def build_application(token: str) -> Application:
     application.add_handler(
         MessageHandler(filters.CONTACT & filters.ChatType.PRIVATE, handle_contact)
     )
-    application.add_handler(CallbackQueryHandler(menu_action))
+    application.add_handler(booking_conversation_handler())
+    application.add_handler(CallbackQueryHandler(menu_action, pattern=r"^menu:"))
+    application.add_handler(
+        CallbackQueryHandler(booking_cancel_action, pattern=r"^bk:cancel(?:_yes|_no)?:\d+$")
+    )
     application.add_error_handler(on_error)
     return application
 

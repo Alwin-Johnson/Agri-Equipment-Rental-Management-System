@@ -24,6 +24,8 @@ OPERATOR_BUTTONS = (
     ("मदद", "Help", "menu:help"),
 )
 
+CANCEL_BUTTON = InlineKeyboardButton("रद्द करें / Cancel", callback_data="book:cancel")
+
 
 def share_contact_keyboard(language_code: str | None) -> ReplyKeyboardMarkup:
     label = (
@@ -51,3 +53,42 @@ def farmer_menu(language_code: str | None) -> InlineKeyboardMarkup:
 
 def operator_menu(language_code: str | None) -> InlineKeyboardMarkup:
     return _inline_menu(OPERATOR_BUTTONS, is_hindi(language_code))
+
+
+def cancel_only_keyboard() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup([[CANCEL_BUTTON]])
+
+
+def area_unit_keyboard() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup([
+        [
+            InlineKeyboardButton("बीघा / Bigha", callback_data="book:unit:BIGHA"),
+            InlineKeyboardButton("एकड़ / Acre", callback_data="book:unit:ACRE"),
+        ],
+        [CANCEL_BUTTON],
+    ])
+
+
+def when_keyboard() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup([
+        [
+            InlineKeyboardButton("आज / Today", callback_data="book:when:today"),
+            InlineKeyboardButton("कल / Tomorrow", callback_data="book:when:tomorrow"),
+        ],
+        [
+            InlineKeyboardButton("इस हफ्ते / This week", callback_data="book:when:this_week"),
+            InlineKeyboardButton("अगले हफ्ते / Next week", callback_data="book:when:next_week"),
+        ],
+        [InlineKeyboardButton("तारीख लिखें / Type a date", callback_data="book:when:custom")],
+        [CANCEL_BUTTON],
+    ])
+
+
+def confirm_booking_keyboard() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup([
+        [
+            InlineKeyboardButton("हाँ, बुक करें / Yes, book", callback_data="book:confirm"),
+            InlineKeyboardButton("बदलें / Change", callback_data="book:change"),
+        ],
+        [CANCEL_BUTTON],
+    ])

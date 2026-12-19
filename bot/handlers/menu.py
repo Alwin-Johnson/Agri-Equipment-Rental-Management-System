@@ -3,6 +3,7 @@
 from telegram import Update
 from telegram.ext import ContextTypes
 
+from bot.handlers.booking import show_my_bills, show_my_bookings
 from bot.handlers.start import welcome_text
 from bot.language import pick
 
@@ -13,6 +14,13 @@ COMING_SOON_EN = "This feature is coming soon."
 async def menu_action(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
     await query.answer()
+
+    if query.data == "menu:bookings":
+        await show_my_bookings(update, context)
+        return
+    if query.data == "menu:bills":
+        await show_my_bills(update, context)
+        return
 
     user = update.effective_user
     language = context.user_data.get("lang") or (user.language_code if user else None)
