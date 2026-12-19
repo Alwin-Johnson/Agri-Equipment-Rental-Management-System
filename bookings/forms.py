@@ -7,12 +7,12 @@ from django.db.models import F
 from django.urls import reverse
 
 from core.models import Machine, MachineType, Operator, Village
-from .models import Assignment, Booking
+from .models import Assignment, Booking, BookingGroup
 
 
 class BookingFilters(forms.Form):
     q = forms.CharField(label="Search", required=False, widget=forms.TextInput(attrs={"type": "search", "placeholder": "Name or phone"}))
-    status = forms.ChoiceField(choices=[("", "Open (default)"), ("all", "All statuses"), *Booking.Status.choices], required=False)
+    status = forms.ChoiceField(choices=[("", "Open (default)"), ("all", "All statuses"), *Booking.Status.choices], required=False, widget=forms.HiddenInput)
     machine_type = forms.ModelChoiceField(queryset=MachineType.objects.all(), empty_label="All types", required=False)
     village = forms.ModelChoiceField(queryset=Village.objects.all(), empty_label="All villages", required=False)
     date_from = forms.DateField(label="From date", required=False, widget=forms.DateInput(attrs={"type": "date"}))
@@ -51,12 +51,12 @@ class BookingForm(forms.ModelForm):
             self.fields["machine_type"].help_text = "Re-plan the current assignment before changing the machine type."
         attrs = {
             "hx-get": reverse("bookings:acres-preview"),
-            "hx-include": "#id_area_value, #id_village, [name=area_unit], #id_machine_type",
+            "hx-include": "#id_area_value, #id_village, [name=area_unit], #id_machine_type, #id_group, #id_preferred_from, #id_preferred_to",
             "hx-target": "#booking-preview", "hx-sync": "closest form:replace",
         }
         if locked_type:
             attrs["hx-vals"] = json.dumps({"machine_type": self.instance.machine_type_id})
-        for name in ("area_value", "village", "area_unit", "machine_type"):
+        for name in ("area_value", "village", "area_unit", "machine_type", "group", "preferred_from", "preferred_to"):
             widget = self.fields[name].widget
             widget.attrs.update(attrs, **{"hx-trigger": "input changed delay:300ms" if name == "area_value" else "change"})
 
@@ -75,6 +75,18 @@ class AcresPreview(forms.Form):
     village = forms.ModelChoiceField(queryset=Village.objects.select_related("district"), required=False)
     machine_type = forms.ModelChoiceField(queryset=MachineType.objects.all(), required=False)
 
+    group = forms.ModelChoiceField(queryset=BookingGroup.objects.all(), required=False)
+    preferred_from = forms.DateField(required=False)
+    preferred_to = forms.DateField(required=False)
+
+
+class AssignmentPrefill(forms.Form):
+    machine = forms.IntegerField(required=False, min_value=1, max_value=2**63 - 1)
+    operator = forms.IntegerField(required=False, min_value=1, max_value=2**63 - 1)
+    start = forms.DateTimeField(required=False)
+    end = forms.DateTimeField(required=False)
+    travel_minutes = forms.IntegerField(required=False, min_value=0, max_value=2**31 - 1)
+
 
 def calculate_acres(data):
     area = data["area_value"]
@@ -84,8 +96,8 @@ def calculate_acres(data):
 
 
 class AssignmentForm(forms.ModelForm):
-    start = forms.DateTimeField(label="Start date and time", widget=forms.DateTimeInput(attrs={"type": "datetime-local"}))
-    end = forms.DateTimeField(label="End date and time", widget=forms.DateTimeInput(attrs={"type": "datetime-local"}))
+    start = forms.DateTimeField(label="Start date and time", widget=forms.DateTimeInput(format="%Y-%m-%dT%H:%M", attrs={"type": "datetime-local"}))
+    end = forms.DateTimeField(label="End date and time", widget=forms.DateTimeInput(format="%Y-%m-%dT%H:%M", attrs={"type": "datetime-local"}))
 
     class Meta:
         model = Assignment
