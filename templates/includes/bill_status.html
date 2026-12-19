@@ -1,0 +1,1 @@
+<span class="pill {% if bill.status == 'PAID' %}pill--done{% elif bill.status == 'PARTLY_PAID' %}pill--soon{% elif bill.status == 'CANCELLED' %}pill--cancelled{% else %}pill--scheduled{% endif %}">{{ bill.get_status_display }}</span>

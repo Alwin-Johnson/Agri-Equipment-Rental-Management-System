@@ -1,0 +1,1 @@
+<span class="pill {% if booking.status == 'COMPLETED' %}pill--done{% elif booking.status == 'IN_PROGRESS' %}pill--progress{% elif booking.status == 'CANCELLED' %}pill--cancelled{% elif booking.status == 'SCHEDULED' %}pill--scheduled{% else %}pill--soon{% endif %}">{{ booking.get_status_display }}</span>

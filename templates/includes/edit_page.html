@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}{{ heading }} · KhetSaathi{% endblock %}
+{% block content %}
+<div class="page-stack">
+    {% include "includes/page_header.html" %}
+    <section class="panel">
+        {% if unavailable %}
+            <p>{{ unavailable }} <a href="{{ setup_url }}">{{ setup_label }}</a></p>
+        {% else %}
+            <form method="post" {% block form_attributes %}{% endblock %}>
+                {% csrf_token %}
+                {% include "includes/fields.html" %}
+                {% block extra_fields %}{% endblock %}
+                {% include "includes/form_actions.html" %}
+            </form>
+        {% endif %}
+    </section>
+</div>
+{% endblock %}

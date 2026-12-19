@@ -1,0 +1,11 @@
+{% if page.paginator.count %}
+    <div class="pagination">
+        <p>Showing {{ page.start_index }}–{{ page.end_index }} of {{ page.paginator.count }}</p>
+        {% if page.has_other_pages %}
+            <nav aria-label="Results pages">
+                {% if page.has_previous %}<a class="btn btn--action" href="?{% if filter_query %}{{ filter_query }}&amp;{% endif %}page={{ page.previous_page_number }}">Previous</a>{% endif %}
+                {% if page.has_next %}<a class="btn btn--action" href="?{% if filter_query %}{{ filter_query }}&amp;{% endif %}page={{ page.next_page_number }}">Next</a>{% endif %}
+            </nav>
+        {% endif %}
+    </div>
+{% endif %}

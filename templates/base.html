@@ -10,35 +10,53 @@
 </head>
 <body>
     <a class="skip-link" href="#main">Skip to content</a>
-    <div class="app">
+    <div class="app{% if not user.is_authenticated %} app--guest{% endif %}">
         <header class="topbar">
             <a href="{% url 'home' %}" class="topbar__brand">
                 <span class="topbar__name">Dharti Agri Rentals</span>
                 <span class="topbar__subtitle">KhetSaathi</span>
             </a>
-            <div class="topbar__booking">
-                <time datetime="{{ opened_at|date:'Y-m-d' }}">{{ opened_at|date:"l, j F" }}</time>
-                <a href="{% url 'admin:bookings_booking_add' %}" class="btn btn--primary">New booking</a>
-            </div>
             {% if user.is_authenticated %}
+                <div class="topbar__booking{% block mobile_booking_class %}{% if has_page_booking_action %} topbar__booking--duplicate{% endif %}{% endblock %}">
+                    {% now "Y-m-d" as shell_day %}
+                    <time datetime="{{ shell_day }}">{% now "l, j F" %}</time>
+                    <a href="{% url 'bookings:new' %}" class="btn btn--primary">New booking</a>
+                </div>
                 <div class="topbar__account">
-                    <a href="{% url 'admin:index' %}" class="btn btn--action topbar__records">All records</a>
                     <span class="topbar__user">{{ user.get_full_name|default:user.get_username }}</span>
-                    <form action="{% url 'admin:logout' %}" method="post">
+                    <form action="{% url 'logout' %}" method="post">
                         {% csrf_token %}
                         <button class="btn btn--action" type="submit">Log out</button>
                     </form>
                 </div>
+                <details class="topbar__menu">
+                    <summary class="btn btn--secondary"><span>{{ user.get_username }}</span></summary>
+                    <div class="topbar__menu-items">
+                        <a href="{% url 'admin:index' %}" class="btn btn--action">All records</a>
+                        <form action="{% url 'logout' %}" method="post">
+                            {% csrf_token %}
+                            <button class="btn btn--action" type="submit">Log out</button>
+                        </form>
+                    </div>
+                </details>
             {% endif %}
         </header>
 
-        <nav class="sidebar" aria-label="Main">
-            {% include "includes/main_nav.html" with show_all_records=True %}
-        </nav>
-        <nav class="bottom-nav" aria-label="Main (mobile)">
-            {% include "includes/main_nav.html" with show_all_records=False %}
-        </nav>
+        {% if user.is_authenticated %}
+            <nav class="sidebar" aria-label="Main">
+                {% include "includes/main_nav.html" with show_all_records=True %}
+            </nav>
+            <nav class="bottom-nav" aria-label="Main (mobile)">
+                {% include "includes/main_nav.html" with show_all_records=False %}
+            </nav>
+        {% endif %}
         <main id="main" class="content" tabindex="-1">
+            {% for message in messages %}
+                <div class="toast" role="status">
+                    <p>{{ message }}</p>
+                    <button type="button" class="btn btn--action" onclick="this.parentElement.remove()" aria-label="Dismiss message">Dismiss</button>
+                </div>
+            {% endfor %}
             {% block content %}{% endblock %}
         </main>
     </div>

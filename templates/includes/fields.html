@@ -1,0 +1,31 @@
+{% if form.errors %}
+    <div class="form-errors" role="alert">
+        <strong><span aria-hidden="true">⚠</span> Check the information below.</strong>
+        <ul>
+            {% for error in form.non_field_errors %}<li>{{ error }}</li>{% endfor %}
+            {% for field in form %}{% for error in field.errors %}
+                <li><a href="#{{ field.id_for_label|default:field.auto_id }}">{{ field.label }}</a> · {{ error }}</li>
+            {% endfor %}{% endfor %}
+        </ul>
+    </div>
+{% endif %}
+<div class="form-grid">
+    {% for hidden in form.hidden_fields %}{{ hidden }}{% endfor %}
+    {% for field in form.visible_fields %}
+        <div class="form-field{% if field.errors %} form-field--error{% endif %}">
+            {% if field.use_fieldset %}
+                <fieldset id="{{ field.auto_id }}" aria-describedby="{{ field.aria_describedby }}">
+                    <legend>{{ field.label }}{% if field.field.required %} <span class="form-field__required">Required</span>{% endif %}</legend>
+                    {{ field }}
+                </fieldset>
+            {% else %}
+                <label for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %} <span class="form-field__required">Required</span>{% endif %}</label>
+                {{ field }}
+            {% endif %}
+            {% if field.help_text %}<p class="form-field__hint" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</p>{% endif %}
+            {% if field.errors %}<div class="form-field__errors" id="{{ field.auto_id }}_error">
+                {% for error in field.errors %}<p><span aria-hidden="true">⚠</span> {{ error }}</p>{% endfor %}
+            </div>{% endif %}
+        </div>
+    {% endfor %}
+</div>

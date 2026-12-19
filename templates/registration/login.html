@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Sign in · KhetSaathi{% endblock %}
+{% block content %}
+    <section class="panel sign-in">
+        <header class="page-header"><h1>Sign in to KhetSaathi</h1></header>
+        <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="next" value="{{ next }}">
+            {% include "includes/fields.html" %}
+            {% include "includes/form_actions.html" with save_label="Sign in" %}
+        </form>
+    </section>
+{% endblock %}
