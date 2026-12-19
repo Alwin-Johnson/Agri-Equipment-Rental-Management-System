@@ -577,4 +577,4 @@ dialog.dialog::backdrop { background: rgb(0 0 0 / 45%); }
 /* 22. Business analytics: change-against-last-period lines and the dues ageing bars */
 .ok-text { color: var(--ok); }
 .stat .help { white-space: nowrap; }
-.rows > li > .meter-row { flex: 1; justify-content: flex-end; }
+.rows > li > .meter-row { flex: 0 1 340px; }
