@@ -117,7 +117,7 @@ Both office roles use `/login/`. The `Owner` group and superusers land on `/busi
 - **(built)** See the booking queue in fair order and filter it by village, machine, status or dates.
 - **(built)** Assign a free machine and operator to a booking, including travel time. The system refuses double-booking. Re-plan when rain or a breakdown changes things, keeping history.
 - **(built)** Cancel a booking, with confirmation.
-- **(built)** Add and edit farmers and select a `BookingGroup` on a booking. **(planned)** Group or sarpanch bookings at the agreed rate beyond the `BookingGroup` select.
+- **(built)** Add and edit farmers and select a `BookingGroup` on a booking. **(built)** Group or sarpanch bookings at the agreed rate: staff add each member's field and assign all open bookings to one machine and operator in one go (`bookings/groups.py`). Only Owners set `agreed_rate`.
 - **(built)** See machine status, record a service, report a breakdown and mark a machine fixed.
 - **(planned)** Check small tools out and in, with condition, late days and deposit refund.
 - **(planned)** Record diesel fills against a machine and job.

@@ -55,7 +55,7 @@ CRON_TZ=Asia/Kolkata
 
 ## Pages
 
-Today is at `/`, with Bookings at `/bookings/`, Machines at `/machines/`, Farmers at `/farmers/` and Money at `/money/`. Owners also have Business at `/business/` and Settings at `/settings/` (with Django admin available as an advanced fallback when their account has staff status).
+Today is at `/`, with Bookings at `/bookings/`, Booking groups (sarpanch and village groups at the agreed rate) at `/bookings/groups/`, Machines at `/machines/`, Farmers at `/farmers/` and Money at `/money/`. Owners also have Business at `/business/` and Settings at `/settings/` (with Django admin available as an advanced fallback when their account has staff status).
 
 ## Logins and roles
 
