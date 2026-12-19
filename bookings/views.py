@@ -1,7 +1,6 @@
 from datetime import timedelta
 
 from django.contrib import messages
-from django.contrib.auth.decorators import login_required
 from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
@@ -12,12 +11,13 @@ from django.views.decorators.http import require_http_methods, require_POST, req
 from billing.models import Bill
 from config.page_views import list_page
 from core.models import Farmer
+from core.roles import staff_required
 from operations.models import Job
 from .forms import AcresPreview, AssignmentForm, BookingFilters, BookingForm, calculate_acres
 from .models import Assignment, Booking
 
 
-@login_required
+@staff_required
 @require_safe
 def booking_list(request):
     form = BookingFilters(request.GET, label_suffix="")
@@ -54,13 +54,13 @@ def preview_context(params):
     return {"acres": acres, "needs_rain": bool(data.get("machine_type") and data["machine_type"].needs_rain_to_open)}
 
 
-@login_required
+@staff_required
 @require_safe
 def acres_preview(request):
     return render(request, "bookings/acres_preview.html", preview_context(request.GET))
 
 
-@login_required
+@staff_required
 @require_safe
 def farmer_options(request):
     query = request.GET.get("farmer_search", "").strip()[:150]
@@ -74,7 +74,7 @@ def farmer_options(request):
     return render(request, "bookings/farmer_options.html", {"farmers": farmers, "selected": selected})
 
 
-@login_required
+@staff_required
 @require_http_methods(["GET", "POST"])
 def booking_edit(request, pk=None):
     if request.method == "POST":
@@ -121,7 +121,7 @@ def detail_response(request, booking, form=None):
     })
 
 
-@login_required
+@staff_required
 @require_safe
 def booking_detail(request, pk):
     return detail_response(request, get_object_or_404(Booking, pk=pk))
@@ -151,7 +151,7 @@ def add_clash_error(form, error):
     form.add_error(field, f"{resource} is already booked {period}. Pick another time or {field}.")
 
 
-@login_required
+@staff_required
 @require_POST
 def assign(request, pk):
     with transaction.atomic():
@@ -173,7 +173,7 @@ def assign(request, pk):
     return detail_response(request, booking, form)
 
 
-@login_required
+@staff_required
 @require_POST
 def replan(request, pk):
     with transaction.atomic():
@@ -187,7 +187,7 @@ def replan(request, pk):
     return redirect("bookings:detail", pk=pk)
 
 
-@login_required
+@staff_required
 @require_http_methods(["GET", "POST"])
 def cancel(request, pk):
     if request.method == "POST":

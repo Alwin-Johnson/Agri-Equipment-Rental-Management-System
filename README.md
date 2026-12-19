@@ -22,9 +22,15 @@ PostgreSQL listens on port 5433. The dashboard is at `/` and Django admin is at 
 
 ## Pages
 
-Staff sign in at `/login/`. Today is at `/`, with Bookings at `/bookings/`, Machines at `/machines/`, Farmers at `/farmers/` and Money at `/money/`. The **All records** link opens Django admin for configuration such as machine types, villages and operators.
+Today is at `/`, with Bookings at `/bookings/`, Machines at `/machines/`, Farmers at `/farmers/` and Money at `/money/`. Owners also have Business at `/business/` and can open Django admin through **All records** when their account has staff status.
 
-Run `uv run python manage.py seed_demo` to populate demo records. Running it again skips existing demo data. Use `--reset` only on a demo database. It deletes all business records in the app tables and reseeds them. User accounts and groups are preserved.
+## Logins and roles
+
+Owners and office staff sign in at `/login/`. Owners land on Business and Admins land on Today. An owner adds real staff in **All records → Users**, assigns the `Owner` or `Admin` group, and enables **Staff status** only for Owners who need Django admin.
+
+Run `uv run python manage.py seed_demo` to create the `owner` and `admin` demo logins. Set `DEMO_PASSWORD` in `.env` to choose their initial password. The command otherwise generates and prints a shared password. Pass `--reset-passwords` to change existing demo logins.
+
+The seed command also populates demo records. Running it again skips existing demo rentals. Use `--reset` only on a demo database. It deletes all business records in the app tables and reseeds them. User accounts and groups are preserved.
 
 ## Apps and ownership
 
@@ -37,7 +43,7 @@ Run `uv run python manage.py seed_demo` to populate demo records. Running it aga
 | `ai` | C | AI integrations |
 | `billing` | C | Bills, payments, loans, and subsidies |
 | `notifications` | C | Notification records and channel interface |
-| `dashboard` | C | Dashboard placeholder and ORM counts |
+| `dashboard` | C | Today dashboard and owner business reporting |
 
 ## Models
 

@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Access denied · KhetSaathi{% endblock %}
+{% block content %}
+    <section class="panel sign-in">
+        <h1>Access denied</h1>
+        {% if office_role == "Admin" %}
+            <p>This page is available to the Owner.</p>
+        {% else %}
+            <p>This page is for office staff. Operators use the KhetSaathi Telegram bot.</p>
+        {% endif %}
+        {% if user.is_authenticated and not office_role %}
+            <form action="{% url 'logout' %}" method="post" class="form-actions">
+                {% csrf_token %}
+                <button class="btn btn--secondary" type="submit">Log out</button>
+            </form>
+        {% endif %}
+    </section>
+{% endblock %}

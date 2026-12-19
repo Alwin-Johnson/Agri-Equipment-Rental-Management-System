@@ -1,3 +1,4 @@
+from collections import defaultdict
 from decimal import Decimal
 
 from django.db.models import DecimalField, ExpressionWrapper, F, OuterRef, Subquery, Sum, Value
@@ -22,3 +23,19 @@ def with_balances(queryset):
     ).annotate(
         outstanding=ExpressionWrapper(F("total_amount") - F("paid_amount"), output_field=money),
     )
+
+
+def collection_summary(bills, today):
+    total = overdue = Decimal(0)
+    farmers = set()
+    villages = defaultdict(Decimal)
+    for bill in bills:
+        total += bill.outstanding
+        farmers.add(bill.farmer_id)
+        villages[bill.farmer.village] += bill.outstanding
+        if bill.due_date < today:
+            overdue += bill.outstanding
+    return {
+        "total": total, "overdue": overdue, "farmer_count": len(farmers),
+        "villages": sorted(villages.items(), key=lambda entry: (-entry[1], entry[0].name, entry[0].pk)),
+    }

@@ -1,7 +1,6 @@
 from decimal import Decimal
 
 from django.contrib import messages
-from django.contrib.auth.decorators import login_required
 from django.db import IntegrityError, transaction
 from django.db.models import DecimalField, OuterRef, Q, Subquery, Sum
 from django.db.models.functions import Coalesce
@@ -12,12 +11,13 @@ from django.views.decorators.http import require_http_methods, require_safe
 from billing.models import Bill
 from billing.queries import UNPAID, with_balances
 from config.page_views import list_page
+from core.roles import staff_required
 from .forms import FarmerFilters, FarmerForm, MachineFilters, MachineForm
 from .machine_status import machine_row
 from .models import Farmer, Machine, MachineType
 
 
-@login_required
+@staff_required
 @require_safe
 def machines(request):
     filters = MachineFilters(request.GET, label_suffix="")
@@ -34,7 +34,7 @@ def machines(request):
                      empty_message="No machines match these filters." if request.GET else "No machines yet.")
 
 
-@login_required
+@staff_required
 @require_http_methods(["GET", "POST"])
 def machine_edit(request, pk=None):
     machine = get_object_or_404(Machine, pk=pk) if pk is not None else Machine()
@@ -53,7 +53,7 @@ def machine_edit(request, pk=None):
     })
 
 
-@login_required
+@staff_required
 @require_safe
 def machine_detail(request, pk):
     machine = get_object_or_404(Machine.objects.select_related("machine_type"), pk=pk)
@@ -66,7 +66,7 @@ def machine_detail(request, pk):
     })
 
 
-@login_required
+@staff_required
 @require_safe
 def farmers(request):
     filters = FarmerFilters(request.GET, label_suffix="")
@@ -88,7 +88,7 @@ def farmers(request):
                      empty_message="No farmers match these filters." if request.GET else "No farmers yet.")
 
 
-@login_required
+@staff_required
 @require_http_methods(["GET", "POST"])
 def farmer_edit(request, pk=None):
     farmer = get_object_or_404(Farmer, pk=pk) if pk is not None else Farmer()
@@ -111,7 +111,7 @@ def farmer_edit(request, pk=None):
     })
 
 
-@login_required
+@staff_required
 @require_safe
 def farmer_detail(request, pk):
     farmer = get_object_or_404(Farmer.objects.select_related("village__district"), pk=pk)

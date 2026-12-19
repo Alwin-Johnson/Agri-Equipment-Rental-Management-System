@@ -1,0 +1,127 @@
+{% extends "base.html" %}
+{% load ks l10n %}
+
+{% block title %}Business · KhetSaathi{% endblock %}
+
+{% block content %}
+<article class="page-stack business">
+    <header class="page-header">
+        <div>
+            <h1>Business</h1>
+            <p>{{ first|date:"j M Y" }}{% if first != last %} – {{ last|date:"j M Y" }}{% endif %}</p>
+        </div>
+        <button class="btn btn--secondary business__print" type="button" onclick="window.print()">Print</button>
+    </header>
+    <nav class="business__periods" aria-label="Reporting period">
+        {% for key, label in periods %}
+            <a class="btn btn--secondary" href="?period={{ key }}"{% if key == period %} aria-current="page"{% endif %}>{{ label }}</a>
+        {% endfor %}
+    </nav>
+    <section class="panel">
+        <h2 class="business__headline">{{ period_label }}: {{ billed|inr }} billed, {{ collected|inr }} collected, {{ owed|inr }} still owed.</h2>
+    </section>
+    <section class="panel">
+        <table class="data-table">
+            <caption>Machine performance</caption>
+            <thead><tr>
+                <th scope="col">Machine</th><th scope="col" class="data-table__number">Income</th>
+                <th scope="col" class="data-table__number">Running cost</th><th scope="col" class="data-table__number">Net</th>
+                <th scope="col" class="data-table__number">Booked hours</th><th scope="col">How busy so far</th>
+            </tr></thead>
+            <tbody>
+            {% for row in machines %}
+                <tr>
+                    <td data-label="Machine"><strong>{{ row.machine }}</strong>{% if row.idle %}<span class="pill pill--cancelled">Sat idle</span>{% endif %}</td>
+                    <td data-label="Income" class="data-table__number">{{ row.income|inr }}</td>
+                    <td data-label="Running cost" class="data-table__number">{{ row.cost|inr }}</td>
+                    <td data-label="Net" class="data-table__number{% if row.net < 0 %} num--negative{% endif %}">{{ row.net|inr:"−" }}</td>
+                    <td data-label="Booked hours" class="data-table__number">{{ row.hours }}</td>
+                    <td data-label="How busy so far">
+                        <div>
+                            <progress class="business__busy" aria-label="{{ row.machine }} utilisation" max="100" value="{{ row.busy|unlocalize }}"></progress> <span>{{ row.busy }}%</span>
+                            <small class="business__busy-hours">{{ row.hours|floatformat:"-2" }} h of {{ row.available_hours }} h</small>
+                        </div>
+                    </td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="6">No machines have been added.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </section>
+    <section class="panel">
+        <h2 class="panel__title">Money owed by village</h2>
+        {% if villages %}
+            <ul class="village-dues">
+                {% for village, balance in villages %}
+                    <li class="village-dues__item"><span>{{ village.name }}</span><span class="village-dues__amount num">{{ balance|inr }}</span></li>
+                {% endfor %}
+            </ul>
+        {% else %}
+            <p>No outstanding village balances.</p>
+        {% endif %}
+    </section>
+    <section class="panel">
+        <table class="data-table">
+            <caption>Loans</caption>
+            <thead><tr>
+                <th scope="col">Lender</th><th scope="col">Machine</th><th scope="col" class="data-table__number">EMI</th>
+                <th scope="col">Next due</th><th scope="col">This month</th>
+            </tr></thead>
+            <tbody>
+            {% for row in loans %}
+                <tr>
+                    <td data-label="Lender">{{ row.loan.lender }}</td><td data-label="Machine">{{ row.loan.machine }}</td>
+                    <td data-label="EMI" class="data-table__number">{{ row.loan.emi_amount|inr }}</td>
+                    <td data-label="Next due">{{ row.next_due|date:"j M Y"|default:"—" }}</td>
+                    <td data-label="This month">{{ row.status }}</td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="5">No loans recorded.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </section>
+    <section class="panel">
+        <table class="data-table">
+            <caption>Subsidy claims</caption>
+            <thead><tr>
+                <th scope="col">Machine</th><th scope="col">Scheme</th>
+                <th scope="col" class="data-table__number">Amount</th><th scope="col">Status</th>
+            </tr></thead>
+            <tbody>
+            {% for claim in claims %}
+                <tr>
+                    <td data-label="Machine">{{ claim.machine }}</td><td data-label="Scheme">{{ claim.scheme }}</td>
+                    <td data-label="Amount" class="data-table__number">{{ claim.amount_claimed|inr }}</td>
+                    <td data-label="Status"><span class="pill {% if claim.status == 'RECEIVED' or claim.status == 'APPROVED' %}pill--ready{% elif claim.status == 'REJECTED' %}pill--broken{% elif claim.status == 'SUBMITTED' %}pill--scheduled{% else %}pill--progress{% endif %}">{{ claim.get_status_display }}</span></td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="4">No subsidy claims recorded.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </section>
+    <section class="panel">
+        <table class="data-table">
+            <caption>Operator pay</caption>
+            <thead><tr>
+                <th scope="col">Operator</th><th scope="col" class="data-table__number">Hours worked</th>
+                <th scope="col" class="data-table__number">Hourly pay</th><th scope="col" class="data-table__number">Amount</th>
+            </tr></thead>
+            <tbody>
+            {% for row in operators %}
+                <tr>
+                    <td data-label="Operator">{{ row.operator }}</td>
+                    <td data-label="Hours worked" class="data-table__number">{{ row.hours }}</td>
+                    <td data-label="Hourly pay" class="data-table__number">{{ row.operator.hourly_pay|inr }}</td>
+                    <td data-label="Amount" class="data-table__number">{{ row.amount|inr }}</td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="4">No operator hours recorded for this period.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </section>
+</article>
+{% endblock %}

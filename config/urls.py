@@ -1,22 +1,25 @@
 from django.conf import settings
 from django.conf.urls.static import static
 from django.contrib import admin
-from django.contrib.auth.views import LoginView, LogoutView
+from django.contrib.auth.views import LogoutView
 from django.urls import include, path
 
-from config.page_views import StaffLoginForm
+from config.page_views import StaffLoginView
+from core.roles import all_records_allowed
 
-from dashboard.views import home
+from dashboard.views import business, home
 
 admin.site.site_header = "Dharti Agri Rentals · KhetSaathi"
 admin.site.site_title = "KhetSaathi"
 admin.site.index_title = "All records"
 admin.site.site_url = "/"
+admin.site.has_permission = lambda request: all_records_allowed(request.user)
 admin.site.login_template = "admin/khetsaathi_login.html"
 
 urlpatterns = [
     path("", home, name="home"),
-    path("login/", LoginView.as_view(authentication_form=StaffLoginForm), name="login"),
+    path("business/", business, name="business"),
+    path("login/", StaffLoginView.as_view(), name="login"),
     path("logout/", LogoutView.as_view(), name="logout"),
     path("bookings/", include("bookings.urls")),
     path("money/", include("billing.urls")),

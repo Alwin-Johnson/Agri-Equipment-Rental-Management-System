@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 from django.conf import settings
+from django.contrib.auth.models import Group
 from django.core.management import call_command
 from django.db.backends.postgresql.psycopg_any import DateTimeTZRange
 from django.urls import reverse
@@ -17,7 +18,9 @@ from operations.models import Breakdown, DieselFill, Job, ServiceLog, Tool, Tool
 
 @pytest.fixture
 def office(client, django_user_model, db):
-    client.force_login(django_user_model.objects.create_user(username="office"))
+    user = django_user_model.objects.create_user(username="office")
+    user.groups.add(Group.objects.get(name="Admin"))
+    client.force_login(user)
     return client
 
 
@@ -50,6 +53,7 @@ def test_section_requires_login(client, django_user_model, db, name):
     response = client.get(url)
     assert response.url == f"{reverse('login')}?next={url}"
     user = django_user_model.objects.create_user(username="staff")
+    user.groups.add(Group.objects.get(name="Admin"))
     client.force_login(user)
     assert client.get(url).status_code == 200
 

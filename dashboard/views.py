@@ -2,19 +2,22 @@ from collections import defaultdict
 from datetime import datetime, time, timedelta
 from decimal import Decimal
 
-from django.contrib.auth.decorators import login_required
 from django.db.backends.postgresql.psycopg_any import DateTimeTZRange
 from django.db.models import DateTimeField, Func
 from django.shortcuts import render
 from django.urls import reverse
 from django.utils import timezone
+from django.views.decorators.http import require_safe
 
 from billing.models import Bill
 from bookings.models import Assignment
 from core.machine_status import machine_row
 from core.models import Farmer, Machine, Operator, Village
+from core.roles import owner_required, staff_required
 from dashboard.templatetags.ks import inr
 from operations.models import Breakdown, ToolCheckout
+
+from .business import PERIODS, business_report
 
 
 def setup_steps(has_machines):
@@ -100,7 +103,7 @@ def machine_rows_and_alerts(machines):
     return rows, urgent, soon, attention_ids
 
 
-@login_required
+@staff_required
 def home(request):
     local_tz = timezone.get_default_timezone()
     opened_at = timezone.localtime(timezone.now(), local_tz)
@@ -148,4 +151,19 @@ def home(request):
         "attention_groups": (("Overdue or broken", "brick", urgent), ("Due soon", "haldi", soon)),
         "has_alerts": bool(urgent or soon),
         "money": money,
+    })
+
+
+
+@owner_required
+@require_safe
+def business(request):
+    period = request.GET.get("period", "week")
+    if period not in PERIODS:
+        period = "week"
+    return render(request, "dashboard/business.html", {
+        **business_report(timezone.localdate(), period),
+        "period": period,
+        "periods": PERIODS.items(),
+        "period_label": PERIODS[period],
     })

@@ -68,13 +68,53 @@ Re-planning means setting the old assignment's `is_active=False` and creating a 
 
 Outgoing messages go through `notifications/channels.py`. `Channel` is an ABC with `name` and `send(chat_id_or_phone, text) -> bool`. `TelegramChannel` is a stub that raises `NotImplementedError` until the bot app implements it. Add WhatsApp or SMS as another `Channel` subclass. Log every message in `NotificationLog`.
 
-### Roles
-
-Auth Groups `Owner`, `Manager`, `Operator` and `Mechanic` are created by the data migration `core/migrations/0002_create_auth_groups.py`. `Operator.user` links an operator to a login.
-
 ### Frontend
 
 Server-rendered Django templates, with the Tailwind v4 browser CDN and HTMX 2 loaded from CDNs in `templates/base.html`. There is no JS build step. A UI shell and a Today dashboard are being built in `templates/` and `dashboard/`, so check those files before assuming their structure.
+
+## Roles and what each can do
+
+Both office roles use `/login/`. The `Owner` group and superusers land on `/business/`. The `Admin` group, renamed from `Manager` in `core/migrations/0003_rename_manager_to_admin.py`, lands on Today and uses `is_staff=False`. Owners with `is_staff=True` can use All records. The `Operator` and `Mechanic` groups remain for the Telegram bot, and `Operator.user` links an operator to a login. Signed-in users outside the office roles receive a 403 on staff pages.
+
+**Admin (office manager): runs the day**
+
+- **(built)** See Today: today's jobs, machines that need attention, and money to collect.
+- **(built)** Take a booking for a farmer (phone, walk-in or missed call), with the field area in bigha or acres saved once in acres. The farmer's details are reused next time.
+- **(built)** See the booking queue in fair order and filter it by village, machine, status or dates.
+- **(built)** Assign a free machine and operator to a booking, including travel time. The system refuses double-booking. Re-plan when rain or a breakdown changes things, keeping history.
+- **(built)** Cancel a booking, with confirmation.
+- **(built)** Add and edit farmers and select a `BookingGroup` on a booking. **(planned)** Group or sarpanch bookings at the agreed rate beyond the `BookingGroup` select.
+- **(built)** See machine status, record a service, report a breakdown and mark a machine fixed.
+- **(planned)** Check small tools out and in, with condition, late days and deposit refund.
+- **(planned)** Record diesel fills against a machine and job.
+- **(built)** See bills and record payments by cash, UPI or other method.
+- **(planned)** Send Hindi confirmations and reminders through the bot.
+
+**Owner: everything Admin can do, plus**
+
+- **(built)** Business overview for today, this week and this season:
+  - **(built)** income
+  - **(built)** running cost per machine (diesel + service)
+  - **(built)** how busy each machine is (booked hours)
+  - **(built)** money owed by village
+- **(built)** Tractor loan EMIs: what is due this month and what has been paid.
+- **(built)** The 40% subsidy claim status for each machine.
+- **(built)** Operator pay for their hours in the period (hours × `hourly_pay`, from active assignments' jobs).
+- **(built)** Set rates and setup (machine types, rates, districts and bigha factors, villages) through All records (Django admin).
+- **(built)** Add staff logins and choose their role in All records → Users.
+- **(built)** Share the numbers with a print-friendly business page using `@media print`. **(planned)** CSV export.
+
+| Page / URL | Owner | Admin |
+| --- | --- | --- |
+| Sign in and log out (`/login/`, `/logout/`) | Yes | Yes |
+| Today (`/`) | Yes | Home |
+| Business (`/business/`) | Home | 403 |
+| Bookings and actions (`/bookings/`, `bookings`) | Yes | Yes |
+| Machines and Farmers (`/machines/`, `/farmers/`, `core`) | Yes | Yes |
+| Service and breakdown actions (`/machines/<id>/…`, `operations`) | Yes | Yes |
+| Money and payments (`/money/`, `billing`) | Yes | Yes |
+| All records (`/admin/`, `admin`) | With `is_staff=True` | Admin sign-in redirect |
+| Uploaded media (`/media/`, development only) | Yes | Yes |
 
 ## Workflow: one branch and one PR per task
 
