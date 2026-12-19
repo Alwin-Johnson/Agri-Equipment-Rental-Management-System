@@ -135,9 +135,10 @@ def home(request):
 
     machines = list(Machine.objects.select_related("machine_type"))
     rows, urgent, soon, attention_ids = machine_rows_and_alerts(machines)
-    for breakdown in Breakdown.objects.filter(resolved_at__isnull=True).select_related("machine"):
+    for breakdown in Breakdown.objects.filter(resolved_at__isnull=True).select_related("machine", "acknowledged_by"):
         urgent.append((
-            f"{breakdown.machine} has a breakdown that still needs fixing.", "Open breakdown",
+            f"{breakdown.machine} has a breakdown that still needs fixing. {breakdown.mechanic_status_label()}.",
+            "Open breakdown",
             reverse("core:machine-detail", args=[breakdown.machine_id], fragment="breakdowns"),
         ))
         attention_ids.add(breakdown.machine_id)

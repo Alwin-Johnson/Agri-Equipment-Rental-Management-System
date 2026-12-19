@@ -54,7 +54,7 @@
             <div class="sec-head"><h2 id="bd-h" class="h2">Breakdowns</h2></div>
             <ul class="rows">
                 {% for breakdown in breakdowns %}
-                    <li class="row"><span class="row-main">{{ breakdown.description }}<span class="sub">{{ breakdown.reported_at|date:"j M Y, H:i" }}</span></span>
+                    <li class="row"><span class="row-main">{{ breakdown.description }}<span class="sub">{{ breakdown.reported_at|date:"j M Y, H:i" }}</span>{% if not breakdown.resolved_at %}<span class="sub">{{ breakdown.mechanic_status_label }}</span>{% endif %}</span>
                         {% if breakdown.resolved_at %}<span class="status"><span class="dot s-ok" aria-hidden="true"></span>Fixed {{ breakdown.resolved_at|date:"j M" }}</span>{% else %}<span class="status"><span class="dot s-danger" aria-hidden="true"></span>Open</span>{% endif %}</li>
                 {% empty %}<li class="empty">No breakdowns reported.</li>{% endfor %}
             </ul>
