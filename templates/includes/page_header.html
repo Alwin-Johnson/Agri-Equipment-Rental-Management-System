@@ -6,3 +6,4 @@
     </div>
     {% if action_url %}<div class="head-actions"><a class="btn btn-primary" href="{{ action_url }}">{{ action_label }}</a></div>{% endif %}
 </header>
+{% if nav_section == "Settings" %}{% include "core/settings/nav.html" %}{% endif %}

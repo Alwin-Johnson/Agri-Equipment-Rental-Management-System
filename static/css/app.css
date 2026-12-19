@@ -501,18 +501,7 @@ dialog.dialog::backdrop { background: rgb(0 0 0 / 45%); }
 .qr svg { display: block; width: 184px; height: auto; padding: 8px; border-radius: 10px; background: #fff; border: 1px solid var(--line); }
 .muted { color: var(--muted); }
 
-/* 20. Settings two-pane */
-.settings-layout { display: grid; gap: 24px; }
-.settings-pane { min-width: 0; display: flex; flex-direction: column; gap: 24px; }
-.settings-nav { display: flex; flex-wrap: wrap; gap: 4px; }
-.settings-nav .eyebrow { width: 100%; margin-bottom: 4px; }
-.settings-nav a { padding: 8px 12px; border-radius: 8px; color: var(--muted); text-decoration: none; font-size: 15px; }
-.settings-nav a:hover { background: var(--hover); color: var(--text); }
-.settings-nav a[aria-current] { background: var(--idle-soft); color: var(--text); font-weight: 600; }
-@media (min-width: 1000px) {
-    .settings-layout { grid-template-columns: 220px minmax(0, 1fr); gap: 48px; align-items: start; }
-    .settings-nav { position: sticky; top: 32px; flex-direction: column; }
-}
+/* 20. Settings rows */
 .row-nav { color: inherit; text-decoration: none; padding-inline: 8px; border-radius: 8px; }
 .row-nav:hover { background: var(--hover); }
 .sec-head .actions { display: flex; align-items: center; gap: 12px; }
@@ -536,7 +525,7 @@ dialog.dialog::backdrop { background: rgb(0 0 0 / 45%); }
     /* Hover, press and focus colours: listed properties only, never "all" */
     .btn { transition: background-color .15s ease-out, color .15s ease-out, border-color .15s ease-out, filter .15s ease-out, transform .1s ease-out; }
     .btn:active:not(:disabled, [aria-disabled="true"]) { transform: scale(.98); }
-    .nav a, .settings-nav a, .seg a, .tabs a, .pill a, .row-nav { transition: background-color .15s ease-out, color .15s ease-out, border-color .15s ease-out; }
+    .nav a, .seg a, .tabs a, .pill a, .row-nav { transition: background-color .15s ease-out, color .15s ease-out, border-color .15s ease-out; }
     .chips label, .opts label { transition: background-color .15s ease-out, color .15s ease-out, border-color .15s ease-out; }
     .day-tile { transition: background-color .15s ease-out, color .15s ease-out, border-color .15s ease-out; }
     .link, .link-btn { text-decoration: underline; text-decoration-color: transparent; transition: color .15s ease-out, text-decoration-color .15s ease-out; }
@@ -550,7 +539,6 @@ dialog.dialog::backdrop { background: rgb(0 0 0 / 45%); }
     .mobile-top { view-transition-name: mobile-top; }
     .bottom-nav { view-transition-name: bottom-nav; }
     .nav a[aria-current] { view-transition-name: nav-active; }
-    .settings-nav a[aria-current] { view-transition-name: settings-active; }
     .seg [aria-current] { view-transition-name: seg-active; }
     .tabs [aria-current] { view-transition-name: tab-active; }
     ::view-transition-group(*) { animation-duration: .22s; animation-timing-function: cubic-bezier(.2, 0, 0, 1); }
