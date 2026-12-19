@@ -53,6 +53,17 @@ def dispute_resolved(bill, total, balance):
     )
 
 
+def payment_received(bill, amount, balance):
+    english = bill.farmer.preferred_language == "en"
+    if english:
+        text = f"Hello {bill.farmer.name}, we received your payment of ₹{amount:.2f} for bill {bill.number}."
+        text += " The bill is fully paid. Thank you!" if balance <= 0 else f" ₹{balance:.2f} is still to pay."
+        return text + " – Dharti Agri Rentals"
+    text = f"नमस्ते {bill.farmer.name} जी, बिल {bill.number} के लिए ₹{amount:.2f} का भुगतान मिल गया है।"
+    text += " पूरा बिल चुका दिया गया, धन्यवाद!" if balance <= 0 else f" ₹{balance:.2f} अभी बाकी हैं।"
+    return text + " – धरती एग्री रेंटल्स"
+
+
 def booking_changed(booking, assignment):
     start = timezone.localtime(assignment.slot.lower)
     end = timezone.localtime(assignment.slot.upper)
