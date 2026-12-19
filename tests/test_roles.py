@@ -105,12 +105,12 @@ def test_seed_demo_logins_and_financing(django_user_model, monkeypatch, settings
     monkeypatch.delenv("DEMO_PASSWORD", raising=False)
     output = StringIO()
     call_command("seed_demo", stdout=output)
-    assert "Demo logins: owner (Owner), office (Admin). Password: khetsaathi-demo" in output.getvalue()
+    assert "Demo logins: owner (Owner), office (Admin). Password: demo1234" in output.getvalue()
     for name, role, staff in (("owner", "Owner", True), ("office", "Admin", False)):
         user = django_user_model.objects.get(username=name)
         assert user.is_staff == staff and not user.is_superuser
         assert list(user.groups.values_list("name", flat=True)) == [role]
-        assert user.check_password("khetsaathi-demo")
+        assert user.check_password("demo1234")
     assert not django_user_model.objects.filter(username="admin").exists()
     assert Loan.objects.count() == SubsidyClaim.objects.count() == 1
     assert LoanPayment.objects.count() == 2
@@ -133,7 +133,7 @@ def test_seed_demo_default_password_logs_in(django_user_model, monkeypatch, sett
     call_command("seed_demo", stdout=StringIO())
     client = Client()
     for username, destination in (("owner", "/business/"), ("office", "/")):
-        response = client.post("/login/", {"username": username, "password": "khetsaathi-demo"})
+        response = client.post("/login/", {"username": username, "password": "demo1234"})
         assert response.status_code == 302
         assert response.url == destination
         client.logout()
@@ -147,7 +147,7 @@ def test_seed_demo_password_override(django_user_model, monkeypatch, settings):
     for name in ("owner", "office"):
         user = django_user_model.objects.get(username=name)
         assert user.check_password("overridden-demo-password")
-        assert not user.check_password("khetsaathi-demo")
+        assert not user.check_password("demo1234")
 
 
 @pytest.mark.django_db
@@ -173,7 +173,7 @@ def test_seed_demo_skips_superuser_named_owner(django_user_model, monkeypatch, s
     assert owner.password == original_hash
     assert not owner.groups.exists()
     office = django_user_model.objects.get(username="office")
-    assert office.check_password("khetsaathi-demo")
+    assert office.check_password("demo1234")
 
 
 @pytest.mark.django_db
@@ -189,7 +189,7 @@ def test_seed_demo_rerun_without_reset_keeps_password(django_user_model, monkeyp
     owner.refresh_from_db()
     assert owner.password == original_hash
     assert owner.check_password("manually-changed-password")
-    assert not owner.check_password("khetsaathi-demo")
+    assert not owner.check_password("demo1234")
 
 
 @pytest.mark.previews

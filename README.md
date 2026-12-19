@@ -28,12 +28,12 @@ Today is at `/`, with Bookings at `/bookings/`, Machines at `/machines/`, Farmer
 
 Owners and office staff sign in at `/login/`. Owners land on Business and Admins land on Today. An owner adds real staff in **All records → Users**, assigns the `Owner` or `Admin` group, and enables **Staff status** only for Owners who need Django admin.
 
-Run `uv run python manage.py seed_demo` to create the demo logins. Set `DEMO_PASSWORD` in `.env` to override the default password `khetsaathi-demo`. Pass `--reset-passwords` to change existing demo logins.
+Run `uv run python manage.py seed_demo` to create the demo logins. Set `DEMO_PASSWORD` in `.env` to override the default password `demo1234`. Pass `--reset-passwords` to change existing demo logins.
 
 | Username | Role | Password | Lands on |
 | --- | --- | --- | --- |
-| `owner` | Owner | `khetsaathi-demo` | `/business/` |
-| `office` | Admin (office manager) | `khetsaathi-demo` | `/` (Today) |
+| `owner` | Owner | `demo1234` | `/business/` |
+| `office` | Admin (office manager) | `demo1234` | `/` (Today) |
 
 Create your own superuser with `uv run python manage.py createsuperuser`; it counts as Owner and has full Django admin.
 

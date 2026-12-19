@@ -31,8 +31,8 @@ uv run python manage.py createsuperuser
 
   | Username | Role | Password | Lands on |
   | --- | --- | --- | --- |
-  | `owner` | Owner | `khetsaathi-demo` | `/business/` |
-  | `office` | Admin (office manager) | `khetsaathi-demo` | `/` (Today) |
+  | `owner` | Owner | `demo1234` | `/business/` |
+  | `office` | Admin (office manager) | `demo1234` | `/` (Today) |
 
 - **Superuser:** create your own with `createsuperuser`. It counts as Owner and has full Django admin.
 - These are for local development and demos only. On any deployed copy, set `DEMO_PASSWORD` to a strong value (seed_demo refuses the default when `DEBUG=False`). API keys (`TELEGRAM_BOT_TOKEN`, `GEMINI_API_KEY`, `GROQ_API_KEY`) go in `.env` only and are never committed.
