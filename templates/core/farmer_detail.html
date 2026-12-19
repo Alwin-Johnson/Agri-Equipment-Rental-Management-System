@@ -1,6 +1,6 @@
 {% extends "base.html" %}
-{% load ks %}
-{% block title %}{{ farmer }} · KhetSaathi{% endblock %}
+{% load ks contact %}
+{% block title %}{{ farmer }} | KhetSaathi{% endblock %}
 {% block mobile_booking_class %} topbar__booking--duplicate{% endblock %}
 {% block content %}
 <div class="page-stack">
@@ -12,16 +12,19 @@
     <section class="panel">
         <h2 class="panel__title">Farmer details</h2>
         <dl class="detail-grid">
-            <div><dt>Phone</dt><dd><a href="tel:{{ farmer.phone }}">{{ farmer.phone }}</a></dd></div>
+            <div><dt>Phone</dt><dd>{{ farmer.phone }}</dd></div>
             <div><dt>Village</dt><dd>{{ farmer.village }}</dd></div>
             <div><dt>Preferred language</dt><dd>{{ farmer.get_preferred_language_display }}</dd></div>
             <div><dt>Telegram linked</dt><dd>{{ farmer.telegram_chat_id|yesno:"Yes,No" }}</dd></div>
             {% if farmer.is_sarpanch %}<div><dt>Village role</dt><dd><span class="tag">Sarpanch</span></dd></div>{% endif %}
             <div><dt>Total owed</dt><dd class="num"><strong>{{ owed|inr }}</strong></dd></div>
         </dl>
-        <a class="btn btn--action" href="{% url 'core:farmer-edit' farmer.pk %}">Edit</a>
+        <div class="form-actions">
+            {% contact_actions farmer %}
+            <a class="btn btn--action" href="{% url 'core:farmer-edit' farmer.pk %}">Edit</a>
+        </div>
     </section>
-    <section class="panel">
+    <section class="panel panel--flat">
         <h2 class="panel__title">Bookings</h2>
         <ul class="related-list">
             {% for booking in bookings %}
@@ -29,7 +32,7 @@
             {% empty %}<li>No bookings for this farmer yet.</li>{% endfor %}
         </ul>
     </section>
-    <section class="panel">
+    <section class="panel panel--flat">
         <h2 class="panel__title">Bills</h2>
         <ul class="related-list">
             {% for bill in bills %}
@@ -37,7 +40,7 @@
             {% empty %}<li>No bills for this farmer yet.</li>{% endfor %}
         </ul>
     </section>
-    <section class="panel" id="tools">
+    <section class="panel panel--flat" id="tools">
         <h2 class="panel__title">Tool checkouts</h2>
         <ul class="related-list">
             {% for checkout in checkouts %}

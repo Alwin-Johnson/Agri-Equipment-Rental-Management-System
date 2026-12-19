@@ -83,7 +83,6 @@ def farmers(request):
     if village := filters.cleaned_data.get("village"):
         farmers = farmers.filter(village=village)
     return list_page(request, "core/farmers", farmers, filters, heading="Farmers",
-                     introduction="Find farmer contacts, bookings and unpaid bills.",
                      action_url=reverse("core:farmer-new"), action_label="Add a farmer",
                      empty_message="No farmers match these filters." if request.GET else "No farmers yet.")
 

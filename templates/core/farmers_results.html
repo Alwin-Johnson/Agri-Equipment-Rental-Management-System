@@ -1,4 +1,4 @@
-{% load ks %}
+{% load ks contact %}
 <section id="results" class="panel" aria-label="Farmer results" aria-live="polite">
     {% if page.object_list %}
         <table class="data-table data-table--compact">
@@ -9,7 +9,7 @@
                     <tr>
                         <td class="data-table__primary"><a href="{% url 'core:farmer-detail' farmer.pk %}">{{ farmer }}</a>
                             {% if farmer.is_sarpanch %}<span class="tag">Sarpanch</span>{% endif %}</td>
-                        <td class="data-table__facts"><span class="data-table__mobile">{{ farmer.village.name }}, </span><a class="num" href="tel:{{ farmer.phone }}">{{ farmer.phone }}</a></td>
+                        <td class="data-table__facts"><span class="data-table__mobile">{{ farmer.village.name }}, </span><span class="num">{{ farmer.phone }}</span>{% contact_actions farmer compact=True %}</td>
                         <td class="data-table__desktop">{{ farmer.village.name }}</td>
                         <td class="data-table__desktop">{{ farmer.telegram_chat_id|yesno:"Yes,No" }}</td>
                         <td class="data-table__number data-table__amount">{{ farmer.owed|inr }}</td>
