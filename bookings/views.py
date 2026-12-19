@@ -18,6 +18,7 @@ from notifications.models import NotificationLog
 from notifications.presentation import HANDOFF_PREFIX
 from notifications.service import notify
 from operations.models import Job
+from operations.proof import job_proof
 from .estimates import estimate_price
 from .groups import slot_length
 from .forms import AcresPreview, AssignmentForm, AssignmentPrefill, BookingFilters, BookingForm, calculate_acres
@@ -175,6 +176,7 @@ def detail_response(request, booking, form=None, suggestions=()):
         "travel_line": travel_note(*travel) if travel and form is not None and not assignment else "",
         "queue_position": None if assignment else queue_position(booking),
         "rain": rain, "rain_line": rain_line(rain) if rain else "",
+        "proof": job_proof(job),
     })
 
 
