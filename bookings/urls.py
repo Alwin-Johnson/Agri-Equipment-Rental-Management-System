@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import group_views, rain_views, replan_views, scheduler_views, views
+from . import group_views, missed_call_views, rain_views, replan_views, scheduler_views, views
 
 app_name = "bookings"
 
@@ -10,6 +10,9 @@ urlpatterns = [
     path("acres-preview/", views.acres_preview, name="acres-preview"),
     path("farmer-options/", views.farmer_options, name="farmer-options"),
     path("rain/", rain_views.rainfall, name="rain"),
+    path("missed-calls/", missed_call_views.missed_call_list, name="missed-calls"),
+    path("missed-calls/<int:pk>/no-answer/", missed_call_views.missed_call_no_answer, name="missed-call-no-answer"),
+    path("missed-calls/<int:pk>/close/", missed_call_views.missed_call_close, name="missed-call-close"),
     path("rain/fetch/", rain_views.fetch_latest_rain, name="rain-fetch"),
     path("machines/<int:pk>/re-plan/", replan_views.machine_replan, name="machine-replan"),
     path("schedule-next/", scheduler_views.schedule_next, name="schedule-next"),

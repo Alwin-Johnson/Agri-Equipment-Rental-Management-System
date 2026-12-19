@@ -11,6 +11,7 @@ from django.views.decorators.http import require_safe
 
 from billing.models import Bill
 from billing.queries import in_dispute
+from bookings.missed_calls import attach_start_urls, open_missed_calls
 from bookings.models import Assignment
 from bookings.public_queue import schedule_map_points
 from core.machine_status import machine_row
@@ -134,6 +135,9 @@ def home(request):
             f"{bill.farmer} disputed bill {bill.number}.", "Resolve", reverse("billing:detail", args=[bill.pk]),
         ))
 
+    missed = list(open_missed_calls())
+    attach_start_urls(missed)
+
     low_spares = list(SparePart.objects.filter(stock_qty__lt=F("min_qty")).order_by("name", "pk"))
     if low_spares:
         names = ", ".join(part.name for part in low_spares)
@@ -169,6 +173,7 @@ def home(request):
         "alerts": [(*alert, "danger") for alert in urgent] + [(*alert, "warn") for alert in soon],
         "money": money,
         "map_points": schedule_map_points(),
+        "missed_calls": missed,
     })
 
 

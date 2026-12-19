@@ -35,6 +35,28 @@
         </section>
     {% endif %}
 
+    {% if missed_calls %}
+        <section aria-labelledby="missed-title">
+            <div class="sec-head"><h2 id="missed-title" class="h2">Missed calls to call back ({{ missed_calls|length }})</h2><a class="link" href="{% url 'bookings:missed-calls' %}">All missed calls</a></div>
+            <ul class="rows">
+                {% for call in missed_calls %}
+                    <li class="job">
+                        <span class="job-who"><strong>{% if call.farmer %}{{ call.farmer.name }}{% else %}New caller{% endif %}</strong><span class="sub">{% if call.farmer %}{{ call.farmer.village.name }} · {% endif %}{{ call.phone }}</span></span>
+                        <span class="job-what">{{ call.count }} call{{ call.count|pluralize }}<span class="sub">First {{ call.first_at|timesince }} ago · {{ call.attempts }} attempt{{ call.attempts|pluralize }}</span></span>
+                        <span class="job-contact">
+                            <a class="link" href="tel:+91{{ call.phone }}">Call</a>
+                            <a class="link" href="{{ call.start_url }}">Start booking</a>
+                            <form method="post" action="{% url 'bookings:missed-call-no-answer' call.pk %}" class="inline-form">{% csrf_token %}<input type="hidden" name="next" value="{{ request.path }}"><button class="link-btn" type="submit">No answer</button></form>
+                            <details class="inline-details"><summary class="link-btn">Close</summary>
+                                <form method="post" action="{% url 'bookings:missed-call-close' call.pk %}" class="inline-form">{% csrf_token %}<input type="hidden" name="next" value="{{ request.path }}"><label class="visually-hidden" for="close-note-{{ call.pk }}">Note</label><input id="close-note-{{ call.pk }}" name="note" type="text" placeholder="Note, e.g. not a booking" maxlength="200"><button class="link-btn" type="submit">Close call</button></form>
+                            </details>
+                        </span>
+                    </li>
+                {% endfor %}
+            </ul>
+        </section>
+    {% endif %}
+
     {% if machine_rows and not setup_steps %}
         <section aria-labelledby="attention-title">
             <div class="sec-head"><h2 id="attention-title" class="h2">Needs attention</h2></div>

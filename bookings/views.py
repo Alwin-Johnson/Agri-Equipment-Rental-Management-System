@@ -21,6 +21,7 @@ from operations.models import Job
 from operations.proof import job_proof
 from .estimates import estimate_price
 from .groups import slot_length
+from .missed_calls import mark_booked
 from .forms import AcresPreview, AssignmentForm, AssignmentPrefill, BookingFilters, BookingForm, calculate_acres
 from .models import Assignment, Booking
 from .queue import queue_position
@@ -108,6 +109,8 @@ def farmer_options(request):
 @staff_required
 @require_http_methods(["GET", "POST"])
 def booking_edit(request, pk=None):
+    # The form posts back to the same URL, so the missed-call id from a Start booking link is in the query string.
+    missed_call_id = request.GET.get("missed_call", "")
     if request.method == "POST":
         with transaction.atomic():
             booking = get_object_or_404(Booking.objects.select_for_update(), pk=pk) if pk is not None else Booking()
@@ -118,6 +121,7 @@ def booking_edit(request, pk=None):
                 if previous_type and previous_type != booking.machine_type_id:
                     booking.requires_rain = booking.machine_type.needs_rain_to_open
                 form.save()
+                mark_booked(missed_call_id, booking, request.user)
                 messages.success(request, f"Booking saved for {booking.farmer}.")
                 return redirect("bookings:detail", pk=booking.pk)
         preview = preview_context(request.POST, locked_machine_type=previous_type if form.fields["machine_type"].disabled else None)
@@ -132,12 +136,15 @@ def booking_edit(request, pk=None):
                 initial.update(farmer=farmer.pk, village=farmer.village_id)
         if pk is None:
             initial.update({name: request.GET[name] for name in PREVIEW_FIELDS if name in request.GET})
+        if pk is None and request.GET.get("source") in Booking.Source.values:
+            initial["source"] = request.GET["source"]
         form = BookingForm(instance=booking, initial=initial, locked_type=bool(pk and booking.active_assignment))
         preview = preview_context({name: form[name].value() for name in PREVIEW_FIELDS})
     return render(request, "bookings/edit.html", {
         "form": form, "heading": "Edit booking" if pk else "New booking",
         "save_label": "Save booking",
-        "cancel_url": reverse("bookings:detail", args=[pk]) if pk else reverse("bookings:list"), **preview,
+        "cancel_url": reverse("bookings:detail", args=[pk]) if pk else reverse("bookings:list"),
+        "missed_call": missed_call_id, **preview,
     })
 
 
