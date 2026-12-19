@@ -294,6 +294,21 @@ def report_breakdown(
             note = f"Breakdown #{breakdown.pk}: work interrupted; staff review required."
             job.notes = f"{job.notes.rstrip()}\n{note}".strip()
             job.save(update_fields=["notes"])
+            farmer = job.assignment.booking.farmer
+            key = f"breakdown_job:{breakdown.pk}:{job.pk}"
+            message = (
+                f"बुकिंग #{job.assignment.booking_id}: {locked_machine.name} खराब हो गई है। "
+                "चल रहा काम रुका है। दफ्तर आगे की व्यवस्था बताएगा।"
+                if farmer.preferred_language == "hi" else
+                f"Booking #{job.assignment.booking_id}: work stopped because {locked_machine.name} broke down. "
+                "The office will confirm the next arrangement."
+            )
+            transaction.on_commit(
+                lambda farmer=farmer, key=key, message=message: (
+                    notify(farmer=farmer, template_key=key, text=message)
+                    if not NotificationLog.objects.filter(template_key=key).exists() else None
+                )
+            )
 
         for assignment in affected:
             farmer = assignment.booking.farmer
@@ -301,7 +316,7 @@ def report_breakdown(
             if farmer.preferred_language == "hi":
                 message = f"बुकिंग #{booking_id}: {locked_machine.name} में खराबी दर्ज हुई है। आपकी बुकिंग अभी निर्धारित है; कार्यालय नई व्यवस्था की पुष्टि करेगा।"
             else:
-                message = f"Booking #{booking_id}: {locked_machine.name} has a reported breakdown. Your booking is still scheduled; the office will confirm any new arrangement."
+                message = f"Booking #{booking_id}: {locked_machine.name} has a reported breakdown. Your scheduled job may be delayed; the office will confirm any new arrangement."
             key = f"breakdown_booking:{breakdown.pk}:{assignment.pk}"
             transaction.on_commit(
                 lambda farmer=farmer, key=key, message=message: (

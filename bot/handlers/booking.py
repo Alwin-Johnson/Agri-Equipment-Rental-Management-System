@@ -40,7 +40,7 @@ MACHINE_TYPE, VILLAGE, AREA_UNIT, AREA_VALUE, CROP, WHEN, CUSTOM_DATE, CONFIRM, 
 CROP_PROMPT_HI = "यह काम किस फसल के लिए है?"
 
 
-CROP_PROMPT_EN = "Which crop is this job for?"
+CROP_PROMPT_EN = "Which crop is this job for? Choose No crop if none."
 
 
 CROP_ERROR_HI = "कृपया फसल का नाम दर्ज करें (अधिकतम 100 अक्षर)।"
@@ -179,7 +179,7 @@ async def _advance_booking(
         return await _prompt_area_unit(chat_id, context, lang)
     if "area_value" not in draft:
         return await _prompt_area_value(chat_id, context, lang)
-    if not draft.get("from_voice") and not draft.get("crop_done"):
+    if not draft.get("crop_done"):
         return await _prompt_crop(chat_id, context, lang)
     if "preferred_from" not in draft or "preferred_to" not in draft:
         return await _prompt_when(chat_id, context, lang)
@@ -467,8 +467,8 @@ async def _send_confirmation_summary(
     unit_en = "Bigha" if area_unit == Booking.AreaUnit.BIGHA else "Acre"
 
     crop = draft.get("crop")
-    crop_line_hi = f"\nफसल: {crop}" if crop else ""
-    crop_line_en = f"\nCrop: {crop}" if crop else ""
+    crop_line_hi = f"\nफसल: {crop or 'कोई फसल नहीं'}"
+    crop_line_en = f"\nCrop: {crop or 'No crop'}"
 
     est_line_hi = est_line_en = ""
     if estimate:

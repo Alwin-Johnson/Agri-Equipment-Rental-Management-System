@@ -368,8 +368,15 @@ def return_checkout(request, pk):
     returned, bill = return_tool(checkout=item, condition_in=data.get("condition_in", ""),
                                  damage_deduction=data.get("damage_deduction", "0"),
                                  returned_at=datetime.fromisoformat(data["returned_at"]) if data.get("returned_at") else None)
+    summary = return_preview(returned, returned_at=returned.returned_at,
+                             condition_in=returned.condition_in, damage_deduction=returned.damage_deduction)
     return JsonResponse({"id": returned.pk, "returned_at": returned.returned_at.isoformat(),
-                         "deposit_refunded": str(returned.deposit_refunded), "bill_number": bill.number if bill else None})
+                         "refundable_deposit": str(summary["refundable"]),
+                         "deposit_refunded": str(returned.deposit_refunded),
+                         "rental_amount": str(summary["rental_amount"]),
+                         "late_amount": str(summary["late_amount"]),
+                         "damage_deduction": str(summary["damage_deduction"]),
+                         "bill_number": bill.number if bill else None})
 
 
 @operator_required

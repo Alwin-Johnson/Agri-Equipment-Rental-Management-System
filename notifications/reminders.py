@@ -11,13 +11,25 @@ from billing.models import Bill
 from billing.queries import UNPAID, in_dispute, with_balances
 from bookings.models import Assignment
 from bookings.scheduling import day_window
+from core.models import Machine
 from operations.models import ToolCheckout
 from operations.tool_services import overdue_checkouts
 from .messages import bill_reminder, job_tomorrow, tool_overdue
 from .models import NotificationLog
 from .service import notify
 
-TOOL_REMINDER_PERIOD = timedelta(days=1)
+TOOL_REMINDER_PERIOD = timedelta(days=max(1, settings.TOOL_REMINDER_PERIOD_DAYS))
+SERVICE_REMINDER_PERIOD = timedelta(days=max(1, settings.SERVICE_REMINDER_PERIOD_DAYS))
+
+
+def service_due_machines():
+    """Machines needing staff follow-up, using the shared maintenance calculation."""
+    now = timezone.now()
+    machines = Machine.objects.filter(status=Machine.Status.AVAILABLE).select_related("machine_type")
+    return [machine for machine in machines if machine.service_due_in_hours <= 20 and not NotificationLog.objects.filter(
+        template_key=f"service_due:{machine.pk}:{machine.last_service_engine_hours}",
+        created_at__gte=now - SERVICE_REMINDER_PERIOD,
+    ).exists()]
 
 
 def due_reminders():
@@ -55,7 +67,7 @@ def due_reminders():
 
 
 def due_reminder_count():
-    return sum(queryset.count() for queryset in due_reminders())
+    return sum(queryset.count() for queryset in due_reminders()) + len(service_due_machines())
 
 
 def _send_due(queryset, pk, key, build_message):
@@ -115,6 +127,30 @@ def run_due_reminders(*, dry_run=False, report=None):
                         NotificationLog.Status.FAILED: "failed",
                     }[log.status]
                     report(f"{log.template_key} for {log.farmer} on {log.get_channel_display()} — {status_label}")
+    for machine in service_due_machines():
+        key = f"service_due:{machine.pk}:{machine.last_service_engine_hours}"
+        if dry_run:
+            counts["planned"] += 1
+            if report:
+                report(f"Would flag {key}")
+            continue
+        with transaction.atomic():
+            locked = Machine.objects.select_for_update().select_related("machine_type").get(pk=machine.pk)
+            if locked.status != Machine.Status.AVAILABLE or locked.service_due_in_hours > 20:
+                continue
+            key = f"service_due:{locked.pk}:{locked.last_service_engine_hours}"
+            if NotificationLog.objects.filter(template_key=key, created_at__gte=timezone.now() - SERVICE_REMINDER_PERIOD).exists():
+                continue
+            NotificationLog.objects.create(
+                channel=NotificationLog.Channel.TELEGRAM, template_key=key,
+                text=f"Service due: {locked.name} ({locked.registration_no or locked.pk}), "
+                     f"{locked.engine_hours} engine hours, {locked.service_due_in_hours} hours remaining.",
+                status=NotificationLog.Status.NO_CHANNEL,
+                error="Staff notification recipient is not configured; office follow-up required",
+            )
+            counts[NotificationLog.Status.NO_CHANNEL] += 1
+            if report:
+                report(f"Flagged {key} for staff follow-up")
     if dry_run:
         return f"Would send {counts['planned']} reminders."
     status = NotificationLog.Status

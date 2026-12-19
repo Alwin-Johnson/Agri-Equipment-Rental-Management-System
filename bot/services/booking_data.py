@@ -60,7 +60,6 @@ def create_booking(draft: dict) -> Booking:
     farmer = Farmer.objects.get(pk=draft["farmer_id"])
     machine_type = MachineType.objects.get(pk=draft["machine_type_id"])
     village = Village.objects.select_related("district").get(pk=draft["village_id"])
-    notes = f"फसल / Crop: {draft['crop']}" if draft.get("crop") else ""
     return create_booking_from_bot(
         farmer=farmer,
         machine_type=machine_type,
@@ -70,6 +69,6 @@ def create_booking(draft: dict) -> Booking:
         preferred_from=date.fromisoformat(draft["preferred_from"]),
         preferred_to=date.fromisoformat(draft["preferred_to"]),
         raw_message=draft.get("raw_message", ""),
-        notes=notes,
+        crop=draft.get("crop", ""),
         source=draft.get("source", Booking.Source.TELEGRAM_BUTTONS),
     )

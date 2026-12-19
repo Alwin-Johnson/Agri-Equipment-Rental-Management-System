@@ -13,6 +13,7 @@ FARMER_BUTTONS = (
     ("उपकरण बुक करें", "Book Equipment", "menu:book"),
     ("आवाज़ से बुकिंग", "Voice Booking", "book:voice"),
     ("मेरी बुकिंग", "My Bookings", "menu:bookings"),
+    ("मेरी मशीन कहाँ है?", "Where is my machine?", "menu:tracking"),
     ("बिल और भुगतान", "Bills and Payments", "menu:bills"),
     ("भाषा", "Language", "menu:language"),
     ("मदद", "Help", "menu:help"),
@@ -121,8 +122,8 @@ def confirm_booking_keyboard(language_code: str | None) -> InlineKeyboardMarkup:
 
 def crop_keyboard(language_code: str | None) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton(pick(language_code, "छोड़ें", "Skip"), callback_data="book:crop:skip")],
-        nav_row(language_code),
+        [InlineKeyboardButton(pick(language_code, "कोई फसल नहीं", "No crop"), callback_data="book:crop:skip")],
+        [cancel_button(language_code)],
     ])
 
 
