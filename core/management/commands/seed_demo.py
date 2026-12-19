@@ -328,6 +328,9 @@ def seed_bills(today, jobs):
             )
 
 
+RAIN_SHORT_VILLAGE = "Barotha"
+
+
 def seed_logs(today, villages, farmers, machines, jobs):
     for index, machine in enumerate(machines):
         ServiceLog.objects.create(
@@ -349,7 +352,9 @@ def seed_logs(today, villages, farmers, machines, jobs):
     )
     for index, village in enumerate(villages):
         for day in range(14):
+            # Barotha stays short of 100 mm so the demo has a queued seed-drill booking waiting for rain.
+            mm = Decimal("2") if village.name == RAIN_SHORT_VILLAGE else Decimal((index * 3 + day * 7) % 23)
             RainfallReading.objects.get_or_create(
                 village=village, date=today - timedelta(days=day),
-                defaults={"mm": Decimal((index * 3 + day * 7) % 23), "source": RainfallReading.Source.SIMULATED},
+                defaults={"mm": mm, "source": RainfallReading.Source.SIMULATED},
             )
