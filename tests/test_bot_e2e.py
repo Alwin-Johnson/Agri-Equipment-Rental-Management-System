@@ -472,6 +472,8 @@ def test_e2e_voice_booking_partial_lands_on_area_unit(monkeypatch, farmer, machi
 
         await feed(updates.callback(111, "book:unit:ACRE"))
         await feed(updates.text(111, "3"))
+        # The crop step comes before the date step for voice drafts too (#48).
+        await feed(updates.callback(111, "book:crop:skip"))
         await feed(updates.callback(111, "book:when:tomorrow"))
         await feed(updates.callback(111, "book:confirm"))
 

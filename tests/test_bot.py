@@ -512,7 +512,7 @@ def test_booking_conversation_full_flow_with_devanagari_and_invalid_area(monkeyp
     assert booking.area_unit == Booking.AreaUnit.BIGHA
     assert booking.area_value == Decimal("2.50")
     assert booking.area_acres == Decimal("1.55")
-    assert booking.notes == "फसल / Crop: गेहूँ"
+    assert booking.crop == "गेहूँ"
     assert booking.source == Booking.Source.TELEGRAM_BUTTONS
     assert booking.status == Booking.Status.REQUESTED
 
@@ -663,7 +663,7 @@ def test_booking_edit_one_field_returns_to_summary_and_keeps_the_rest(monkeypatc
     assert booking.village == farmer.village
     assert booking.area_unit == Booking.AreaUnit.ACRE
     assert booking.area_acres == Decimal("2.00")
-    assert booking.notes == "फसल / Crop: Wheat"
+    assert booking.crop == "Wheat"
 
 
 @pytest.mark.django_db(transaction=True)
@@ -882,6 +882,8 @@ def test_voice_booking_prefills_partial_and_full_and_falls_back_on_error(monkeyp
     )
     ctx = make_context()
     async_to_sync(dispatch_update)(application, make_voice_update(), ctx)
+    # The crop step comes before the summary for voice drafts too (#48).
+    async_to_sync(dispatch_update)(application, make_callback_update("book:crop:skip", 19), ctx)
     summary_kwargs = ctx.bot.send_message.call_args.kwargs
     assert "Seed drill" in summary_kwargs["text"]
     assert "Simrol" in summary_kwargs["text"]
@@ -912,6 +914,7 @@ def test_voice_booking_prefills_partial_and_full_and_falls_back_on_error(monkeyp
     )
     ctx2 = make_context()
     async_to_sync(dispatch_update)(application, make_voice_update(), ctx2)
+    async_to_sync(dispatch_update)(application, make_callback_update("book:crop:skip", 22), ctx2)
     when_buttons = [
         btn.callback_data
         for row in ctx2.bot.send_message.call_args.kwargs["reply_markup"].inline_keyboard

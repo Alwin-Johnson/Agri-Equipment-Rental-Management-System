@@ -175,8 +175,10 @@ def test_tool_return_keeps_checkout_rate_and_charges_late_surcharge(farmer):
     preview = return_preview(checkout, damage_deduction=Decimal("50"))
     assert preview["daily_rate"] == Decimal("100")
     assert preview["rental_amount"] == Decimal("300") and preview["late_amount"] == Decimal("100")
+    assert preview["refundable"] == Decimal("450")
     returned, bill = return_tool(checkout=checkout, damage_deduction=Decimal("50"), returned_at=preview["returned_at"])
-    assert returned.deposit_refunded == Decimal("450")
+    # #48: a calculated refund is not a cash movement, so nothing is stored as refunded.
+    assert returned.deposit_refunded == Decimal("0")
     assert bill.balance == Decimal("400")
     with pytest.raises(ValidationError):
         return_tool(checkout=checkout)
