@@ -50,6 +50,19 @@ def test_empty_today(staff_client):
     assert 'id="money-title"' not in html
 
 
+def test_today_uses_local_assets(staff_client):
+    html = staff_client.get("/").content.decode()
+    for host in ("cdn.", "unpkg", "jsdelivr", "googleapis", "gstatic"):
+        assert host not in html
+    assert 'href="/static/css/app.css"' in html
+    assert 'src="/static/js/htmx.min.js" defer' in html
+
+
+def test_today_marks_active_navigation(staff_client):
+    response = staff_client.get("/")
+    assert response.content.count(b'<a class="nav-link" href="/" aria-current="page">') == 2
+
+
 def add_assignment(today, farmer, machine, operator, start, end, status=Booking.Status.SCHEDULED):
     booking = Booking.objects.create(
         farmer=farmer, machine_type=machine.machine_type, village=farmer.village,
@@ -120,12 +133,26 @@ def test_inr(value, expected):
     assert inr(value) == expected
 
 
+def write_today_preview(preview, name, response):
+    assert response.status_code == 200
+    (preview / f"{name}.html").write_bytes(response.content)
+
+    static = Path(settings.BASE_DIR) / "static"
+    fonts_uri = (static / "fonts").as_uri()
+    css = (static / "css/app.css").read_text(encoding="utf-8")
+    css = css.replace("../fonts/", f"{fonts_uri}/")
+    html = response.content.decode().replace(
+        '<link rel="stylesheet" href="/static/css/app.css">', f"<style>\n{css}</style>",
+    ).replace(
+        'src="/static/js/htmx.min.js"', f'src="{(static / "js/htmx.min.js").as_uri()}"',
+    )
+    (preview / f"{name}.standalone.html").write_text(html, encoding="utf-8")
+
+
 def test_render_today_previews(staff_client):
     preview = Path(settings.BASE_DIR) / ".preview"
     preview.mkdir(exist_ok=True)
-    empty = staff_client.get("/")
-    assert empty.status_code == 200
-    (preview / "today-empty.html").write_bytes(empty.content)
+    write_today_preview(preview, "today-empty", staff_client.get("/"))
 
     today = timezone.localdate()
     indore = District.objects.create(name="Indore", bigha_to_acre=Decimal("0.6198"))
@@ -183,6 +210,4 @@ def test_render_today_previews(staff_client):
         due_back=today - timedelta(days=3), deposit_collected=1000,
     )
 
-    busy = staff_client.get("/")
-    assert busy.status_code == 200
-    (preview / "today-busy.html").write_bytes(busy.content)
+    write_today_preview(preview, "today-busy", staff_client.get("/"))

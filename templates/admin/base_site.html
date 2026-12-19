@@ -1,37 +1,9 @@
 {% extends "admin/base.html" %}
+{% load static %}
 
 {% block extrastyle %}
 {{ block.super }}
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;600;800&amp;display=swap">
-<style>
-    html:root, html[data-theme] {
-        --font-family-primary: "Mukta", sans-serif;
-        --primary: #2F6B3A;
-        --header-bg: #2F6B3A;
-        --header-color: #fff;
-        --header-branding-color: #fff;
-        --header-link-color: #fff;
-        --breadcrumbs-bg: #2F6B3A;
-        --breadcrumbs-fg: #fff;
-        --breadcrumbs-link-fg: #fff;
-        --link-fg: #24572e;
-        --link-hover-color: #193e20;
-        --link-selected-fg: #24572e;
-    }
-    html[data-theme="dark"] {
-        --link-fg: #a7d6ab;
-        --link-hover-color: #d4ead3;
-        --link-selected-fg: #a7d6ab;
-    }
-    @media (prefers-color-scheme: dark) {
-        html[data-theme="auto"] {
-            --link-fg: #a7d6ab;
-            --link-hover-color: #d4ead3;
-            --link-selected-fg: #a7d6ab;
-        }
-    }
-    #site-name { font-weight: 800; }
-</style>
+<link rel="stylesheet" href="{% static 'css/admin.css' %}">
 {% endblock %}
 
 {% block branding %}
