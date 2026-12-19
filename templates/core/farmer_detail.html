@@ -40,6 +40,29 @@
             {% empty %}<li>No bills for this farmer yet.</li>{% endfor %}
         </ul>
     </section>
+    <section class="panel panel--flat">
+        <h2 class="panel__title">Messages</h2>
+        <ul class="related-list">
+            {% for log in message_history %}
+                <li>
+                    <div class="message-row">
+                        <strong>{{ log.label }}</strong>
+                        <time class="reminder-meta" datetime="{{ log.created_at|date:'c' }}">{{ log.created_at|date:"j M Y, g:i A" }}</time>
+                        <span class="reminder-meta">{{ log.get_channel_display }}</span>
+                        {% with status=log|notification_status %}
+                            <span class="status{% if status.1 %} status--{{ status.1 }}{% endif %}">{{ status.0 }}</span>
+                        {% endwith %}
+                    </div>
+                    {% if log.whatsapp_action %}
+                        <form class="message-fallback" method="post" action="{{ log.whatsapp_action }}">
+                            {% csrf_token %}
+                            <button class="btn btn--secondary" type="submit">Send on WhatsApp instead</button>
+                        </form>
+                    {% endif %}
+                </li>
+            {% empty %}<li>No messages for this farmer yet.</li>{% endfor %}
+        </ul>
+    </section>
     <section class="panel panel--flat" id="tools">
         <h2 class="panel__title">Tool checkouts</h2>
         <ul class="related-list">
