@@ -7,7 +7,7 @@ from django.utils import timezone
 from billing.models import Bill, BillLine, Loan, LoanPayment, Payment
 from bookings.models import Assignment, Booking
 from core.models import Machine, Operator
-from dashboard.business import business_report, loan_results, period_bounds
+from dashboard.business import ZERO, bar_chart, business_report, income_rows, loan_results, period_bounds
 from operations.models import DieselFill, Job, ServiceLog
 
 
@@ -112,3 +112,39 @@ def test_loan_rolls_next_due_at_full_month_payment(machine_type):
     LoanPayment.objects.create(loan=loan, paid_on=today, amount=500)
     assert loan_results(today) == [{"loan": loan, "next_due": date(2027, 1, 12), "status": "Paid"}]
     assert loan_results(date(2027, 2, 1)) == [{"loan": loan, "next_due": None, "status": "Not due"}]
+
+
+def test_bar_chart_scales_to_the_largest_value():
+    chart = bar_chart("Hours", [("Tractor", [Decimal(8)]), ("Drill", [Decimal(2)]), ("Spare", [ZERO])], "None.")
+    assert [row["bars"][0]["width"] for row in chart["rows"]] == [100, 25, 0]
+    assert chart["label"] == "Hours: Tractor ₹8; Drill ₹2; Spare ₹0."
+    assert bar_chart("Hours", [("Spare", [ZERO])], "None.")["rows"] == []
+
+
+def test_business_page_draws_charts(client, django_user_model, farmer, machine_type):
+    client.force_login(django_user_model.objects.create_superuser(username="owner"))
+    empty = client.get("/business/?period=week").content.decode()
+    assert '<svg role="img"' not in empty
+    assert "No income billed in this period." in empty
+    assert "No outstanding village balances." in empty
+
+    today = timezone.localdate()
+    tractor = Machine.objects.create(name="Tractor", machine_type=machine_type)
+    Machine.objects.create(name="Spare tractor", machine_type=machine_type)
+    ServiceLog.objects.create(machine=tractor, done_on=today, cost=300, engine_hours_at_service=10)
+    bill = Bill.objects.create(farmer=farmer, issued_on=today, due_date=today, status=Bill.Status.ISSUED)
+    BillLine.objects.create(bill=bill, quantity=2, unit=BillLine.Unit.ACRE, rate=500)
+
+    html = client.get("/business/?period=week&tab=machines").content.decode()
+    assert html.count('<svg role="img"') == 3
+    # One income bar for today, one village bar, and the tractor's cost bar; nothing was booked.
+    assert html.count('<rect class="bar') == 3
+    assert 'aria-label="Villages owing the most: Simrol ₹1,000."' in html
+    assert "No machine hours booked for this period." in html
+
+
+def test_season_income_is_grouped_by_month(farmer):
+    bill = Bill.objects.create(farmer=farmer, issued_on=date(2026, 7, 10), due_date=date(2026, 7, 10))
+    BillLine.objects.create(bill=bill, quantity=2, unit=BillLine.Unit.ACRE, rate=500)
+    rows = income_rows(BillLine.objects.all(), date(2026, 6, 1), date(2026, 10, 31), "season")
+    assert rows == [("Jun 2026", [0]), ("Jul 2026", [1000]), ("Aug 2026", [0]), ("Sep 2026", [0]), ("Oct 2026", [0])]
