@@ -39,3 +39,9 @@ def rained_village(village):
         village=village, date=timezone.localdate(), mm=Decimal("100.0"), source=RainfallReading.Source.MANUAL,
     )
     return village
+
+
+@pytest.fixture(autouse=True)
+def no_background_bill_delivery(monkeypatch):
+    # Issued bills start a delivery thread after commit. Tests that need it call it directly (billing.delivery.RUN_SYNC).
+    monkeypatch.setattr("billing.delivery.deliver_bill_async", lambda bill_id: None)
