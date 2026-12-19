@@ -10,6 +10,8 @@ environ.Env.read_env(BASE_DIR / ".env")
 
 SECRET_KEY = env("SECRET_KEY")
 DEBUG = env("DEBUG")
+UPI_VPA = env("UPI_VPA", default="").strip()
+UPI_PAYEE_NAME = env("UPI_PAYEE_NAME", default="Dharti Agri Rentals")
 
 ALLOWED_HOSTS = []
 

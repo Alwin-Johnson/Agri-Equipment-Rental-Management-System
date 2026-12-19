@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load ks %}
-{% block title %}{{ bill }} · KhetSaathi{% endblock %}
+{% block title %}{{ bill }} | KhetSaathi{% endblock %}
 {% block content %}
 <div class="page-stack">
     <header class="page-header">
@@ -29,7 +29,26 @@
             <div><dt>Balance</dt><dd><strong>{{ bill.outstanding|inr }}</strong></dd></div>
         </dl>
     </section>
-    <section class="panel">
+    {% if can_collect %}
+        <section class="panel panel--flat bill-contact" aria-label="UPI and reminders">
+            {% if qr_svg %}
+                <div class="bill-contact__upi">
+                    <h2>Pay {{ bill.outstanding|inr }} by UPI to {{ upi_vpa }}</h2>
+                    <div role="img" aria-label="UPI QR for {{ bill.outstanding|inr }}, bill {{ bill.number }}">{{ qr_svg }}</div>
+                </div>
+            {% elif office_role == "Owner" %}
+                <p>Add your UPI ID (UPI_VPA) in settings to show a pay QR on bills.</p>
+            {% endif %}
+            {% if can_remind %}
+                <form method="post" action="{% url 'billing:remind' bill.pk %}">
+                    {% csrf_token %}
+                    <button class="btn btn--action" type="submit">Send reminder on WhatsApp</button>
+                </form>
+            {% endif %}
+            {% if reminder_at %}<p>Reminder opened in WhatsApp {{ reminder_at|timesince }} ago</p>{% endif %}
+        </section>
+    {% endif %}
+    <section class="panel panel--flat">
         <table class="data-table">
             <caption>Bill lines</caption>
             <thead><tr><th scope="col">Description</th><th scope="col" class="data-table__number">Quantity</th><th scope="col" class="data-table__number">Rate</th><th scope="col" class="data-table__number">Amount</th></tr></thead>
@@ -45,7 +64,7 @@
             </tbody>
         </table>
     </section>
-    <section class="panel">
+    <section class="panel panel--flat">
         {% if payments %}
             <table class="data-table">
                 <caption>Payments</caption>
@@ -64,7 +83,7 @@
         {% else %}<h2 class="panel__title">Payments</h2><p>No payments recorded yet.</p>{% endif %}
     </section>
     {% if form %}
-        <section class="panel" id="payment">
+        <section class="panel panel--flat" id="payment">
             <h2 class="panel__title">Record payment</h2>
             <form method="post" action="#payment">
                 {% csrf_token %}
