@@ -519,8 +519,10 @@ dialog.dialog::backdrop { background: rgb(0 0 0 / 45%); }
 }
 
 /* 21. Motion: calm and quick (150-250 ms, ease-out). Everything here is off under
-   prefers-reduced-motion: reduce, and nothing below touches print. Where View
-   Transitions or ::details-content are missing, pages simply change instantly. */
+   prefers-reduced-motion: reduce, and nothing below touches print. Page changes
+   are instant (no cross-document View Transitions, which stretched the nav
+   highlights and flickered). Where ::details-content is missing, disclosures
+   simply change instantly. */
 @media (prefers-reduced-motion: no-preference) {
     /* Hover, press and focus colours: listed properties only, never "all" */
     .btn { transition: background-color .15s ease-out, color .15s ease-out, border-color .15s ease-out, filter .15s ease-out, transform .1s ease-out; }
@@ -530,19 +532,6 @@ dialog.dialog::backdrop { background: rgb(0 0 0 / 45%); }
     .day-tile { transition: background-color .15s ease-out, color .15s ease-out, border-color .15s ease-out; }
     .link, .link-btn { text-decoration: underline; text-decoration-color: transparent; transition: color .15s ease-out, text-decoration-color .15s ease-out; }
     .link:hover, .link-btn:hover { text-decoration-color: currentColor; }
-
-    /* Cross-document View Transitions: the page cross-fades and the active pill,
-       tab and sidebar highlight slide to their new place. Each name is used
-       once per page. The shell keeps its own layer so it never flickers. */
-    @view-transition { navigation: auto; }
-    .side { view-transition-name: side; }
-    .mobile-top { view-transition-name: mobile-top; }
-    .bottom-nav { view-transition-name: bottom-nav; }
-    .nav a[aria-current] { view-transition-name: nav-active; }
-    .seg [aria-current] { view-transition-name: seg-active; }
-    .tabs [aria-current] { view-transition-name: tab-active; }
-    ::view-transition-group(*) { animation-duration: .22s; animation-timing-function: cubic-bezier(.2, 0, 0, 1); }
-    ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .15s; animation-timing-function: ease-out; }
 
     /* HTMX swaps: htmx puts .htmx-added on new nodes and removes it a moment later,
        so these fade from 0 to 1. Only elements with a transition are hidden. */
