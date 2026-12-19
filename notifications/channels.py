@@ -1,5 +1,14 @@
 from abc import ABC, abstractmethod
 
+import httpx
+from django.conf import settings
+
+from .messages import normalize_phone
+
+
+class ChannelNotConfigured(Exception):
+    pass
+
 
 class Channel(ABC):
     @property
@@ -12,8 +21,67 @@ class Channel(ABC):
         """Send a message to the given recipient."""
 
 
+def _post(url, payload, *, headers=None):
+    # HTTPX's Client logs the full URL at INFO. Telegram puts its token
+    # in that URL, so use the transport directly.
+    try:
+        request = httpx.Request(
+            "POST", url, json=payload, headers=headers,
+            extensions={"timeout": httpx.Timeout(10).as_dict()},
+        )
+        with httpx.HTTPTransport() as transport:
+            response = transport.handle_request(request)
+            try:
+                response.read()
+                return response.json() if response.is_success else {}
+            finally:
+                response.close()
+    except Exception:
+        # Discard upstream exceptions and bodies, which can echo credentials.
+        pass
+    raise RuntimeError("The messaging provider could not be reached")
+
+
 class TelegramChannel(Channel):
     name = "telegram"
 
-    def send(self, chat_id_or_phone: str, text: str) -> bool:
-        raise NotImplementedError("implemented by the bot app")
+    def send(self, chat_id, text):
+        token = settings.TELEGRAM_BOT_TOKEN
+        if not token:
+            raise ChannelNotConfigured("Telegram bot token not set")
+        result = _post(f"https://api.telegram.org/bot{token}/sendMessage", {"chat_id": chat_id, "text": text})
+        return isinstance(result, dict) and result.get("ok") is True
+
+
+class WhatsAppChannel(Channel):
+    name = "whatsapp"
+
+    def send(self, phone, text, *, template_name=None, language="hi", body_parameters=()):
+        token = settings.WHATSAPP_TOKEN
+        phone_id = settings.WHATSAPP_PHONE_NUMBER_ID
+        if not token or not phone_id:
+            raise ChannelNotConfigured("WhatsApp Cloud API credentials not set")
+
+        number = normalize_phone(phone)
+        if not number:
+            return False
+        payload = {"messaging_product": "whatsapp", "to": f"91{number}"}
+        if template_name:
+            template = {"name": template_name, "language": {"code": language}}
+            if body_parameters:
+                template["components"] = [{
+                    "type": "body",
+                    "parameters": [{"type": "text", "text": value} for value in body_parameters],
+                }]
+            payload.update(type="template", template=template)
+        else:
+            payload.update(type="text", text={"body": text})
+        result = _post(
+            f"https://graph.facebook.com/v21.0/{phone_id}/messages",
+            payload, headers={"Authorization": f"Bearer {token}"},
+        )
+        return isinstance(result, dict) and bool(result.get("messages"))
+
+
+def get_channel(name):
+    return {"telegram": TelegramChannel, "whatsapp": WhatsAppChannel}[name]()
