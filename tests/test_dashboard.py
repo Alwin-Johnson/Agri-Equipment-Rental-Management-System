@@ -1,3 +1,5 @@
+from html.parser import HTMLParser
+from urllib.parse import urlsplit
 from datetime import datetime, time, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -50,8 +52,26 @@ def test_empty_today(staff_client):
     assert 'id="money-title"' not in html
 
 
-def test_today_uses_local_assets(staff_client):
-    html = staff_client.get("/").content.decode()
+class AssetURLs(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.urls = []
+
+    def handle_starttag(self, tag, attrs):
+        self.urls.extend(value for key, value in attrs if value and (
+            key in {"src", "poster", "srcset"} or (tag == "link" and key == "href")
+        ))
+
+
+@pytest.mark.parametrize("url", ["/", "/schedule/", "/bookings/", "/farmers/", "/money/"])
+def test_staff_pages_use_local_assets(staff_client, url):
+    html = staff_client.get(url).content.decode()
+    parser = AssetURLs()
+    parser.feed(html)
+    for asset in parser.urls:
+        parsed = urlsplit(asset)
+        assert not parsed.netloc
+        assert parsed.scheme in ("", "data")
     for host in ("cdn.", "unpkg", "jsdelivr", "googleapis", "gstatic"):
         assert host not in html
     assert 'href="/static/css/app.css"' in html
