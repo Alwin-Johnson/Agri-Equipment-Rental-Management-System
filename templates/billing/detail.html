@@ -12,6 +12,7 @@
         </p>
     </div>
     <div class="head-actions">
+        <a class="btn" href="{% url 'billing:pdf' bill.pk %}?download=1">Download PDF</a>
         {% if can_remind %}
             <form method="post" action="{% url 'billing:remind' bill.pk %}">{% csrf_token %}<button class="btn" type="submit">Send reminder</button></form>
             {% if can_use_fallback %}

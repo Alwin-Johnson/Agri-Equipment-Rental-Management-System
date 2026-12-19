@@ -3,6 +3,7 @@ from django.contrib import messages
 from django.db import transaction
 from django.db.models import Q
 from django.db.models.functions import Coalesce
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods, require_POST, require_safe
@@ -18,6 +19,7 @@ from notifications.service import bill_handoff, notify
 from operations.models import Job
 from .forms import BillFilters, DisputeForm, PaymentForm
 from .models import Bill
+from .pdf import bill_pdf
 from .queries import UNPAID, collection_summary, in_dispute, with_balances
 from .upi import payment_qr
 
@@ -83,6 +85,16 @@ def bill_detail(request, pk):
             messages.success(request, f"Payment of {inr(payment.amount)} recorded for {bill.number}.")
             return redirect("billing:detail", pk=pk)
     return detail_page(request, pk, form=form)
+
+
+@staff_required
+@require_safe
+def bill_pdf_view(request, pk):
+    bill = get_object_or_404(Bill.objects.select_related("farmer__village__district"), pk=pk)
+    disposition = "attachment" if request.GET.get("download") else "inline"
+    response = HttpResponse(bill_pdf(bill), content_type="application/pdf")
+    response["Content-Disposition"] = f'{disposition}; filename="{bill.number}.pdf"'
+    return response
 
 
 @staff_required
