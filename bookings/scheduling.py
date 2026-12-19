@@ -91,8 +91,9 @@ class Alternative:
     label: str
 
 
-# strftime's "%-I" and "%-d" (no leading zero) work on Linux and Mac but raise
-# "Invalid format string" on Windows, so the leading zero is dropped by hand here.
+# strftime's no-leading-zero codes (a dash after the percent sign) work on Linux and Mac
+# but raise "Invalid format string" on Windows, so the zero is dropped by hand here.
+# .github/workflows/checks.yml fails any PR that uses them.
 def short_time(value):
     return f"{value.hour % 12 or 12}:{value:%M}"
 
