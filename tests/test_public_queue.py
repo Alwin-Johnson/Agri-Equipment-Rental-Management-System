@@ -139,14 +139,14 @@ def test_staff_booking_list_links_to_the_public_queue(office):  # noqa: F811
     assert reverse("public-queue") in office.get(reverse("bookings:list")).content.decode()
 
 
-def test_schedule_page_has_map_with_machines_working_today(office, farmer, machine_type, geo_village):  # noqa: F811
+def test_today_page_has_map_with_machines_working_today(office, farmer, machine_type, geo_village):  # noqa: F811
     booking = make_booking(farmer, machine_type)
     machine = Machine.objects.create(name="SD1", machine_type=machine_type)
     operator = Operator.objects.create(name="Op", phone="9000000400", hourly_pay=Decimal("100"))
     start = timezone.localtime().replace(hour=8, minute=0, second=0, microsecond=0)
     Assignment.objects.create(booking=booking, machine=machine, operator=operator, slot=DateTimeTZRange(start, start + timedelta(hours=2)))
     Booking.objects.filter(pk=booking.pk).update(status=Booking.Status.SCHEDULED)
-    response = office.get(reverse("schedule:board"))
+    response = office.get(reverse("home"))
     assert response.status_code == 200
     assert 'id="ks-map"' in response.content.decode()
     assert response.context["map_points"]["machines"] == [

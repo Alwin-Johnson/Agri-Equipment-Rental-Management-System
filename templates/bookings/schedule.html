@@ -57,8 +57,6 @@
     </ul>
 </div>
 
-{% include "includes/leaflet_map.html" %}
-
 {% if day_view %}
     <section class="dayview" aria-label="{{ selected|date:'l j F' }}, 06:00 to 20:00" style="--rows: {{ rows_count }}">
         <div class="hours" aria-hidden="true">{% for hour in hours %}<span style="--i: {{ hour.i }}">{{ hour.label }}</span>{% endfor %}</div>
