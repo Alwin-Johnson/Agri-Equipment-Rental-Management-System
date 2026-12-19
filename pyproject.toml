@@ -8,6 +8,7 @@ dependencies = [
     "django-environ>=0.14.0",
     "pillow>=13.0.0",
     "psycopg[binary]>=3.3.10",
+    "python-telegram-bot[job-queue]>=22.8",
 ]
 
 [dependency-groups]
