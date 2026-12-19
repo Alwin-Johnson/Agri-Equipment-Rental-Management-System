@@ -320,12 +320,17 @@ def test_booking_detail_links_its_group(office, group, members):
     assert reverse("bookings:group-detail", args=[group.pk]) in response.content.decode()
 
 
+# Transactional tests run after the rest of the suite, and the flush they do removes the role groups,
+# so this test creates the Admin group it needs itself.
 @pytest.mark.django_db(transaction=True)
-def test_assign_all_post_works_outside_an_outer_transaction(office, group, members, machine, operator):
+def test_assign_all_post_works_outside_an_outer_transaction(client, django_user_model, group, members, machine, operator):
     # Real requests run in autocommit (no ATOMIC_REQUESTS), so the locking read must sit inside assign_group's own transaction.
+    user = django_user_model.objects.create_user(username="office-tx")
+    user.groups.add(Group.objects.get_or_create(name="Admin")[0])
+    client.force_login(user)
     for farmer in members:
         add_open_member(group, farmer)
-    response = office.post(reverse("bookings:group-assign", args=[group.pk]), {
+    response = client.post(reverse("bookings:group-assign", args=[group.pk]), {
         "machine": machine.pk, "operator": operator.pk, "start": "2026-07-01T06:00", "travel_minutes": "15",
     })
     assert response.status_code == 302
