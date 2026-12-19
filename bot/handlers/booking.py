@@ -56,7 +56,7 @@ from bot.services import identity
 from core.models import District, Farmer, Machine, MachineType, Village
 from dashboard.templatetags.ks import inr
 
-MACHINE_TYPE, VILLAGE, AREA_UNIT, AREA_VALUE, CROP, WHEN, CUSTOM_DATE, CONFIRM = range(8)
+MACHINE_TYPE, VILLAGE, AREA_UNIT, AREA_VALUE, CROP, WHEN, CUSTOM_DATE, CONFIRM, VOICE = range(9)
 
 CONVERSATION_TIMEOUT = timedelta(minutes=10)
 _DEVANAGARI_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
@@ -576,6 +576,24 @@ async def start_booking(update: Update, context: ContextTypes.DEFAULT_TYPE) -> i
     return await _prompt_machine_type(update.effective_chat.id, context, lang)
 
 
+async def prompt_voice_booking(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    await update.callback_query.answer()
+    farmer = await _require_linked_farmer(update, context)
+    if farmer is None:
+        return ConversationHandler.END
+    lang = _farmer_lang(context)
+    await context.bot.send_message(
+        chat_id=update.effective_chat.id,
+        text=pick(
+            lang,
+            "अपनी बुकिंग के लिए वॉइस नोट भेजें।",
+            "Send a voice note for your booking.",
+        ),
+        reply_markup=cancel_only_keyboard(),
+    )
+    return VOICE
+
+
 async def start_voice_booking(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     """Entry point for farmer voice notes: transcribe/extract with AI, then continue in flow."""
     chat_id = update.effective_chat.id
@@ -1022,9 +1040,13 @@ def booking_conversation_handler() -> ConversationHandler:
     return ConversationHandler(
         entry_points=[
             CallbackQueryHandler(start_booking, pattern=r"^(?:menu:book|book:start)$"),
+            CallbackQueryHandler(prompt_voice_booking, pattern=r"^book:voice$"),
             MessageHandler(filters.VOICE & filters.ChatType.PRIVATE, start_voice_booking),
         ],
         states={
+            VOICE: [
+                MessageHandler(filters.VOICE & filters.ChatType.PRIVATE, start_voice_booking),
+            ],
             MACHINE_TYPE: [
                 CallbackQueryHandler(choose_machine_type, pattern=r"^book:mt:\d+$"),
             ],
