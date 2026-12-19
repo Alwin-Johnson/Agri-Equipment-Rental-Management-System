@@ -49,6 +49,7 @@ From the README ownership table:
 `ai` is still a skeleton (`apps.py` only, no models).
 - `bot`: python-telegram-bot in polling mode, run via `uv run python manage.py run_telegram_bot`. Linked farmers can choose Hindi/English, book equipment by buttons or voice note, list or cancel their bookings, view unpaid bills, and confirm or dispute completed jobs. Linked operators can view today's jobs, start and complete jobs (with hour-meter photos or typed readings), and report breakdowns.
 - Screens: handlers show steps through `bot/services/screen.py`. Tapping an inline button edits that message into the next step (`show()`); typed, photo and voice answers send a new message and strip the old prompt's inline buttons. Reply keyboards, other chats, notifications and photos always stay new messages. Booking steps, My Bookings, bills, language and help carry a `◀ Back` button (`book:back` inside the booking conversation, `menu:home` elsewhere).
+- Greetings (hi, hello, hey, namaste, namaskar, ram ram, नमस्ते, नमस्कार, हाय, हेलो, राम राम; whole message, any case, trailing punctuation or emoji ignored) run the `/start` handler. Inside the booking conversation they act as the `/start` fallback (cancel the draft, show the menu) and are never taken as an answer to a free-text step.
 - `ai`: Gemini free tier with Groq as fallback, for voice note → booking (`ai.ai.voice_to_booking`) and hour-meter photo → number (`ai.ai.read_hour_meter`). Every AI step has a manual fallback.
 
 ### Booking lifecycle

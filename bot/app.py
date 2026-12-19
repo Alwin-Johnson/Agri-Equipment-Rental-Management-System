@@ -23,7 +23,7 @@ from bot.handlers.language import (
     language_command,
 )
 from bot.handlers.menu import menu_action, operator_portal_action
-from bot.handlers.start import help_command, start
+from bot.handlers.start import GREETING_FILTER, help_command, start
 from bot.services.screen import track_update
 
 logger = logging.getLogger(__name__)
@@ -66,6 +66,9 @@ def build_application(token: str, request=None) -> Application:
     # 4. Generic menu callbacks.
     application.add_handler(CallbackQueryHandler(menu_action, pattern=r"^menu:"))
     application.add_handler(CallbackQueryHandler(operator_portal_action, pattern=r"^(?:op:|dsl:|tool:|loc:)"))
+
+    # Greetings run /start (inside the booking conversation they are its /start fallback).
+    application.add_handler(MessageHandler(GREETING_FILTER, start))
 
     # 5. Contact sharing and onboarding language reply-keyboard buttons.
     application.add_handler(
