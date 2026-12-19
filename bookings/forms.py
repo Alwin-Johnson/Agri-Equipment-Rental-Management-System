@@ -8,12 +8,18 @@ from django.urls import reverse
 from django.utils import timezone
 
 from core.models import District, Farmer, Machine, MachineType, Operator, Village
+from .assign_options import assign_options
 from .models import Assignment, Booking, BookingGroup
 from .rain import OVERRIDE_LABEL
+from .groups import slot_length
 from .travel import TRAVEL_SPEED_KMH, travel_for
 
 
 TRAVEL_HELP = f"Leave blank to work it out from the distance ({TRAVEL_SPEED_KMH:g} km/h)."
+ASSIGN_TRAVEL_HELP = (
+    "Leave blank to use the road time shown next to the machine, "
+    f"or the straight-line distance at {TRAVEL_SPEED_KMH:g} km/h when no road time is known."
+)
 
 
 class BookingFilters(forms.Form):
@@ -162,18 +168,33 @@ def calculate_acres(data):
     return Booking.calculate_acres(data["area_value"], data["area_unit"], data["village"])
 
 
+def duration_label(duration):
+    """'2 h 15 min', '1 h' or '45 min'."""
+    hours, minutes = divmod(int(duration.total_seconds()) // 60, 60)
+    return " ".join(part for part in (f"{hours} h" if hours else "", f"{minutes} min" if minutes else "") if part)
+
+
 class AssignmentForm(forms.ModelForm):
+    """Slot first, then machine and operator. With a slot, the lists hold only who is free, nearest first.
+
+    Choosing the start, end or machine reloads the machine and operator lists over HTMX (``assign_options`` view).
+    Without that reload the lists hold every ready machine and qualified operator, and the assign view's clash
+    checks still refuse anyone busy.
+    """
+
     start = forms.DateTimeField(label="Start date and time", widget=forms.DateTimeInput(format="%Y-%m-%dT%H:%M", attrs={"type": "datetime-local"}))
-    end = forms.DateTimeField(label="End date and time", widget=forms.DateTimeInput(format="%Y-%m-%dT%H:%M", attrs={"type": "datetime-local"}))
+    end = forms.DateTimeField(label="End date and time", required=False, widget=forms.DateTimeInput(format="%Y-%m-%dT%H:%M", attrs={"type": "datetime-local"}))
     rain_override = forms.BooleanField(label=OVERRIDE_LABEL, required=False)
-    travel_minutes = forms.IntegerField(label="Travel minutes", min_value=0, max_value=2**31 - 1, required=False, help_text=TRAVEL_HELP)
+    travel_minutes = forms.IntegerField(label="Travel minutes", min_value=0, max_value=2**31 - 1, required=False, help_text=ASSIGN_TRAVEL_HELP)
+
+    field_order = ["start", "end", "machine", "operator", "travel_minutes"]
 
     class Meta:
         model = Assignment
         fields = ["machine", "operator", "start", "end", "travel_minutes"]
         help_texts = {
-            "machine": "Only ready machines of this type are listed. Machines that are broken, in service, retired or overdue for service are left out.",
-            "operator": "Only active operators who can operate this type are listed.",
+            "machine": "Pick the start time first to list only the machines free then, nearest first. Broken, in service, retired and overdue machines are never listed.",
+            "operator": "Pick the start time first to list only the operators free then. Only active operators who can operate this type are listed.",
         }
 
     def __init__(self, *args, booking, rain_waiting=False, **kwargs):
@@ -182,13 +203,60 @@ class AssignmentForm(forms.ModelForm):
         # Set by clean() when travel was left blank: (minutes, km, origin village), else None.
         self.travel_info = None
         self.travel_auto = False
+        self.default_length = slot_length(booking)
         self.fields["machine"].queryset = ready_machines(booking.machine_type)
         self.fields["operator"].queryset = Operator.objects.filter(is_active=True, can_operate=booking.machine_type)
+        self.fields["start"].help_text = "The machine and operator lists below show who is free for this slot."
+        acres = booking.area_acres.normalize()
+        self.fields["end"].help_text = (
+            f"Leave blank for {duration_label(self.default_length)}, "
+            f"worked out from {acres:f} acre{'' if acres == 1 else 's'}."
+        )
+        reload = {
+            "hx-get": reverse("bookings:assign-options", args=[booking.pk]), "hx-trigger": "change",
+            "hx-include": "#id_start, #id_end, #id_machine, #id_operator", "hx-swap": "none",
+            "hx-sync": "closest form:replace",
+        }
+        for name in ("start", "end"):
+            self.fields[name].widget.attrs.update(reload, **{"hx-select-oob": "#id_machine_field, #id_operator_field"})
+        self.fields["machine"].widget.attrs.update(reload, **{"hx-select-oob": "#id_operator_field"})
         if not rain_waiting:
             del self.fields["rain_override"]
 
+    def offer_free(self, start, end):
+        """Limit the machine and operator lists to who is free from ``start`` to ``end``, best first.
+
+        Changes only what the lists show; validation still accepts any ready machine and qualified operator.
+        An unbound form also preselects the best (or the still-free requested) machine and operator.
+        """
+        # Read the raw values: a BoundField caches its value, and the initial values may change below.
+        values = self.data if self.is_bound else self.initial
+        if not end or end <= start:
+            end = start + self.default_length
+        selected = str(values.get("machine") or "")
+        machines, operators = assign_options(
+            self.booking, start, end,
+            self.fields["machine"].queryset, self.fields["operator"].queryset,
+            int(selected) if selected.isascii() and selected.isdigit() else None,
+        )
+        lists = {
+            "machine": (machines, "Pick a machine", "No machine is free for this slot",
+                        "Ready machines free for this slot with their travel time, nearest first."),
+            "operator": (operators, "Pick an operator", "No operator is free for this slot",
+                         "Operators free for this slot: whoever is already on the machine first, then the nearest."),
+        }
+        for name, (options, pick, none_free, help_text) in lists.items():
+            field = self.fields[name]
+            field.choices = [("", pick if options else none_free), *((option.item.pk, option.label) for option in options)]
+            field.help_text = help_text
+            if not self.is_bound and options:
+                if str(values.get(name) or "") not in {str(option.item.pk) for option in options}:
+                    self.initial[name] = options[0].item.pk
+
     def clean(self):
         data = super().clean()
+        if data.get("start") and not data.get("end") and "end" not in self.errors:
+            data["end"] = data["start"] + self.default_length
         if data.get("start") and data.get("end"):
             if data["end"] <= data["start"]:
                 self.add_error("end", "Choose an end time after the start time.")

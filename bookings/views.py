@@ -19,6 +19,7 @@ from notifications.presentation import HANDOFF_PREFIX
 from notifications.service import notify
 from operations.models import Job
 from .estimates import estimate_price
+from .groups import slot_length
 from .forms import AcresPreview, AssignmentForm, AssignmentPrefill, BookingFilters, BookingForm, calculate_acres
 from .models import Assignment, Booking
 from .queue import queue_position
@@ -149,15 +150,15 @@ def detail_response(request, booking, form=None, suggestions=()):
     rain = rain_status(booking) if booking.requires_rain else None
     travel = getattr(form, "travel_info", None)
     if form is None and can_assign:
-        prefill = AssignmentPrefill(request.GET)
-        prefill.is_valid()
-        values = prefill.cleaned_data
-        form = AssignmentForm(booking=booking, rain_waiting=bool(rain and rain["waiting"]), initial={
-            name: value for name, value in values.items() if value is not None
-        })
+        values = prefill_values(request.GET, booking)
+        form = AssignmentForm(booking=booking, rain_waiting=bool(rain and rain["waiting"]), initial=values)
+        if values.get("start"):
+            form.offer_free(values["start"], values["end"])
         machine = Machine.objects.filter(pk=values["machine"]).first() if values.get("machine") else None
         if machine and values.get("start"):
             travel = travel_for(machine, booking, values["start"])
+    elif form is not None and form.is_bound and form.cleaned_data.get("start"):
+        form.offer_free(form.cleaned_data["start"], form.cleaned_data.get("end"))
     notice_keys = []
     if booking.status == Booking.Status.CANCELLED:
         notice_keys = [f"booking_cancelled:{booking.pk}"]
@@ -175,6 +176,28 @@ def detail_response(request, booking, form=None, suggestions=()):
         "queue_position": None if assignment else queue_position(booking),
         "rain": rain, "rain_line": rain_line(rain) if rain else "",
     })
+
+
+def prefill_values(params, booking):
+    """Assign form values from the query string. A start without an end gets the default slot length."""
+    prefill = AssignmentPrefill(params)
+    prefill.is_valid()
+    values = {name: value for name, value in prefill.cleaned_data.items() if value is not None}
+    if values.get("start") and not values.get("end"):
+        values["end"] = values["start"] + slot_length(booking)
+    return values
+
+
+@staff_required
+@require_safe
+def assign_options(request, pk):
+    """The machine and operator fields for the slot in the query string, for the assign form to swap in."""
+    booking = get_object_or_404(Booking.objects.select_related("village", "machine_type"), pk=pk)
+    values = prefill_values(request.GET, booking)
+    form = AssignmentForm(booking=booking, initial=values)
+    if values.get("start"):
+        form.offer_free(values["start"], values["end"])
+    return render(request, "bookings/assign_choices.html", {"form": form})
 
 
 @staff_required
