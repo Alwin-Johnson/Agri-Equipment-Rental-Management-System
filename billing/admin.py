@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Bill, BillLine, Loan, LoanPayment, Payment, SubsidyClaim
+from .models import Bill, BillLine, Loan, LoanPayment, Payment, SubsidyClaim, ToolDepositRefund
 
 
 class BillLineInline(admin.TabularInline):
@@ -36,6 +36,13 @@ class PaymentAdmin(admin.ModelAdmin):
     list_display = ("bill", "amount", "method", "paid_at", "reference")
     list_filter = ("method", "paid_at")
     search_fields = ("bill__number", "bill__farmer__name", "reference")
+
+
+@admin.register(ToolDepositRefund)
+class ToolDepositRefundAdmin(admin.ModelAdmin):
+    list_display = ("checkout", "amount", "method", "refunded_at", "reference")
+    list_filter = ("method", "refunded_at")
+    search_fields = ("checkout__tool__name", "checkout__farmer__name", "reference")
 
 
 @admin.register(Loan)

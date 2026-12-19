@@ -3,6 +3,7 @@
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.db.models import F
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
@@ -10,9 +11,9 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 from core.roles import staff_required
 from notifications.models import NotificationLog
 from notifications.reminders import TOOL_REMINDER_PERIOD, send_overdue_tool_reminder
-from .forms import ToolCheckoutForm, ToolForm, ToolReturnForm
+from .forms import ToolCheckoutForm, ToolDepositRefundForm, ToolForm, ToolReturnForm
 from .models import Tool, ToolCheckout
-from .tool_services import active_checkouts, checkout_tool, return_preview, return_tool
+from .tool_services import active_checkouts, checkout_tool, record_deposit_refund, return_preview, return_tool
 
 
 @staff_required
@@ -20,8 +21,13 @@ from .tool_services import active_checkouts, checkout_tool, return_preview, retu
 def tool_list(request):
     checkouts = {checkout.tool_id: checkout for checkout in active_checkouts()}
     rows = [{"tool": tool, "checkout": checkouts.get(tool.pk)} for tool in Tool.objects.order_by("name", "pk")]
+    pending_refunds = ToolCheckout.objects.filter(
+        returned_at__isnull=False,
+        deposit_collected__gt=F("damage_deduction") + F("deposit_refunded"),
+    ).select_related("tool", "farmer").order_by("-returned_at", "-pk")
     return render(request, "tools/list.html", {
         "rows": rows,
+        "pending_refunds": pending_refunds,
         "overdue_count": sum(1 for row in rows if row["checkout"] and row["checkout"].is_overdue),
     })
 
@@ -101,6 +107,9 @@ def tool_return(request, pk):
                     condition_in=form.cleaned_data["condition_in"],
                     damage_deduction=form.cleaned_data["damage_deduction"] or 0,
                     returned_at=form.cleaned_data["returned_at"],
+                    refund_amount=form.cleaned_data["refund_amount"] or 0,
+                    refund_method=form.cleaned_data["refund_method"],
+                    refund_reference=form.cleaned_data["refund_reference"],
                 )
             except ValidationError as exc:
                 form.add_error(None, exc.messages)
@@ -109,6 +118,8 @@ def tool_return(request, pk):
                     messages.warning(request, f"{returned.tool.name} returned damaged and sent to repair.")
                 else:
                     messages.success(request, f"{returned.tool.name} returned by {returned.farmer}.")
+                if returned.deposit_refunded > 0:
+                    messages.success(request, f"Refund of ₹{returned.deposit_refunded:,.2f} recorded by {form.cleaned_data['refund_method']}.")
                 return redirect("tools:list")
         return _return_page(request, checkout, form)
 
@@ -142,6 +153,32 @@ def tool_return_preview(request, pk):
     else:
         error = "Enter the return date and time, and a valid damage amount."
     return render(request, "tools/return_preview.html", {"checkout": checkout, "preview": preview, "error": error})
+
+
+@staff_required
+@require_http_methods(["GET", "POST"])
+def tool_refund(request, pk):
+    checkout = get_object_or_404(
+        ToolCheckout.objects.select_related("tool", "farmer"), pk=pk, returned_at__isnull=False,
+    )
+    remaining = checkout.deposit_refund_remaining
+    if remaining <= 0:
+        messages.info(request, "This deposit has already been settled.")
+        return redirect("tools:list")
+    form = ToolDepositRefundForm(request.POST if request.method == "POST" else None)
+    if request.method == "POST" and form.is_valid():
+        try:
+            refund = record_deposit_refund(checkout=checkout, **form.cleaned_data)
+        except ValidationError as exc:
+            form.add_error(None, exc.messages)
+        else:
+            messages.success(request, f"Refund of ₹{refund.amount:,.2f} recorded for {checkout.farmer}.")
+            return redirect("tools:list")
+    return render(request, "includes/edit_page.html", {
+        "form": form, "heading": f"Refund {checkout.tool.name} deposit",
+        "introduction": f"{checkout.farmer}: ₹{remaining:,.2f} remains to be refunded.",
+        "save_label": "Record refund", "cancel_url": reverse("tools:list"),
+    })
 
 
 @staff_required

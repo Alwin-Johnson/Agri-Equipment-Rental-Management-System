@@ -61,4 +61,24 @@
         <p class="empty">No tools yet. <a class="link" href="{% url 'tools:new' %}">Add the first one.</a></p>
     {% endif %}
 </section>
+{% if pending_refunds %}
+<section aria-labelledby="refunds-h">
+    <div class="sec-head"><h2 id="refunds-h" class="h2">Deposits to refund</h2></div>
+    <div class="tbox">
+        <table class="t stack">
+            <thead><tr><th scope="col">Tool</th><th scope="col">Farmer</th><th scope="col" class="r">Remaining</th><th scope="col"></th></tr></thead>
+            <tbody>
+                {% for checkout in pending_refunds %}
+                <tr>
+                    <th scope="row" data-label="Tool">{{ checkout.tool.name }}</th>
+                    <td data-label="Farmer">{{ checkout.farmer.name }}</td>
+                    <td data-label="Remaining" class="r">{{ checkout.deposit_refund_remaining|inr }}</td>
+                    <td><a class="btn" href="{% url 'tools:refund' checkout.pk %}">Record refund</a></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endif %}
 {% endblock %}
