@@ -77,6 +77,10 @@ class MachineType(models.Model):
     service_interval_hours = models.DecimalField(
         max_digits=8, decimal_places=2, default=Decimal("250"), validators=[MinValueValidator(0)],
     )
+    expected_litres_per_hour = models.DecimalField(
+        max_digits=8, decimal_places=2, null=True, blank=True, validators=[MinValueValidator(0)],
+        help_text="Diesel this type should use per engine hour. Blank turns the diesel-loss check off.",
+    )
     follow_up_type = models.ForeignKey(
         "self", on_delete=models.SET_NULL, null=True, blank=True, related_name="offered_after",
         help_text="Offered to the farmer after a job of this type completes.",
