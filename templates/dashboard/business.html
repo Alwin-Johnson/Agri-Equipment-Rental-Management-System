@@ -34,7 +34,9 @@
             <div class="stat"><span class="stat-label">Collected</span><span class="stat-value">{{ collected|inr }}</span></div>
             <div class="stat"><span class="stat-label">Still owed</span><span class="stat-value{% if owed %} danger-text{% endif %}">{{ owed|inr }}</span></div>
         </div>
+        {% include "dashboard/bar_chart.html" with chart=income_chart %}
         <div class="sec-head"><h3 class="h2">Money owed by village</h3><a class="link" href="{% url 'billing:list' %}?view=dues">Open Money</a></div>
+        {% include "dashboard/bar_chart.html" with chart=village_chart %}
         <ul class="rows">
             {% for village, balance in villages %}
                 <li class="row"><span class="row-main">{{ village.name }}</span><span class="num">{{ balance|inr }}</span></li>
@@ -46,6 +48,10 @@
 
     <section aria-labelledby="machines-h"{% if tab != "machines" %} hidden{% endif %}>
         <div class="sec-head"><h2 id="machines-h" class="h2">Machines</h2></div>
+        <div class="cols">
+            {% include "dashboard/bar_chart.html" with chart=machine_money_chart %}
+            {% include "dashboard/bar_chart.html" with chart=machine_hours_chart %}
+        </div>
         <div class="tbox">
             <table class="t stack">
                 <thead><tr>
