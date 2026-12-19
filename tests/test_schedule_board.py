@@ -97,6 +97,7 @@ def test_assign_here_reaches_form(office, calendar):
     assert b'T06:00"' in detail.content
 
 
+@pytest.mark.usefixtures("rained_village")
 def test_machine_and_time_clash_suggestions(office, calendar):
     assignment, booking, machine, operator = calendar
     url = reverse("bookings:assign", args=[booking.pk])
@@ -117,6 +118,7 @@ def test_machine_and_time_clash_suggestions(office, calendar):
         assert all(f"Use {machine}." not in label for label, _ in response.context["suggestions"])
 
 
+@pytest.mark.usefixtures("rained_village")
 def test_operator_clash_suggests_qualified_alternative(office, calendar):
     assignment, booking, machine, operator = calendar
     response = office.post(reverse("bookings:assign", args=[booking.pk]), assignment_data(assignment) | {"machine": machine.pk})

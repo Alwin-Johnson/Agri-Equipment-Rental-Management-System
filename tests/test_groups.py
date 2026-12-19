@@ -165,6 +165,7 @@ def test_summary_excludes_cancelled_and_uses_agreed_rate(group, members):
 
 # assign_group
 
+@pytest.mark.usefixtures("rained_village")
 def test_assign_group_schedules_back_to_back_with_travel_gap(group, members, machine, operator):
     bookings = [add_open_member(group, farmer) for farmer in members]
 
@@ -182,6 +183,7 @@ def test_assign_group_schedules_back_to_back_with_travel_gap(group, members, mac
         assert booking.active_assignment is not None
 
 
+@pytest.mark.usefixtures("rained_village")
 def test_assign_group_slot_length_follows_acres(group, members, machine, operator):
     booking = add_open_member(group, members[0], acres="2.50")
     (assignment,) = assign_group(group, machine=machine, operator=operator, start=START)
@@ -189,6 +191,7 @@ def test_assign_group_slot_length_follows_acres(group, members, machine, operato
     assert booking.pk == assignment.booking_id
 
 
+@pytest.mark.usefixtures("rained_village")
 def test_assign_group_skips_scheduled_and_cancelled(group, members, machine, operator, machine_type):
     open_booking = add_open_member(group, members[0])
     scheduled = add_open_member(group, members[1])
@@ -233,6 +236,7 @@ def test_assign_group_clash_saves_nothing(group, members, machine, operator, vil
         assert booking.active_assignment is None
 
 
+@pytest.mark.usefixtures("rained_village")
 def test_assign_group_notifies_once_per_booking_after_commit(group, members, machine, operator, django_capture_on_commit_callbacks):
     for farmer in members:
         add_open_member(group, farmer)
@@ -278,6 +282,7 @@ def test_add_member_via_post(office, group, members):
     assert booking.status == Booking.Status.REQUESTED
 
 
+@pytest.mark.usefixtures("rained_village")
 def test_assign_all_via_post(office, group, members, machine, operator):
     for farmer in members:
         add_open_member(group, farmer)
@@ -323,6 +328,7 @@ def test_booking_detail_links_its_group(office, group, members):
 # Transactional tests run after the rest of the suite, and the flush they do removes the role groups,
 # so this test creates the Admin group it needs itself.
 @pytest.mark.django_db(transaction=True)
+@pytest.mark.usefixtures("rained_village")
 def test_assign_all_post_works_outside_an_outer_transaction(client, django_user_model, group, members, machine, operator):
     # Real requests run in autocommit (no ATOMIC_REQUESTS), so the locking read must sit inside assign_group's own transaction.
     user = django_user_model.objects.create_user(username="office-tx")
@@ -337,6 +343,7 @@ def test_assign_all_post_works_outside_an_outer_transaction(client, django_user_
     assert Booking.objects.filter(group=group, status=Booking.Status.SCHEDULED).count() == 3
 
 
+@pytest.mark.usefixtures("rained_village")
 def test_back_to_back_run_wraps_to_next_morning(group, members, machine, operator):
     bookings = [add_open_member(group, farmer, acres="6.00") for farmer in members]
     assign_group(group, machine=machine, operator=operator, start=datetime(2026, 7, 1, 14, tzinfo=IST))
@@ -351,12 +358,14 @@ def test_back_to_back_run_wraps_to_next_morning(group, members, machine, operato
     ]
 
 
+@pytest.mark.usefixtures("rained_village")
 def test_start_before_opening_moves_to_six(group, members, machine, operator):
     add_open_member(group, members[0])
     (assignment,) = assign_group(group, machine=machine, operator=operator, start=datetime(2026, 7, 1, 5, tzinfo=IST))
     assert localtime(assignment.slot.lower) == datetime(2026, 7, 1, 6, tzinfo=IST)
 
 
+@pytest.mark.usefixtures("rained_village")
 def test_booking_longer_than_a_working_day_is_refused(group, members, machine, operator):
     booking = add_open_member(group, members[0], acres="15.00")
     with pytest.raises(ValidationError, match=f"Booking {booking.pk} .*longer than one working day"):

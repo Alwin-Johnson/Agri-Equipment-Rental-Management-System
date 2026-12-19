@@ -58,6 +58,10 @@ From the README ownership table:
 - Status transitions are enforced in `bookings/status.py` (`ALLOWED`, `can_transition`, `allowed_next`, `transition`, `InvalidTransition`): `REQUESTED → {QUEUED, SCHEDULED, CANCELLED}`, `QUEUED → {SCHEDULED, CANCELLED}`, `SCHEDULED → {IN_PROGRESS, QUEUED, CANCELLED}`, `IN_PROGRESS → {COMPLETED}`, with `COMPLETED` and `CANCELLED` terminal. `transition()` locks the row with `select_for_update()` inside `transaction.atomic()` and updates only `status` and `updated_at`.
 - Job execution and breakdown logic lives in `operations/services.py` (`start_job`, `complete_job`, `report_breakdown`), and automatic bill creation on job completion lives in `billing/services.py` (`create_bill_for_job`). Completing a job saves the end reading, photo, and acres, transitions the booking to `COMPLETED`, and creates an `ISSUED` bill in one transaction.
 
+### Sowing rain rule
+
+Bookings with `requires_rain` (from `MachineType.needs_rain_to_open`) wait until their village has 100 mm of `RainfallReading` since the most recent 1 June (IST); the rule and its helpers live in `bookings/rain.py`. `assign` and `assign_group` refuse a waiting booking unless the staff member ticks "Field is ready (farmer confirmed)", which appends a `Rain rule overridden by …` line to `booking.notes`. Readings come from the Rainfall page (MANUAL) or `uv run python manage.py fetch_rainfall` (API, which never overwrites a MANUAL reading).
+
 ### Double-booking is prevented in the database
 
 `Assignment` has two `ExclusionConstraint`s, `no_machine_double_booking` and `no_operator_double_booking`. Each uses `=` on machine or operator and `&&` on `slot`, with `condition is_active=True`. They need the `btree_gist` extension, which `bookings/migrations/0001_initial.py` creates with `BtreeGistExtension()`.

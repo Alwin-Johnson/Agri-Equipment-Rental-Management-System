@@ -5,9 +5,11 @@ from django import forms
 from django.db.backends.postgresql.psycopg_any import DateTimeTZRange
 from django.db.models import F
 from django.urls import reverse
+from django.utils import timezone
 
-from core.models import Farmer, Machine, MachineType, Operator, Village
+from core.models import District, Farmer, Machine, MachineType, Operator, Village
 from .models import Assignment, Booking, BookingGroup
+from .rain import OVERRIDE_LABEL
 
 
 class BookingFilters(forms.Form):
@@ -17,6 +19,7 @@ class BookingFilters(forms.Form):
     village = forms.ModelChoiceField(queryset=Village.objects.all(), empty_label="All villages", required=False)
     date_from = forms.DateField(label="From date", required=False, widget=forms.DateInput(attrs={"type": "date"}))
     date_to = forms.DateField(label="To date", required=False, widget=forms.DateInput(attrs={"type": "date"}))
+    waiting_rain = forms.BooleanField(label="Waiting for rain", required=False)
 
 
 class BookingForm(forms.ModelForm):
@@ -136,12 +139,15 @@ class AssignGroupForm(forms.Form):
     operator = forms.ModelChoiceField(queryset=Operator.objects.none(), help_text="Only active operators who can operate this type are listed.")
     start = forms.DateTimeField(label="Start date and time", widget=forms.DateTimeInput(format="%Y-%m-%dT%H:%M", attrs={"type": "datetime-local"}))
     travel_minutes = forms.IntegerField(label="Travel minutes", min_value=0, max_value=2**31 - 1, initial=0, required=False)
+    rain_override = forms.BooleanField(label=OVERRIDE_LABEL, required=False, help_text="Applies to every field in the run that is waiting for rain.")
 
-    def __init__(self, *args, group, **kwargs):
+    def __init__(self, *args, group, rain_waiting=False, **kwargs):
         super().__init__(*args, **kwargs)
         if group.machine_type_id:
             self.fields["machine"].queryset = ready_machines(group.machine_type)
             self.fields["operator"].queryset = Operator.objects.filter(is_active=True, can_operate=group.machine_type)
+        if not rain_waiting:
+            del self.fields["rain_override"]
 
     def clean_travel_minutes(self):
         return self.cleaned_data["travel_minutes"] or 0
@@ -157,6 +163,7 @@ def calculate_acres(data):
 class AssignmentForm(forms.ModelForm):
     start = forms.DateTimeField(label="Start date and time", widget=forms.DateTimeInput(format="%Y-%m-%dT%H:%M", attrs={"type": "datetime-local"}))
     end = forms.DateTimeField(label="End date and time", widget=forms.DateTimeInput(format="%Y-%m-%dT%H:%M", attrs={"type": "datetime-local"}))
+    rain_override = forms.BooleanField(label=OVERRIDE_LABEL, required=False)
 
     class Meta:
         model = Assignment
@@ -166,10 +173,12 @@ class AssignmentForm(forms.ModelForm):
             "operator": "Only active operators who can operate this type are listed.",
         }
 
-    def __init__(self, *args, booking, **kwargs):
+    def __init__(self, *args, booking, rain_waiting=False, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["machine"].queryset = ready_machines(booking.machine_type)
         self.fields["operator"].queryset = Operator.objects.filter(is_active=True, can_operate=booking.machine_type)
+        if not rain_waiting:
+            del self.fields["rain_override"]
 
     def clean(self):
         data = super().clean()
@@ -179,3 +188,25 @@ class AssignmentForm(forms.ModelForm):
             else:
                 self.instance.slot = DateTimeTZRange(data["start"], data["end"])
         return data
+
+
+class RainfallFilters(forms.Form):
+    district = forms.ModelChoiceField(queryset=District.objects.all(), empty_label="All districts", required=False)
+
+
+class RainfallReadingForm(forms.Form):
+    village = forms.ModelChoiceField(queryset=Village.objects.select_related("district"), label="Village")
+    date = forms.DateField(label="Date", widget=forms.DateInput(attrs={"type": "date"}))
+    mm = forms.DecimalField(label="Rain (mm)", max_digits=6, decimal_places=1, min_value=Decimal("0"))
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        today = timezone.localdate()
+        self.fields["date"].initial = today
+        self.fields["date"].widget.attrs["max"] = today.isoformat()
+
+    def clean_date(self):
+        day = self.cleaned_data["date"]
+        if day > timezone.localdate():
+            raise forms.ValidationError("Rain can't be recorded for a future date.")
+        return day

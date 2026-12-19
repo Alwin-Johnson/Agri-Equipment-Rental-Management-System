@@ -23,6 +23,7 @@
             <div><dt>Status</dt><dd>{% include "includes/booking_status.html" %}</dd></div>
             <div><dt>Source</dt><dd>{{ booking.get_source_display }}</dd></div>
             {% if booking.group %}<div><dt>Booking group</dt><dd><a href="{% url 'bookings:group-detail' booking.group_id %}">{{ booking.group }}</a></dd></div>{% endif %}
+            {% if rain_line %}<div><dt>Rain</dt><dd>{{ rain_line }}</dd></div>{% endif %}
             {% if booking.notes %}<div><dt>Notes</dt><dd>{{ booking.notes|linebreaksbr }}</dd></div>{% endif %}
         </dl>
         <div class="panel__note">{% include "bookings/estimate.html" %}</div>
@@ -33,7 +34,6 @@
                 <button class="btn btn--secondary" type="submit">Send on WhatsApp instead</button>
             </form>
         {% endif %}
-        {% if booking.requires_rain %}<p class="panel__note">This machine waits for 100 mm of rain in the village.</p>{% endif %}
     </section>
 
     {% if assignment %}

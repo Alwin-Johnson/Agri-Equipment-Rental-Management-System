@@ -1,0 +1,13 @@
+{% extends "includes/list_page.html" %}
+{% block overview %}
+<section class="panel panel--flat" id="record-reading" aria-labelledby="record-reading-title">
+    <h2 id="record-reading-title" class="panel__title">Record rainfall</h2>
+    <p class="panel__note">Manual readings are kept. The daily Open-Meteo fetch never overwrites them.</p>
+    <form method="post" action="{% url 'bookings:rain' %}#record-reading">
+        {% csrf_token %}
+        {% include "includes/fields.html" with form=reading_form %}
+        {% include "includes/form_actions.html" with save_label="Save reading" %}
+    </form>
+</section>
+{% endblock %}
+{% block results %}{% include "bookings/rain_results.html" %}{% endblock %}

@@ -22,6 +22,7 @@ from .estimates import estimate_price
 from .forms import AcresPreview, AssignmentForm, AssignmentPrefill, BookingFilters, BookingForm, calculate_acres
 from .models import Assignment, Booking
 from .queue import OPEN_STATUSES, queue_position
+from .rain import RAIN_THRESHOLD_MM, apply_override, rain_line, rain_status, rain_totals, waiting_message
 from .scheduling import day_label, short_time, time_label
 from .schedule_views import assignment_url, assignments_in_window
 from .scheduling import clash_suggestions, day_window
@@ -46,6 +47,10 @@ def booking_list(request):
     ]:
         if value := data.get(field):
             bookings = bookings.filter(**{lookup: value})
+    if data.get("waiting_rain"):
+        needing_rain = bookings.filter(requires_rain=True).order_by().values_list("village_id", flat=True).distinct()
+        short = [village_id for village_id, mm in rain_totals(list(needing_rain)).items() if mm < RAIN_THRESHOLD_MM]
+        bookings = bookings.filter(requires_rain=True, village_id__in=short)
     counts = dict(bookings.order_by().values_list("status").annotate(count=Count("pk")))
     status = data.get("status") or ""
     chip_counts = [
@@ -66,9 +71,11 @@ def booking_list(request):
         bookings = bookings.filter(status__in=OPEN_STATUSES)
     elif status != "all":
         bookings = bookings.filter(status=status)
+    village_ids = bookings.order_by().values_list("village_id", flat=True).distinct()
     return list_page(request, "bookings/list", bookings, form, heading="Bookings",
                      action_url=reverse("bookings:new"), action_label="New booking",
                      has_page_booking_action=True, open_bookings=not status, chips=chips,
+                     rain_by_village=rain_totals(list(village_ids)),
                      empty_message="No bookings match these filters." if request.GET else "No open bookings.")
 
 
@@ -156,10 +163,11 @@ def detail_response(request, booking, form=None, suggestions=()):
     can_assign = not assignment and can_transition(booking, Booking.Status.SCHEDULED)
     can_replan = bool(assignment) and can_transition(booking, Booking.Status.QUEUED)
     can_cancel = can_transition(booking, Booking.Status.CANCELLED)
+    rain = rain_status(booking) if booking.requires_rain else None
     if form is None and can_assign:
         prefill = AssignmentPrefill(request.GET)
         prefill.is_valid()
-        form = AssignmentForm(booking=booking, initial={
+        form = AssignmentForm(booking=booking, rain_waiting=bool(rain and rain["waiting"]), initial={
             name: value for name, value in prefill.cleaned_data.items() if value is not None
         })
     notice_keys = []
@@ -175,6 +183,7 @@ def detail_response(request, booking, form=None, suggestions=()):
         "can_replan": can_replan, "can_cancel": can_cancel,
         "estimate": booking_estimate(booking), "suggestions": suggestions,
         "queue_position": None if assignment else queue_position(booking),
+        "rain": rain, "rain_line": rain_line(rain) if rain else "",
     })
 
 
@@ -249,16 +258,22 @@ def assign(request, pk):
         if not can_transition(booking, Booking.Status.SCHEDULED):
             messages.error(request, transition_error(booking.status, Booking.Status.SCHEDULED))
             return redirect("bookings:detail", pk=pk)
-        form = AssignmentForm(request.POST, booking=booking, instance=Assignment(booking=booking))
+        rain = rain_status(booking)
+        form = AssignmentForm(request.POST, booking=booking, instance=Assignment(booking=booking), rain_waiting=rain["waiting"])
         if form.is_valid():
             data = form.cleaned_data.copy()
-            overlaps = Assignment.objects.filter(is_active=True, slot__overlap=form.instance.slot)
-            for field in ("machine", "operator"):
-                clash = overlaps.filter(**{field: data[field]}).first()
-                if clash:
-                    add_clash_error(form, field, clash)
+            rain_blocked = rain["waiting"] and not data.get("rain_override")
+            if rain_blocked:
+                form.add_error(None, waiting_message(booking, rain))
+            else:
+                overlaps = Assignment.objects.filter(is_active=True, slot__overlap=form.instance.slot)
+                for field in ("machine", "operator"):
+                    clash = overlaps.filter(**{field: data[field]}).first()
+                    if clash:
+                        add_clash_error(form, field, clash)
             if form.errors:
-                suggestions = assignment_suggestions(booking, form, data)
+                if not rain_blocked:
+                    suggestions = assignment_suggestions(booking, form, data)
             else:
                 replacing = booking.assignments.exists()
                 try:
@@ -268,6 +283,8 @@ def assign(request, pk):
                     if handle_assignment_integrity_error(form, error):
                         suggestions = assignment_suggestions(booking, form, data)
                 else:
+                    if rain["waiting"]:
+                        apply_override(booking, request.user.get_username(), rain)
                     transition(booking, Booking.Status.SCHEDULED)
                     kind, build_message = (
                         ("booking_changed", booking_changed) if replacing else ("booking_confirmed", booking_message)

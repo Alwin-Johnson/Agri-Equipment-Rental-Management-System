@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load ks %}
+{% load ks rain %}
 {% block title %}{{ group }} | KhetSaathi{% endblock %}
 {% block content %}
 <div class="page-stack">
@@ -43,7 +43,7 @@
                             <td>{{ booking.machine_type }}</td>
                             <td class="data-table__number">{{ booking.area_acres|floatformat:2 }}</td>
                             <td>{{ booking.preferred_from|date:"j M" }} – {{ booking.preferred_to|date:"j M Y" }}</td>
-                            <td>{% include "includes/booking_status.html" %}</td>
+                            <td>{% include "includes/booking_status.html" %}{% rain_for booking rain_by_village as rain %}{% if rain.chip %} <span class="status status--haldi">Waiting for rain · {{ rain.mm|floatformat:"-1" }}/{{ rain.threshold|floatformat:"-1" }} mm</span>{% endif %}</td>
                             <td>{% if assignment %}{{ assignment.machine }}, {{ assignment.slot.lower|date:"j M, g:i A" }}{% else %}Not assigned{% endif %}</td>
                         </tr>
                     {% endfor %}

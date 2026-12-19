@@ -124,6 +124,7 @@ def calendar(farmer, machine_type):
 
 
 @pytest.mark.parametrize("resource", ["machine", "operator"])
+@pytest.mark.usefixtures("rained_village")
 def test_assignment_clash_shows_plain_error_and_writes_nothing(office, calendar, resource):
     assignment, booking, other_machine, other_operator = calendar
     data = assignment_data(assignment, other_operator if resource == "machine" else None)
@@ -138,6 +139,7 @@ def test_assignment_clash_shows_plain_error_and_writes_nothing(office, calendar,
     assert Assignment.objects.count() == 1
 
 
+@pytest.mark.usefixtures("rained_village")
 def test_replan_keeps_assignment_and_cancel_frees_replacement(office, calendar):
     assignment, _, _, _ = calendar
     booking = assignment.booking
