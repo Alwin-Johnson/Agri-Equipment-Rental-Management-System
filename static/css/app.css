@@ -413,7 +413,6 @@ dialog.dialog::backdrop { background: rgb(0 0 0 / 45%); }
 .dialog .form-foot { justify-content: flex-end; flex-direction: row-reverse; }
 
 /* 15. Today */
-.today { width: 100%; max-width: 1040px; margin: 0 auto; display: flex; flex-direction: column; gap: 48px; }
 .attn { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 6px 0; }
 .attn > span:nth-child(2) { flex: 1; }
 .job { display: flex; align-items: center; gap: 20px; min-height: 64px; padding: 8px 0; }
