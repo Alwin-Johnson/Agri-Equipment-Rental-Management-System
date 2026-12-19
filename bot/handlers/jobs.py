@@ -207,6 +207,10 @@ async def _finish_start_job(
             f"काम शुरू हो गया! {machine_name} ({farmer_name}) · शुरुआती मीटर: {reading_str}",
             f"Job started! {machine_name} ({farmer_name}) · Start meter: {reading_str}",
         ),
+        # Same callback as the menu button, so the complete-job conversation picks it up.
+        reply_markup=InlineKeyboardMarkup([[
+            InlineKeyboardButton(pick(lang, "काम पूरा करें", "Complete Job"), callback_data="menu:complete_job")
+        ]]),
     )
     return ConversationHandler.END
 
