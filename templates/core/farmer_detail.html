@@ -1,75 +1,88 @@
 {% extends "base.html" %}
 {% load ks contact %}
 {% block title %}{{ farmer }} | KhetSaathi{% endblock %}
-{% block mobile_booking_class %} topbar__booking--duplicate{% endblock %}
 {% block content %}
-<div class="page-stack">
-    {% url 'bookings:new' as new_url %}
-    <header class="page-header">
-        <div><h1>{{ farmer }}</h1><p>{% if owed %}Owes {{ owed|inr }}{% else %}No dues{% endif %}</p></div>
-        <a class="btn btn--primary" href="{{ new_url }}?farmer={{ farmer.pk }}">New booking for this farmer</a>
-    </header>
-    <section class="panel">
-        <h2 class="panel__title">Farmer details</h2>
-        <dl class="detail-grid">
-            <div><dt>Phone</dt><dd>{{ farmer.phone }}</dd></div>
-            <div><dt>Village</dt><dd>{{ farmer.village }}</dd></div>
-            <div><dt>Preferred language</dt><dd>{{ farmer.get_preferred_language_display }}</dd></div>
-            <div><dt>Telegram linked</dt><dd>{{ farmer.telegram_chat_id|yesno:"Yes,No" }}</dd></div>
-            {% if farmer.is_sarpanch %}<div><dt>Village role</dt><dd><span class="tag">Sarpanch</span></dd></div>{% endif %}
-            <div><dt>Total owed</dt><dd class="num"><strong>{{ owed|inr }}</strong></dd></div>
-        </dl>
-        <div class="form-actions">
-            {% contact_actions farmer %}
-            <a class="btn btn--action" href="{% url 'core:farmer-edit' farmer.pk %}">Edit</a>
-        </div>
-    </section>
-    <section class="panel panel--flat">
-        <h2 class="panel__title">Bookings</h2>
-        <ul class="related-list">
-            {% for booking in bookings %}
-                <li><a href="{% url 'bookings:detail' booking.pk %}">{{ booking.machine_type }}</a> <span>{{ booking.preferred_from|date:"j M Y" }}</span> {% include "includes/booking_status.html" %}</li>
-            {% empty %}<li>No bookings for this farmer yet.</li>{% endfor %}
-        </ul>
-    </section>
-    <section class="panel panel--flat">
-        <h2 class="panel__title">Bills</h2>
-        <ul class="related-list">
-            {% for bill in bills %}
-                <li><a href="{% url 'billing:detail' bill.pk %}">{{ bill.number }}</a> <span class="num">{{ bill.outstanding|inr }} balance</span> {% include "includes/bill_status.html" %}</li>
-            {% empty %}<li>No bills for this farmer yet.</li>{% endfor %}
-        </ul>
-    </section>
-    <section class="panel panel--flat">
-        <h2 class="panel__title">Messages</h2>
-        <ul class="related-list">
-            {% for log in message_history %}
-                <li>
-                    <div class="message-row">
-                        <strong>{{ log.label }}</strong>
-                        <time class="reminder-meta" datetime="{{ log.created_at|date:'c' }}">{{ log.created_at|date:"j M Y, g:i A" }}</time>
-                        <span class="reminder-meta">{{ log.get_channel_display }}</span>
-                        {% with status=log|notification_status %}
-                            <span class="status{% if status.1 %} status--{{ status.1 }}{% endif %}">{{ status.0 }}</span>
-                        {% endwith %}
-                    </div>
-                    {% if log.whatsapp_action %}
-                        <form class="message-fallback" method="post" action="{{ log.whatsapp_action }}">
-                            {% csrf_token %}
-                            <button class="btn btn--secondary" type="submit">Send on WhatsApp instead</button>
-                        </form>
-                    {% endif %}
-                </li>
-            {% empty %}<li>No messages for this farmer yet.</li>{% endfor %}
-        </ul>
-    </section>
-    <section class="panel panel--flat" id="tools">
-        <h2 class="panel__title">Tool checkouts</h2>
-        <ul class="related-list">
-            {% for checkout in checkouts %}
-                <li><strong>{{ checkout.tool }}</strong> <span>Due {{ checkout.due_back|date:"j M Y" }}</span> <span class="status{% if checkout.is_overdue %} status--late{% endif %}">{% if checkout.returned_at %}Returned{% elif checkout.is_overdue %}Late{% else %}Checked out{% endif %}</span></li>
-            {% empty %}<li>No tools checked out by this farmer yet.</li>{% endfor %}
-        </ul>
-    </section>
+<header class="head">
+    <div>
+        <nav class="crumb" aria-label="Breadcrumb"><a href="{% url 'core:farmers' %}">Farmers</a><span aria-hidden="true">/</span><span>{{ farmer }}</span></nav>
+        <h1 class="h1">{{ farmer }}</h1>
+        <p class="head-sub">{% if farmer.is_sarpanch %}<span>Sarpanch</span>{% endif %}<span>{{ farmer.village }}</span>{% if owed %}<span class="danger-text">Owes {{ owed|inr }}</span>{% else %}<span>No dues</span>{% endif %}</p>
+    </div>
+    <div class="head-actions">
+        {% contact_actions farmer %}
+        <a class="btn" href="{% url 'core:farmer-edit' farmer.pk %}">Edit</a>
+        <a class="btn btn-primary" href="{% url 'bookings:new' %}?farmer={{ farmer.pk }}">{% include "includes/icon_plus.html" %}New booking</a>
+    </div>
+</header>
+
+<div class="cols">
+    <div class="col-main">
+        <section aria-labelledby="fb-h">
+            <div class="sec-head"><h2 id="fb-h" class="h2">Bookings</h2></div>
+            {% if bookings %}
+                <div class="tbox">
+                    <table class="t stack">
+                        <thead><tr><th scope="col">Machine type</th><th scope="col">Dates</th><th scope="col" class="r">Area</th><th scope="col">Status</th></tr></thead>
+                        <tbody>
+                            {% for booking in bookings %}
+                                <tr>
+                                    <th scope="row" data-label=""><a class="row-link" href="{% url 'bookings:detail' booking.pk %}">{{ booking.machine_type }}</a></th>
+                                    <td data-label="Dates">{{ booking|date_range }}</td>
+                                    <td data-label="Area" class="r">{{ booking.area_acres|floatformat:"-2" }} ac</td>
+                                    <td data-label="Status">{% include "includes/booking_status.html" %}</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}<p class="empty">No bookings for this farmer yet.</p>{% endif %}
+        </section>
+
+        <section aria-labelledby="fbl-h">
+            <div class="sec-head"><h2 id="fbl-h" class="h2">Bills</h2></div>
+            <ul class="rows">
+                {% for bill in bills %}
+                    <li class="row{% if bill.overdue %} is-overdue{% endif %}"><a class="row-link row-main" href="{% url 'billing:detail' bill.pk %}">{{ bill.number }}</a><span>{{ bill.outstanding|inr }} balance</span>{% include "includes/bill_status.html" %}</li>
+                {% empty %}<li class="empty">No bills for this farmer yet.</li>{% endfor %}
+            </ul>
+        </section>
+
+        <section aria-labelledby="msg-h">
+            <div class="sec-head"><h2 id="msg-h" class="h2">Messages</h2></div>
+            <ul class="rows">
+                {% for log in message_history %}
+                    <li class="row">
+                        <span class="row-main">{{ log.label }}<span class="sub"><time datetime="{{ log.created_at|date:'c' }}">{{ log.created_at|date:"j M Y, H:i" }}</time> · {{ log.get_channel_display }}</span></span>
+                        {% with status=log|notification_status %}<span class="status"><span class="dot s-{{ status.1|default:'idle' }}" aria-hidden="true"></span>{{ status.0 }}</span>{% endwith %}
+                        {% if log.whatsapp_action %}
+                            <form method="post" action="{{ log.whatsapp_action }}">{% csrf_token %}<button class="btn" type="submit">Send on WhatsApp instead</button></form>
+                        {% endif %}
+                    </li>
+                {% empty %}<li class="empty">No messages for this farmer yet.</li>{% endfor %}
+            </ul>
+        </section>
+    </div>
+
+    <aside class="col-side">
+        <section aria-labelledby="fd-h">
+            <div class="sec-head"><h2 id="fd-h" class="h2">Farmer details</h2></div>
+            <dl class="dl">
+                <dt>Phone</dt><dd>{{ farmer.phone }}</dd>
+                <dt>Village</dt><dd>{{ farmer.village }}</dd>
+                <dt>Language</dt><dd>{{ farmer.get_preferred_language_display }}</dd>
+                <dt>Telegram</dt><dd>{{ farmer.telegram_chat_id|yesno:"Linked,Not linked" }}</dd>
+                {% if farmer.is_sarpanch %}<dt>Village role</dt><dd>Sarpanch</dd>{% endif %}
+                <dt>Total owed</dt><dd class="total">{{ owed|inr }}</dd>
+            </dl>
+        </section>
+        <section id="tools" aria-labelledby="tools-h">
+            <div class="sec-head"><h2 id="tools-h" class="h2">Tools out</h2></div>
+            <ul class="rows">
+                {% for checkout in checkouts %}
+                    <li class="row"><span class="row-main">{{ checkout.tool }}<span class="sub">Due back {{ checkout.due_back|date:"j M" }}</span></span><span class="status"><span class="dot {% if checkout.returned_at %}s-ok{% elif checkout.is_overdue %}s-danger{% else %}s-warn{% endif %}" aria-hidden="true"></span>{% if checkout.returned_at %}Returned{% elif checkout.is_overdue %}Late{% else %}Checked out{% endif %}</span></li>
+                {% empty %}<li class="empty">No tools checked out by this farmer yet.</li>{% endfor %}
+            </ul>
+        </section>
+    </aside>
 </div>
 {% endblock %}

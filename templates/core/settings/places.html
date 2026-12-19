@@ -1,76 +1,36 @@
 {% extends "base.html" %}
 {% block title %}{{ heading }} | KhetSaathi{% endblock %}
 {% block content %}
-<div class="page-stack">
-    {% include "includes/page_header.html" %}
-    <section class="panel" aria-label="Districts">
-        <h2 class="panel__title">Districts</h2>
-        {% if districts %}
-            <table class="data-table">
-                <thead>
-                    <tr>
-                        <th scope="col">District</th>
-                        <th scope="col" class="data-table__number">1 bigha in acres</th>
-                        <th scope="col" class="data-table__number">Villages</th>
-                        <th scope="col">Actions</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for district in districts %}
-                        <tr>
-                            <td data-label="District"><a href="{% url 'settings:district-edit' district.pk %}">{{ district.name }}</a></td>
-                            <td data-label="1 bigha in acres" class="data-table__number">{{ district.bigha_to_acre|floatformat:"-4" }}</td>
-                            <td data-label="Villages" class="data-table__number">{{ district.village_set.all|length }}</td>
-                            <td data-label="Actions">
-                                <div class="settings-row-actions">
-                                    <a class="btn btn--action" href="{% url 'settings:district-edit' district.pk %}">Edit</a>
-                                    <a class="btn btn--action" href="{% url 'settings:village-new' %}?district={{ district.pk }}">Add village</a>
-                                </div>
-                            </td>
-                        </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        {% else %}
-            {% include "includes/empty_results.html" %}
-        {% endif %}
-    </section>
-
-    {% for district in districts %}
-        <section class="panel panel--flat">
-            <div class="settings-section-header">
-                <h2 class="panel__title">{{ district.name }} villages</h2>
-                <a class="btn btn--secondary" href="{% url 'settings:village-new' %}?district={{ district.pk }}">Add village</a>
-            </div>
-            {% with villages=district.village_set.all %}
-                {% if villages %}
-                    <table class="data-table">
-                        <thead>
-                            <tr>
-                                <th scope="col">Village</th>
-                                <th scope="col" class="data-table__number">Latitude</th>
-                                <th scope="col" class="data-table__number">Longitude</th>
-                                <th scope="col">Action</th>
-                            </tr>
-                        </thead>
+{% include "includes/page_header.html" %}
+{% for district in districts %}
+    <section aria-labelledby="district-{{ district.pk }}">
+        <div class="sec-head">
+            <h2 class="h2" id="district-{{ district.pk }}">{{ district.name }} <span class="sub">1 bigha = {{ district.bigha_to_acre|floatformat:"-4" }} acre</span></h2>
+            <span class="actions"><a class="link" href="{% url 'settings:district-edit' district.pk %}">Edit district</a><a class="btn" href="{% url 'settings:village-new' %}?district={{ district.pk }}">Add village</a></span>
+        </div>
+        {% with villages=district.village_set.all %}
+            {% if villages %}
+                <div class="tbox">
+                    <table class="t stack">
+                        <thead><tr><th scope="col">Village</th><th scope="col" class="r">Latitude</th><th scope="col" class="r">Longitude</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
                         <tbody>
                             {% for village in villages %}
                                 <tr>
-                                    <td data-label="Village"><a href="{% url 'settings:village-edit' village.pk %}">{{ village.name }}</a></td>
-                                    <td data-label="Latitude" class="data-table__number">{{ village.lat|default:"—" }}</td>
-                                    <td data-label="Longitude" class="data-table__number">{{ village.lng|default:"—" }}</td>
-                                    <td data-label="Action"><a class="btn btn--action" href="{% url 'settings:village-edit' village.pk %}">Edit</a></td>
+                                    <th scope="row" data-label=""><a class="row-link" href="{% url 'settings:village-edit' village.pk %}">{{ village.name }}</a></th>
+                                    <td data-label="Latitude" class="r">{{ village.lat|default:"—" }}</td>
+                                    <td data-label="Longitude" class="r">{{ village.lng|default:"—" }}</td>
+                                    <td class="actions"><a class="link" href="{% url 'settings:village-edit' village.pk %}">Edit</a></td>
                                 </tr>
                             {% endfor %}
                         </tbody>
                     </table>
-                {% else %}
-                    <p class="panel__note">No villages in {{ district.name }} yet.</p>
-                {% endif %}
-            {% endwith %}
-        </section>
-    {% endfor %}
-
-    <p><a class="btn btn--action" href="{% url 'settings:home' %}">Back to Settings</a></p>
-</div>
+                </div>
+            {% else %}
+                <p class="muted">No villages in {{ district.name }} yet.</p>
+            {% endif %}
+        {% endwith %}
+    </section>
+{% empty %}
+    {% include "includes/empty_results.html" %}
+{% endfor %}
 {% endblock %}

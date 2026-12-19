@@ -1,19 +1,21 @@
-<section id="results" class="panel" aria-label="Machine results" aria-live="polite">
+<section id="results" aria-label="Machines" aria-live="polite">
+    {% include "includes/result_count.html" with noun="machine" %}
     {% if page.object_list %}
-        <table class="data-table data-table--compact">
-            <caption>Machine fleet</caption>
-            <thead><tr><th scope="col">Machine</th><th scope="col">Status</th><th scope="col">Service meter</th><th scope="col" class="data-table__number">Engine hours</th></tr></thead>
-            <tbody>
-                {% for row in page %}
-                    <tr>
-                        <td class="data-table__primary"><a href="{% url 'core:machine-detail' row.machine.pk %}">{{ row.machine }}</a><span class="panel__secondary data-table__desktop">{{ row.machine.machine_type }}</span></td>
-                        <td class="data-table__status">{% include "includes/machine_status.html" %}</td>
-                        <td class="data-table__desktop">{% include "core/service_meter.html" %}</td>
-                        <td class="data-table__number data-table__facts"><span class="data-table__mobile">{{ row.machine.machine_type }}, </span>{{ row.machine.engine_hours|floatformat:"-2" }} h</td>
-                    </tr>
-                {% endfor %}
-            </tbody>
-        </table>
+        <div class="tbox">
+            <table class="t stack">
+                <thead><tr><th scope="col">Machine</th><th scope="col">Status</th><th scope="col">Service</th><th scope="col" class="r">Engine hours</th></tr></thead>
+                <tbody>
+                    {% for row in page %}
+                        <tr>
+                            <th scope="row" data-label=""><a class="row-link" href="{% url 'core:machine-detail' row.machine.pk %}">{{ row.machine }}</a><span class="sub">{{ row.machine.machine_type }}</span></th>
+                            <td data-label="Status">{% include "includes/machine_status.html" %}</td>
+                            <td data-label="Service">{% include "core/service_meter.html" %}</td>
+                            <td data-label="Engine hours" class="r">{{ row.machine.engine_hours|floatformat:"-2" }} h</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
         {% include "includes/pagination.html" %}
     {% else %}{% include "includes/empty_results.html" %}{% endif %}
 </section>

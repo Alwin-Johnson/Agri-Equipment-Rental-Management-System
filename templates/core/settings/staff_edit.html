@@ -1,50 +1,34 @@
 {% extends "base.html" %}
 {% block title %}{{ heading }} | KhetSaathi{% endblock %}
 {% block content %}
-<div class="page-stack">
-    {% include "includes/page_header.html" %}
-    <section class="panel">
-        <dl class="detail-grid">
-            <div><dt>Username</dt><dd>{{ target_user.username }}</dd></div>
-            <div><dt>Role</dt><dd>{{ role_label }}</dd></div>
-            <div>
-                <dt>Status</dt>
-                <dd>
-                    <span class="status{% if target_user.is_active %} status--leaf{% endif %}">
-                        {% if target_user.is_active %}Active{% else %}Inactive{% endif %}
-                    </span>
-                </dd>
-            </div>
-            <div><dt>Last sign-in</dt><dd>{{ target_user.last_login|date:"j M Y, g:i A"|default:"Never" }}</dd></div>
-        </dl>
-        {% if is_superuser_readonly %}
-            <p class="panel__note">Managed in raw records.</p>
-            <div class="form-actions">
-                {% if user.is_staff %}
-                    <a class="btn btn--secondary" href="{% url 'admin:auth_user_change' target_user.pk %}">Open in raw records</a>
-                {% endif %}
-                <a class="btn btn--action" href="{{ cancel_url }}">Back to staff logins</a>
-            </div>
-        {% else %}
-            <form method="post">
-                {% csrf_token %}
-                <input type="hidden" name="action" value="details">
-                {% include "includes/fields.html" %}
-                {% include "includes/form_actions.html" %}
-            </form>
-        {% endif %}
+{% include "includes/page_header.html" with crumb_url=cancel_url crumb_label="Staff logins" %}
+<dl class="dl form">
+    <dt>Username</dt><dd>{{ target_user.username }}</dd>
+    <dt>Role</dt><dd>{{ role_label }}</dd>
+    <dt>Status</dt><dd><span class="status"><span class="dot s-{{ target_user.is_active|yesno:'active,idle' }}" aria-hidden="true"></span>{{ target_user.is_active|yesno:"Active,Inactive" }}</span></dd>
+    <dt>Last sign-in</dt><dd>{{ target_user.last_login|date:"j M Y, H:i"|default:"Never" }}</dd>
+</dl>
+{% if is_superuser_readonly %}
+    <p class="note">Managed in raw records.</p>
+    <div class="form-foot">
+        {% if user.is_staff %}<a class="btn" href="{% url 'admin:auth_user_change' target_user.pk %}">Open in raw records</a>{% endif %}
+        <a class="btn" href="{{ cancel_url }}">Back to staff logins</a>
+    </div>
+{% else %}
+    <form class="form" method="post">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="details">
+        {% include "includes/fields.html" %}
+        {% include "includes/form_actions.html" %}
+    </form>
+    <section class="form" id="password" aria-labelledby="password-h">
+        <div class="sec-head"><h2 class="h2" id="password-h">Set a new password</h2></div>
+        <form method="post" action="#password">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="password">
+            {% include "includes/fields.html" with form=password_form %}
+            {% include "includes/form_actions.html" with save_label="Set password" cancel_url="" %}
+        </form>
     </section>
-
-    {% if not is_superuser_readonly %}
-        <section class="panel panel--flat" id="password">
-            <h2 class="panel__title">Set a new password</h2>
-            <form method="post" action="#password">
-                {% csrf_token %}
-                <input type="hidden" name="action" value="password">
-                {% include "includes/fields.html" with form=password_form %}
-                {% include "includes/form_actions.html" with save_label="Set password" cancel_url="" %}
-            </form>
-        </section>
-    {% endif %}
-</div>
+{% endif %}
 {% endblock %}
