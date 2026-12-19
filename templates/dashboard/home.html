@@ -29,7 +29,9 @@
                             </span>
                             <span>{% if done %}<span class="visually-hidden">Done. </span>{% endif %}{{ sentence }}</span>
                         </div>
-                        <a class="btn btn--action checklist__action" href="{{ url }}">{{ action }}</a>
+                        {% if action != "All records" or office_role == "Owner" and user.is_staff %}
+                            <a class="btn btn--action checklist__action" href="{{ url }}">{{ action }}</a>
+                        {% endif %}
                     </li>
                 {% endfor %}
             </ol>
