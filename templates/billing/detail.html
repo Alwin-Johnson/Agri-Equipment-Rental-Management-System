@@ -7,23 +7,40 @@
         <nav class="crumb" aria-label="Breadcrumb"><a href="{% url 'billing:list' %}">Money</a><span aria-hidden="true">/</span><span>{{ bill.number }}</span></nav>
         <h1 class="h1">{{ bill.number }}</h1>
         <p class="head-sub">
-            {% if overdue %}<span class="status"><span class="dot s-overdue" aria-hidden="true"></span>Overdue</span>{% else %}{% include "includes/bill_status.html" %}{% endif %}
+            {% if overdue and not bill.disputed %}<span class="status"><span class="dot s-overdue" aria-hidden="true"></span>Overdue</span>{% else %}{% include "includes/bill_status.html" %}{% endif %}
             {% if bill.status == "PAID" %}<span>Paid in full</span>{% elif form %}<span{% if overdue %} class="danger-text"{% endif %}>{{ bill.outstanding|inr }} still to pay, due {{ bill.due_date|date:"j M" }}</span>{% endif %}
         </p>
     </div>
     <div class="head-actions">
-        {% if can_collect %}
+        {% if can_remind %}
             <form method="post" action="{% url 'billing:remind' bill.pk %}">{% csrf_token %}<button class="btn" type="submit">Send reminder</button></form>
             {% if can_use_fallback %}
                 <form method="post" action="{% url 'billing:remind-whatsapp' bill.pk %}">{% csrf_token %}<button class="btn" type="submit">Send on WhatsApp instead</button></form>
             {% endif %}
         {% endif %}
-        {% if form %}<button type="button" class="btn btn-primary" onclick="document.getElementById('payment-dialog').showModal()">Record payment</button>{% endif %}
+        {% if form %}<button type="button" class="btn{% if not dispute_form %} btn-primary{% endif %}" onclick="document.getElementById('payment-dialog').showModal()">Record payment</button>{% endif %}
+        {% if dispute_form %}<button type="button" class="btn btn-primary" onclick="document.getElementById('dispute-dialog').showModal()">Resolve dispute</button>{% endif %}
     </div>
 </header>
 
 <div class="cols">
     <div class="col-main">
+        {% if dispute_job %}
+            <section aria-labelledby="dispute-h" class="stack-sm">
+                <div class="sec-head"><h2 id="dispute-h" class="h2">{% if bill.disputed %}Farmer disputed this job{% else %}Dispute resolved{% endif %}</h2></div>
+                {% if bill.disputed %}
+                    <p class="note note-danger">{{ bill.farmer.name }} tapped “Nahi”{% if dispute_job.confirmed_at %} on {{ dispute_job.confirmed_at|date:"j M, H:i" }}{% endif %}. Call them, check the readings with the operator, then resolve it. Reminders are paused until then.</p>
+                {% else %}
+                    <p class="note note-info">Resolved {{ bill.dispute_resolved_at|date:"j M Y, H:i" }}: {{ bill.dispute_note }}</p>
+                {% endif %}
+                <dl class="dl">
+                    {% with operator=dispute_job.assignment.operator %}<dt>Operator</dt><dd>{{ operator }}<span class="sub"><a class="link" href="tel:{{ operator.phone }}">{{ operator.phone }}</a></span></dd>{% endwith %}
+                    <dt>Hour meter</dt><dd>{% if dispute_job.hours_worked is not None %}{{ dispute_job.start_hour_meter|floatformat:"-2" }} → {{ dispute_job.end_hour_meter|floatformat:"-2" }} ({{ dispute_job.hours_worked|floatformat:"-2" }} hours){% else %}—{% endif %}</dd>
+                    <dt>Acres covered</dt><dd>{{ dispute_job.acres_covered|floatformat:"-2"|default:"—" }}</dd>
+                    <dt>Meter photos</dt><dd>{% if dispute_job.start_photo or dispute_job.end_photo %}{% if dispute_job.start_photo %}<a class="link" href="{{ dispute_job.start_photo.url }}">Start</a>{% endif %}{% if dispute_job.start_photo and dispute_job.end_photo %} · {% endif %}{% if dispute_job.end_photo %}<a class="link" href="{{ dispute_job.end_photo.url }}">End</a>{% endif %}{% else %}None, readings were typed{% endif %}</dd>
+                </dl>
+            </section>
+        {% endif %}
         <section aria-labelledby="lines-h">
             <div class="sec-head"><h2 id="lines-h" class="h2">Bill lines</h2></div>
             <div class="tbox">
@@ -102,5 +119,10 @@
         </form>
     </dialog>
     {% if form.errors %}<script>document.getElementById("payment-dialog").showModal();</script>{% endif %}
+{% endif %}
+{% if dispute_form %}
+    {% url 'billing:resolve-dispute' bill.pk as resolve_url %}
+    {% include "includes/form_dialog.html" with id="dispute-dialog" action=resolve_url title="Resolve dispute" text="Change what is billed if the farmer was right, or keep it. The farmer gets a message with the final amount." dialog_form=dispute_form save_label="Resolve and tell farmer" %}
+    {% if dispute_form.errors %}<script>document.getElementById("dispute-dialog").showModal();</script>{% endif %}
 {% endif %}
 {% endblock %}

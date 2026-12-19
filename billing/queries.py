@@ -1,13 +1,20 @@
 from collections import defaultdict
 from decimal import Decimal
 
-from django.db.models import DecimalField, ExpressionWrapper, F, OuterRef, Subquery, Sum, Value
+from django.db.models import DecimalField, Exists, ExpressionWrapper, F, OuterRef, Q, Subquery, Sum, Value
 from django.db.models.functions import Coalesce
 
+from operations.models import Job
 from .models import Bill, BillLine, Payment
 
 
 UNPAID = (Bill.Status.ISSUED, Bill.Status.PARTLY_PAID)
+
+
+def in_dispute():
+    """Bills whose farmer tapped "Nahi" on a job and the office hasn't settled it yet."""
+    disputed = BillLine.objects.filter(bill_id=OuterRef("pk"), job__farmer_confirmation=Job.FarmerConfirmation.DISPUTED)
+    return Q(Exists(disputed), dispute_resolved_at__isnull=True)
 
 
 def with_balances(queryset):

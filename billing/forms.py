@@ -13,6 +13,26 @@ class BillFilters(forms.Form):
     q = forms.CharField(label="Search", required=False, widget=forms.TextInput(attrs={"type": "search", "placeholder": "Name or phone"}))
 
 
+class DisputeForm(forms.Form):
+    quantity = forms.DecimalField(min_value=0, max_digits=8, decimal_places=2)
+    note = forms.CharField(
+        label="What was agreed", widget=forms.Textarea(attrs={"rows": 3}),
+        help_text="For example: farmer and operator agree it was 2.5 hours.",
+    )
+
+    def __init__(self, *args, line, paid, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.line, self.paid = line, paid
+        self.fields["quantity"].label = f"{line.get_unit_display()}s to bill"
+        self.fields["quantity"].help_text = f"Billed now: {line.quantity.normalize():f}. Keep it to leave the bill as it is."
+
+    def clean_quantity(self):
+        quantity = self.cleaned_data["quantity"]
+        if quantity * self.line.rate < self.paid:
+            raise forms.ValidationError(f"₹{self.paid:.2f} is already paid, so the bill can't be less than that.")
+        return quantity
+
+
 class PaymentForm(forms.ModelForm):
     class Meta:
         model = Payment

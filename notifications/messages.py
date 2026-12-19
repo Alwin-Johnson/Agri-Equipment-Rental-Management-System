@@ -41,6 +41,18 @@ def bill_reminder(bill, balance, vpa):
     return text + " धन्यवाद – धरती एग्री रेंटल्स"
 
 
+def dispute_resolved(bill, total, balance):
+    if bill.farmer.preferred_language == "en":
+        return (
+            f"Hello {bill.farmer.name}, we have looked into your complaint about bill {bill.number}. "
+            f"The bill is now ₹{total:.2f}, with ₹{balance:.2f} left to pay. – Dharti Agri Rentals"
+        )
+    return (
+        f"नमस्ते {bill.farmer.name} जी, बिल {bill.number} पर आपकी शिकायत देख ली गई है। "
+        f"अब बिल ₹{total:.2f} का है, ₹{balance:.2f} बाकी हैं। – धरती एग्री रेंटल्स"
+    )
+
+
 def booking_changed(booking, assignment):
     start = timezone.localtime(assignment.slot.lower)
     end = timezone.localtime(assignment.slot.upper)

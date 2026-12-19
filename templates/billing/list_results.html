@@ -21,7 +21,7 @@
                             <td data-label="Balance" class="r"><strong>{{ bill.outstanding|inr }}</strong></td>
                             <td data-label="Status">{% include "includes/bill_status.html" %}</td>
                             <td data-label="" class="actions">
-                                {% if bill.can_collect %}
+                                {% if bill.can_collect and not bill.disputed %}
                                     <form method="post" action="{% url 'billing:remind' bill.pk %}">
                                         {% csrf_token %}
                                         <button class="link-btn" type="submit" aria-label="Remind {{ bill.farmer }} about bill {{ bill.number }}">Remind</button>

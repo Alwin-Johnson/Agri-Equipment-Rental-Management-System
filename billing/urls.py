@@ -10,4 +10,5 @@ urlpatterns = [
     path("bills/<int:pk>/", views.bill_detail, name="detail"),
     path("bills/<int:pk>/remind/whatsapp/", views.remind_whatsapp, name="remind-whatsapp"),
     path("bills/<int:pk>/remind/", views.remind, name="remind"),
+    path("bills/<int:pk>/dispute/", views.resolve_dispute, name="resolve-dispute"),
 ]

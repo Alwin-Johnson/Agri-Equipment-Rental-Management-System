@@ -10,14 +10,15 @@ from django.views.decorators.http import require_http_methods, require_POST, req
 from config.page_views import list_page
 from core.roles import staff_required
 from dashboard.templatetags.ks import inr
-from notifications.messages import bill_reminder, normalize_phone, whatsapp_url
+from notifications.messages import bill_reminder, dispute_resolved, normalize_phone, whatsapp_url
 from notifications.models import NotificationLog
 from notifications.presentation import is_whatsapp_handoff
 from notifications.reminders import due_reminder_count, run_due_reminders
 from notifications.service import bill_handoff, notify
-from .forms import BillFilters, PaymentForm
+from operations.models import Job
+from .forms import BillFilters, DisputeForm, PaymentForm
 from .models import Bill
-from .queries import UNPAID, collection_summary, with_balances
+from .queries import UNPAID, collection_summary, in_dispute, with_balances
 from .upi import payment_qr
 
 
@@ -44,7 +45,7 @@ def bills(request):
     if term := data.get("q"):
         queryset = queryset.filter(Q(farmer__name__icontains=term) | Q(farmer__phone__icontains=term))
     can_collect = Q(status__in=UNPAID, outstanding__gt=0)
-    queryset = queryset.annotate(can_collect=can_collect, overdue=can_collect & Q(due_date__lt=today))
+    queryset = queryset.annotate(can_collect=can_collect, overdue=can_collect & Q(due_date__lt=today), disputed=in_dispute())
     empty_message = "No bills match these filters." if Bill.objects.exists() else "Bills appear here once jobs are billed."
     partial = request.headers.get("HX-Request") == "true" and not request.headers.get("HX-History-Restore-Request")
     return list_page(
@@ -55,30 +56,74 @@ def bills(request):
     )
 
 
+def disputed_line(bill):
+    # ponytail: one job per bill today; with combined bills, pick the line from the dispute form.
+    return bill.lines.filter(job__farmer_confirmation=Job.FarmerConfirmation.DISPUTED).select_related("job__assignment__operator").first()
+
+
 @staff_required
 @require_http_methods(["GET", "POST"])
 def bill_detail(request, pk):
-    if request.method == "POST":
-        with transaction.atomic():
-            bill = get_object_or_404(Bill.objects.select_for_update(), pk=pk)
-            balance = bill.balance
-            if bill.status not in UNPAID or balance <= 0:
-                return redirect("billing:detail", pk=pk)
-            form = PaymentForm(request.POST, balance=balance)
-            if form.is_valid():
-                payment = form.save(commit=False)
-                payment.bill = bill
-                payment.save()
-                bill.status = Bill.Status.PAID if payment.amount == balance else Bill.Status.PARTLY_PAID
-                bill.save(update_fields=["status"])
-                messages.success(request, f"Payment of {inr(payment.amount)} recorded for {bill.number}.")
-                return redirect("billing:detail", pk=pk)
-    else:
-        form = None
-    bill = get_object_or_404(with_balances(Bill.objects.select_related("farmer__village")), pk=pk)
+    if request.method == "GET":
+        return detail_page(request, pk)
+    with transaction.atomic():
+        bill = get_object_or_404(Bill.objects.select_for_update(), pk=pk)
+        balance = bill.balance
+        if bill.status not in UNPAID or balance <= 0:
+            return redirect("billing:detail", pk=pk)
+        form = PaymentForm(request.POST, balance=balance)
+        if form.is_valid():
+            payment = form.save(commit=False)
+            payment.bill = bill
+            payment.save()
+            bill.status = Bill.Status.PAID if payment.amount == balance else Bill.Status.PARTLY_PAID
+            bill.save(update_fields=["status"])
+            messages.success(request, f"Payment of {inr(payment.amount)} recorded for {bill.number}.")
+            return redirect("billing:detail", pk=pk)
+    return detail_page(request, pk, form=form)
+
+
+@staff_required
+@require_POST
+def resolve_dispute(request, pk):
+    with transaction.atomic():
+        bill = Bill.objects.select_for_update().filter(in_dispute(), pk=pk).first()
+        if bill is None:
+            return redirect("billing:detail", pk=pk)
+        line = disputed_line(bill)
+        paid = bill.amount_paid
+        form = DisputeForm(request.POST, line=line, paid=paid)
+        if form.is_valid():
+            line.quantity = form.cleaned_data["quantity"]
+            line.save()
+            total = bill.total
+            if total == paid:
+                bill.status = Bill.Status.PAID if paid else Bill.Status.CANCELLED
+            else:
+                bill.status = Bill.Status.PARTLY_PAID if paid else Bill.Status.ISSUED
+            bill.dispute_note = form.cleaned_data["note"]
+            bill.dispute_resolved_at = timezone.now()
+            bill.save(update_fields=["status", "dispute_note", "dispute_resolved_at"])
+            text = dispute_resolved(bill, total, total - paid)
+            transaction.on_commit(lambda: notify(farmer=bill.farmer, template_key=f"dispute_resolved:{bill.pk}", text=text))
+            messages.success(request, f"Dispute on {bill.number} resolved. The bill is now {inr(total)}.")
+            return redirect("billing:detail", pk=pk)
+    return detail_page(request, pk, dispute_form=form)
+
+
+def detail_page(request, pk, form=None, dispute_form=None):
+    bill = get_object_or_404(
+        with_balances(Bill.objects.select_related("farmer__village")).annotate(disputed=in_dispute()), pk=pk,
+    )
     can_collect = bill.status in UNPAID and bill.outstanding > 0
     if form is None and can_collect:
         form = PaymentForm(balance=bill.outstanding, initial={"amount": bill.outstanding, "paid_at": timezone.localtime()})
+    dispute_job = None
+    if bill.disputed or bill.dispute_resolved_at:
+        line = disputed_line(bill)
+        dispute_job = line.job if line else None
+        if bill.disputed and dispute_form is None:
+            dispute_form = DisputeForm(line=line, paid=bill.paid_amount, initial={"quantity": line.quantity})
     reminders = NotificationLog.objects.filter(farmer_id=bill.farmer_id).filter(
         Q(template_key=f"bill_reminder:{bill.pk}") | bill_handoff(bill)
     )
@@ -100,8 +145,10 @@ def bill_detail(request, pk):
     return render(request, "billing/detail.html", {
         "bill": bill, "form": form, "lines": bill.lines.select_related("job__assignment"),
         "payments": bill.payments.all(), "can_collect": can_collect,
+        "can_remind": can_collect and not bill.disputed,
+        "dispute_form": dispute_form, "dispute_job": dispute_job,
         "can_use_fallback": (
-            can_collect and latest_attempt and latest_attempt.status in (NotificationLog.Status.NO_CHANNEL, NotificationLog.Status.FAILED)
+            can_collect and not bill.disputed and latest_attempt and latest_attempt.status in (NotificationLog.Status.NO_CHANNEL, NotificationLog.Status.FAILED)
             and normalize_phone(bill.farmer.phone)
         ),
         "last_reminder": last_reminder, "last_reminder_label": last_reminder_label, "upi_vpa": settings.UPI_VPA,
@@ -131,7 +178,7 @@ def remind(request, pk):
     with transaction.atomic():
         bill = get_object_or_404(Bill.objects.select_for_update(), pk=pk)
         balance = bill.balance
-        if bill.status not in UNPAID or balance <= 0:
+        if bill.status not in UNPAID or balance <= 0 or Bill.objects.filter(in_dispute(), pk=pk).exists():
             return redirect("billing:detail", pk=pk)
         text = bill_reminder(bill, balance, settings.UPI_VPA)
         transaction.on_commit(lambda: send_bill_reminder(request, bill, text))
@@ -144,7 +191,7 @@ def remind_whatsapp(request, pk):
     with transaction.atomic():
         bill = get_object_or_404(Bill.objects.select_for_update(), pk=pk)
         balance = bill.balance
-        if bill.status not in UNPAID or balance <= 0:
+        if bill.status not in UNPAID or balance <= 0 or Bill.objects.filter(in_dispute(), pk=pk).exists():
             return redirect("billing:detail", pk=pk)
         text = bill_reminder(bill, balance, settings.UPI_VPA)
         url = whatsapp_url(bill.farmer.phone, text)

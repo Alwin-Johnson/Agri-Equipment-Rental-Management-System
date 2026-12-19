@@ -20,6 +20,9 @@ class Bill(models.Model):
     due_date = models.DateField()
     pay_after_mandi = models.BooleanField(default=False)
     status = models.CharField(max_length=11, choices=Status, default=Status.DRAFT)
+    # The farmer's "Nahi" stays on the job as the operator logged it; how the office settled it lives here.
+    dispute_resolved_at = models.DateTimeField(null=True, blank=True)
+    dispute_note = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
