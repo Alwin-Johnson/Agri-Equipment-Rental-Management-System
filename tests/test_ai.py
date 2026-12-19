@@ -30,7 +30,7 @@ def test_both_fail_raises_and_caches_nothing():
 
 def test_voice_draft_keeps_real_values_and_drops_made_up_ones(machine_type, village):
     gemini_says = {
-        "machine_type_code": machine_type.code, "area_value": 12, "area_unit": "BIGHA",
+        "machine_type_code": machine_type.code, "area_value": "12", "area_unit": "BIGHA",
         "village_name": "Simrol", "preferred_from": "2026-12-20", "preferred_to": "kal",
         "raw_message": "कल मेरे 12 बीघा में सीड ड्रिल चाहिए",
     }
@@ -43,6 +43,8 @@ def test_voice_draft_keeps_real_values_and_drops_made_up_ones(machine_type, vill
     made_up = dict(gemini_says)
     made_up["machine_type_code"] = "jet-ski"
     made_up["area_unit"] = "HECTARE"
+    made_up["area_value"] = "baarah"
     with patch.object(ai, "ask_gemini", return_value=made_up):
         draft = ai.voice_to_booking(b"other voice")
     assert draft["machine_type_code"] is None and draft["area_unit"] is None
+    assert draft["area_value"] is None
