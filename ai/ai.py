@@ -208,7 +208,7 @@ def save_cache(kind, data, result):
 
 def ask_gemini(prompt, data, mime_type, schema):
     client = genai.Client(
-        api_key=os.environ["GEMINI_API_KEY"],
+        api_key=os.environ["GEMINI_API_KEY"].strip(),  # a stray space in .env breaks the request
         http_options=types.HttpOptions(timeout=TIMEOUT_SECONDS * 1000),
     )
     response = client.models.generate_content(
@@ -222,7 +222,7 @@ def ask_gemini(prompt, data, mime_type, schema):
 
 
 def groq_client():
-    return Groq(api_key=os.environ["GROQ_API_KEY"], timeout=TIMEOUT_SECONDS, max_retries=1)
+    return Groq(api_key=os.environ["GROQ_API_KEY"].strip(), timeout=TIMEOUT_SECONDS, max_retries=1)
 
 
 def groq_voice(prompt, audio):
