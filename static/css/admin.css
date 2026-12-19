@@ -57,10 +57,10 @@
 html:root, html[data-theme] {
     --font-family-primary: "Mukta", system-ui, sans-serif;
     --primary: #2F6B3A;
-    --header-bg: #2F6B3A;
-    --header-color: #fff;
-    --header-branding-color: #fff;
-    --header-link-color: #fff;
+    --header-bg: #fff;
+    --header-color: #3A2A1E;
+    --header-branding-color: #3A2A1E;
+    --header-link-color: #2F6B3A;
     --breadcrumbs-bg: #2F6B3A;
     --breadcrumbs-fg: #fff;
     --breadcrumbs-link-fg: #fff;
@@ -80,4 +80,41 @@ html[data-theme="dark"] {
         --link-selected-fg: #a7d6ab;
     }
 }
-#site-name { font-weight: 800; }
+#header {
+    border-bottom: 1px solid rgb(58 42 30 / 10%);
+}
+#branding {
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 16px;
+}
+#site-name {
+    font-weight: 800;
+}
+#site-name a {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 8px;
+}
+#site-name a:link,
+#site-name a:visited {
+    color: #3A2A1E;
+}
+.admin-brand__subtitle {
+    color: rgb(58 42 30 / 75%);
+    font-size: 0.875rem;
+    font-weight: 600;
+}
+#user-tools a,
+#logout-form button {
+    border-bottom-color: rgb(47 107 58 / 35%);
+}
+.admin-back-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 4px;
+}
