@@ -10,6 +10,7 @@ urlpatterns = [
     path("acres-preview/", views.acres_preview, name="acres-preview"),
     path("farmer-options/", views.farmer_options, name="farmer-options"),
     path("rain/", rain_views.rainfall, name="rain"),
+    path("rain/fetch/", rain_views.fetch_latest_rain, name="rain-fetch"),
     path("schedule-next/", scheduler_views.schedule_next, name="schedule-next"),
     path("groups/", group_views.group_list, name="group-list"),
     path("groups/new/", group_views.group_edit, name="group-new"),
