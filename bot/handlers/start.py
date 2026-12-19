@@ -21,15 +21,16 @@ WELCOME_EN = (
     "Send /help for details."
 )
 
-CONTACT_REQUEST_HI = (
-    "खेतसाथी में आपका स्वागत है! अपना खाता खोजने के लिए नीचे दिए गए बटन से "
-    "अपना फ़ोन नंबर साझा करें। खाता न होने पर कृपया किराया स्टाफ़ से संपर्क करें।"
-)
+SHARE_PHONE_HI = "अपना खाता खोजने के लिए नीचे दिए गए बटन पर टैप करके अपना फ़ोन नंबर साझा करें।"
+SHARE_PHONE_EN = "Tap the button below to share your phone number so we can find your account."
 
+CONTACT_REQUEST_HI = (
+    f"खेतसाथी में आपका स्वागत है!\n{SHARE_PHONE_HI}\n{SHARE_PHONE_EN}\n"
+    "खाता न होने पर कृपया किराया स्टाफ़ से संपर्क करें।"
+)
 CONTACT_REQUEST_EN = (
-    "Welcome to KhetSaathi! Share your phone number using the button below "
-    "so we can find your account. If you don't have an account yet, "
-    "please contact our rental staff."
+    f"Welcome to KhetSaathi!\n{SHARE_PHONE_EN}\n{SHARE_PHONE_HI}\n"
+    "If you don't have an account yet, please contact our rental staff."
 )
 
 MENU_PROMPT_HI = "आप क्या करना चाहेंगे?"

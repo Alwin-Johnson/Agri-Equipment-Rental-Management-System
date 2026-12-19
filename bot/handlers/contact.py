@@ -9,8 +9,8 @@ from bot.language import pick
 from bot.services import identity
 from core.models import Farmer
 
-NOT_FOUND_HI = "इस फ़ोन नंबर से कोई खाता नहीं मिला। कृपया किराया स्टाफ़ से संपर्क करें।"
-NOT_FOUND_EN = "No account found for this phone number. Please contact our rental staff."
+NOT_FOUND_HI = "फ़ोन नंबर {phone} से कोई खाता नहीं मिला। कृपया कार्यालय से यह नंबर जोड़ने को कहें।"
+NOT_FOUND_EN = "No account found for phone number {phone}. Please ask the office to add this number."
 
 AMBIGUOUS_HI = (
     "यह फ़ोन नंबर एक से अधिक खातों से मेल खाता है। "
@@ -41,14 +41,14 @@ async def handle_contact(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     language = user.language_code if user else None
 
     # Only the sender's own contact may be linked (blocks forwarded contact cards).
-    if contact.user_id != user.id:
+    if user is None or contact.user_id is None or contact.user_id != user.id:
         await context.bot.send_message(
             chat_id=chat_id, text=pick(language, NOT_OWN_HI, NOT_OWN_EN),
+            reply_markup=share_contact_keyboard(language),
         )
         return
 
-    phone = identity.normalize_phone(contact.phone_number)
-    outcome, record = await identity.link_by_phone(chat_id, phone)
+    outcome, record = await identity.link_by_phone(chat_id, contact.phone_number)
 
     if outcome in (identity.LINKED, identity.ALREADY_LINKED):
         role = "farmer" if isinstance(record, Farmer) else "operator"
@@ -57,7 +57,9 @@ async def handle_contact(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         return
 
     if outcome == identity.NOT_FOUND:
-        text = pick(language, NOT_FOUND_HI, NOT_FOUND_EN)
+        phone = identity.normalize_phone(contact.phone_number)
+        masked_phone = "******" + (phone[-4:] if len(phone) > 4 else "")
+        text = pick(language, NOT_FOUND_HI, NOT_FOUND_EN).format(phone=masked_phone)
     elif outcome == identity.AMBIGUOUS:
         text = pick(language, AMBIGUOUS_HI, AMBIGUOUS_EN)
     else:  # IN_USE
