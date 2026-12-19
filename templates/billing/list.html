@@ -1,0 +1,18 @@
+{% extends "includes/list_page.html" %}
+{% load ks %}
+{% block overview %}
+    <section class="panel">
+        <p class="money-summary num"><strong>{{ money.total|inr }}</strong> to collect from {{ money.farmer_count }} farmer{{ money.farmer_count|pluralize }}. <strong{% if money.overdue %} class="money-summary__overdue"{% endif %}>{{ money.overdue|inr }}</strong> of it is overdue.</p>
+    </section>
+{% endblock %}
+{% block results %}{% include "billing/list_results.html" %}{% endblock %}
+{% block related %}
+    <section class="panel">
+        <h2 class="panel__title">Dues by village</h2>
+        <ul class="village-dues">
+            {% for village, amount in money.villages %}
+                <li class="village-dues__item"><a href="?village={{ village.pk }}">{{ village.name }}</a><span class="village-dues__amount num">{{ amount|inr }}</span></li>
+            {% empty %}<li>No unpaid balances to collect.</li>{% endfor %}
+        </ul>
+    </section>
+{% endblock %}
