@@ -1,3 +1,4 @@
+{% load rain %}
 <section id="results" class="panel" aria-labelledby="booking-results-title" aria-live="polite">
     {% with count=page.paginator.count %}
         <h2 id="booking-results-title" class="panel__title">{{ count }} {% if open_bookings %}open {% endif %}booking{{ count|pluralize }}</h2>
@@ -24,7 +25,7 @@
                             <span class="data-table__mobile">{{ booking.machine_type }}, {{ booking.area_acres|floatformat:2 }} acres, {% if booking.preferred_from == booking.preferred_to %}{{ booking.preferred_from|date:"j M" }}{% elif booking.preferred_from|date:"Ym" == booking.preferred_to|date:"Ym" %}{{ booking.preferred_from|date:"j" }}–{{ booking.preferred_to|date:"j M" }}{% else %}{{ booking.preferred_from|date:"j M" }} – {{ booking.preferred_to|date:"j M" }}{% endif %}</span>
                             <span class="data-table__desktop">{{ booking.preferred_from|date:"j M Y" }} – {{ booking.preferred_to|date:"j M Y" }}</span>
                         </td>
-                        <td class="data-table__status">{% include "includes/booking_status.html" %}</td>
+                        <td class="data-table__status">{% include "includes/booking_status.html" %}{% rain_for booking rain_by_village as rain %}{% if rain.chip %} <span class="status status--haldi">Waiting for rain · {{ rain.mm|floatformat:"-1" }}/{{ rain.threshold|floatformat:"-1" }} mm</span>{% endif %}</td>
                         <td class="data-table__desktop">{{ booking.get_source_display }}</td>
                     </tr>
                 {% endfor %}

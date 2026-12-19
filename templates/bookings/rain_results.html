@@ -1,0 +1,29 @@
+{% load rain %}
+<section id="results" class="panel" aria-labelledby="rain-results-title" aria-live="polite">
+    {% with count=page.paginator.count %}
+        <h2 id="rain-results-title" class="panel__title">{{ count }} village{{ count|pluralize }}</h2>
+    {% endwith %}
+    {% if page.object_list %}
+        <table class="data-table data-table--compact" aria-labelledby="rain-results-title">
+            <thead><tr>
+                <th scope="col">Village</th><th scope="col">District</th>
+                <th scope="col" class="data-table__number">Season rain</th>
+                <th scope="col">Last reading</th><th scope="col">Source</th><th scope="col">Sowing</th>
+            </tr></thead>
+            <tbody>
+                {% for village in page %}
+                    {% village_rain village.pk rain_by_village as rain %}
+                    <tr>
+                        <td class="data-table__primary">{{ village.name }}</td>
+                        <td>{{ village.district.name }}</td>
+                        <td class="data-table__number">{{ rain.mm|floatformat:"-1" }} mm</td>
+                        <td>{% if village.last_date %}{{ village.last_date|date:"j M Y" }}{% else %}No readings{% endif %}</td>
+                        <td>{% if village.last_source == "MANUAL" %}Manual{% elif village.last_source == "API" %}Open-Meteo{% elif village.last_source == "SIMULATED" %}Simulated{% else %}–{% endif %}</td>
+                        <td>{% if rain.ready %}<span class="status status--ready">Ready</span>{% else %}<span class="status status--haldi">Waiting for rain</span>{% endif %}</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% include "includes/pagination.html" %}
+    {% else %}{% include "includes/empty_results.html" %}{% endif %}
+</section>
