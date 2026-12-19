@@ -7,7 +7,7 @@ register = template.Library()
 
 
 @register.filter
-def inr(value):
+def inr(value, minus_sign="-"):
     amount = Decimal(value).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     whole, fraction = f"{abs(amount):.2f}".split(".")
     groups = [whole[-3:]]
@@ -15,7 +15,7 @@ def inr(value):
     while whole:
         groups.append(whole[-2:])
         whole = whole[:-2]
-    sign = "-" if amount < 0 else ""
+    sign = minus_sign if amount < 0 else ""
     cents = f".{fraction}" if fraction != "00" else ""
     return f"{sign}₹{','.join(reversed(groups))}{cents}"
 
