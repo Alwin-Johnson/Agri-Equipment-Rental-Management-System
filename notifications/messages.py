@@ -71,3 +71,21 @@ def job_tomorrow(assignment):
         f"नमस्ते {booking.farmer.name} जी, कल {start:%H:%M} बजे {assignment.machine} आपके खेत "
         f"({booking.village}) पहुँचेगा। ऑपरेटर: {assignment.operator}। – धरती एग्री रेंटल्स"
     )
+
+
+def _fmt_number(value):
+    text = f"{value:.2f}".rstrip("0").rstrip(".")
+    return text or "0"
+
+
+def job_completed(job, bill, vpa=""):
+    booking = job.assignment.booking
+    hours = _fmt_number(job.hours_worked) if job.hours_worked is not None else "0"
+    acres = _fmt_number(job.acres_covered) if job.acres_covered is not None else "0"
+    text = (
+        f"नमस्ते {booking.farmer.name} जी, आपका {booking.machine_type} का काम पूरा हो गया है। "
+        f"घंटे: {hours}, क्षेत्रफल: {acres} एकड़, बिल {bill.number}: ₹{bill.total:.2f}।"
+    )
+    if vpa:
+        text += f" UPI से भुगतान करें: {vpa}।"
+    return text + " कृपया पुष्टि करें। – धरती एग्री रेंटल्स"

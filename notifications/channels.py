@@ -45,18 +45,30 @@ def _post(url, payload, *, headers=None):
 class TelegramChannel(Channel):
     name = "telegram"
 
-    def send(self, chat_id, text):
+    def send(self, chat_id, text, reply_markup=None):
         token = settings.TELEGRAM_BOT_TOKEN
         if not token:
             raise ChannelNotConfigured("Telegram bot token not set")
-        result = _post(f"https://api.telegram.org/bot{token}/sendMessage", {"chat_id": chat_id, "text": text})
+        payload = {"chat_id": chat_id, "text": text}
+        if reply_markup is not None:
+            payload["reply_markup"] = reply_markup
+        result = _post(f"https://api.telegram.org/bot{token}/sendMessage", payload)
         return isinstance(result, dict) and result.get("ok") is True
 
 
 class WhatsAppChannel(Channel):
     name = "whatsapp"
 
-    def send(self, phone, text, *, template_name=None, language="hi", body_parameters=()):
+    def send(
+        self,
+        phone,
+        text,
+        *,
+        template_name=None,
+        language="hi",
+        body_parameters=(),
+        reply_markup=None,
+    ):
         token = settings.WHATSAPP_TOKEN
         phone_id = settings.WHATSAPP_PHONE_NUMBER_ID
         if not token or not phone_id:
