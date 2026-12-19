@@ -17,6 +17,7 @@ from bookings.public_queue import schedule_map_points
 from core.machine_status import machine_row
 from core.models import Farmer, Machine, Operator, Village
 from core.roles import owner_required, staff_required
+from operations.diesel_check import flagged_machines, plain
 from dashboard.templatetags.ks import inr
 from operations.models import Breakdown, SparePart, ToolCheckout
 
@@ -71,6 +72,17 @@ def money_to_collect(today):
         "villages": sorted(villages.items(), key=lambda row: (-row[1], row[0].name, row[0].pk))[:5],
         "overdue_url": reverse("billing:list", query={"overdue": "on"}),
     }
+
+
+def diesel_alert(check):
+    """One line for Needs attention, in the words the office uses."""
+    name = check.machine
+    if check.no_work:
+        return f"Diesel filled but no work recorded: {name} — {plain(check.litres)} L in the last 7 days."
+    return (
+        f"Possible diesel loss: {name} — {plain(check.litres)} L filled, {check.hours.quantize(Decimal('0.1'))} h worked, "
+        f"expected ≤ {plain(check.allowed)} L; {plain(check.excess)} L ({inr(check.excess_cost)}) unexplained (last 7 days)."
+    )
 
 
 def machine_rows_and_alerts(machines):
@@ -129,6 +141,13 @@ def home(request):
             reverse("core:machine-detail", args=[breakdown.machine_id], fragment="breakdowns"),
         ))
         attention_ids.add(breakdown.machine_id)
+
+    for check in flagged_machines(window_days=7):
+        urgent.append((
+            diesel_alert(check), "Open machine",
+            reverse("core:machine-detail", args=[check.machine.pk], fragment="diesel"),
+        ))
+        attention_ids.add(check.machine.pk)
 
     for bill in Bill.objects.filter(in_dispute()).select_related("farmer").order_by("issued_on", "pk"):
         urgent.append((

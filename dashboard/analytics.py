@@ -18,6 +18,7 @@ from billing.queries import in_dispute, with_balances
 from bookings.models import Assignment, Booking
 from bookings.scheduling import CLOSE_HOUR, OPEN_HOUR
 from core.models import Machine, MachineType
+from operations.diesel_check import tolerance
 from operations.models import Breakdown, DieselFill, ServiceLog
 
 from .business import HUNDREDTH, ZERO, day_window, finished_jobs, period_bounds, period_money, totals_by, unpaid_bills
@@ -133,11 +134,20 @@ def machine_rows(window, lines, booked, machines):
             "profit": revenue - diesel_cost - service_cost - operator_pay,
             "hours": hours[pk], "acres": acres[pk], "litres": litres.get(pk, ZERO),
             "litres_per_hour": ratio(litres.get(pk, ZERO), hours[pk]),
+            "norm": machine.machine_type.expected_litres_per_hour,
+            "over_norm": over_norm(ratio(litres.get(pk, ZERO), hours[pk]), machine.machine_type.expected_litres_per_hour),
             "litres_per_acre": ratio(litres.get(pk, ZERO), acres[pk]),
             "breakdowns": count,
             "hours_between_breakdowns": ratio(hours[pk], count) if hours[pk] else None,
         })
     return sorted(rows, key=lambda row: (-row["profit"], row["machine"].name, row["machine"].pk))
+
+
+def over_norm(litres_per_hour, norm):
+    """True when the machine burns more per hour than its norm allows, with the same tolerance as the diesel check."""
+    if litres_per_hour is None or norm is None:
+        return False
+    return litres_per_hour > norm * tolerance()
 
 
 def job_days(job):

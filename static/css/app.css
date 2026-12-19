@@ -315,6 +315,7 @@ input[type="checkbox"], input[type="radio"] { width: 16px; height: 16px; margin:
 .meter-row { display: flex; align-items: center; gap: 12px; min-width: 200px; }
 .meter-row > span:last-child { font-size: 14px; color: var(--muted); white-space: nowrap; }
 .tag { display: inline-block; padding: 0 8px; border-radius: 999px; background: var(--idle-soft); font-size: 13px; }
+.tag-danger { background: var(--danger-soft); color: var(--danger); font-weight: 600; }
 
 /* 10. Segmented control and tabs */
 .seg { display: inline-flex; padding: 3px; border-radius: 10px; background: var(--idle-soft); }
