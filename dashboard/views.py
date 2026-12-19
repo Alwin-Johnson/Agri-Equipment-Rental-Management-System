@@ -80,15 +80,15 @@ def machine_rows_and_alerts(machines):
         interval = machine.machine_type.service_interval_hours
         used_pct = max(0, min(100, (interval - remaining) * 100 / interval)) if interval else 100
         if machine.status == Machine.Status.BROKEN:
-            status, status_class = "Broken", "bg-brick text-white"
+            status, status_class = "Broken", "pill--broken"
         elif machine.status == Machine.Status.IN_SERVICE:
-            status, status_class = "In service", "bg-monsoon text-white"
+            status, status_class = "In service", "pill--scheduled"
         elif machine.is_service_overdue:
-            status, status_class = "Service overdue", "bg-brick text-white"
+            status, status_class = "Service overdue", "pill--overdue"
         elif remaining <= 20:
-            status, status_class = "Service soon", "bg-haldi/20 text-soil"
+            status, status_class = "Service soon", "pill--soon"
         else:
-            status, status_class = "Ready", "bg-leaf-light text-leaf"
+            status, status_class = "Ready", "pill--ready"
 
         rows.append({
             "status": status, "status_class": status_class,

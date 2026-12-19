@@ -4,9 +4,9 @@
 {% block title %}Today · KhetSaathi{% endblock %}
 
 {% block content %}
-<div class="space-y-5 sm:space-y-6">
-    <div class="pb-1">
-        <h1 class="max-w-[32ch] text-[2rem] leading-[1.12] font-extrabold">
+<div class="today">
+    <div class="hero">
+        <h1 class="hero__title">
             {% if not machine_rows %}
                 No work booked today. Start by setting up your business below.
             {% else %}
@@ -14,22 +14,22 @@
                 {% if machines_needing_attention %}{{ machines_needing_attention }} machine{{ machines_needing_attention|pluralize }} need{{ machines_needing_attention|pluralize:"s," }} attention.{% elif all_machines_ready %}All machines are ready.{% else %}Machines are in service.{% endif %}
             {% endif %}
         </h1>
-        <p class="mt-2 text-sm text-soil/75">Updated when you open this page. Last opened at {{ opened_at|date:"g:i A" }}.</p>
+        <p class="hero__meta">Updated when you open this page. Last opened at <time datetime="{{ opened_at|date:'c' }}">{{ opened_at|date:"g:i A" }}</time>.</p>
     </div>
 
     {% if setup_steps %}
         <section class="panel" aria-labelledby="setup-title">
-            <h2 id="setup-title" class="panel-title">Set up KhetSaathi</h2>
-            <ol class="divide-y divide-soil/10 px-4 pb-1 sm:px-6">
+            <h2 id="setup-title" class="panel__title">Set up KhetSaathi</h2>
+            <ol class="checklist">
                 {% for done, sentence, action, url in setup_steps %}
-                    <li class="flex flex-wrap items-center justify-between gap-x-4 py-1">
-                        <div class="flex items-center gap-3">
-                            <span class="grid size-7 shrink-0 place-items-center rounded-full {% if done %}bg-leaf-light text-leaf{% else %}bg-field text-soil{% endif %}" aria-hidden="true">
+                    <li class="checklist__item">
+                        <div class="checklist__label">
+                            <span class="checklist__step{% if done %} checklist__step--done{% endif %}" aria-hidden="true">
                                 {% if done %}✓{% else %}{{ forloop.counter }}{% endif %}
                             </span>
-                            <span>{% if done %}<span class="sr-only">Done. </span>{% endif %}{{ sentence }}</span>
+                            <span>{% if done %}<span class="visually-hidden">Done. </span>{% endif %}{{ sentence }}</span>
                         </div>
-                        <a class="action ml-8 sm:ml-0" href="{{ url }}">{{ action }}</a>
+                        <a class="btn btn--action checklist__action" href="{{ url }}">{{ action }}</a>
                     </li>
                 {% endfor %}
             </ol>
@@ -37,50 +37,52 @@
     {% endif %}
 
     {% if machine_rows and not setup_steps %}
-        <section class="panel {% if not has_alerts %}bg-leaf-light{% endif %}" aria-labelledby="attention-title">
-            <h2 id="attention-title" class="panel-title">Needs attention</h2>
+        <section class="panel{% if not has_alerts %} empty-state{% endif %}" aria-labelledby="attention-title">
+            <h2 id="attention-title" class="panel__title">Needs attention</h2>
             {% if has_alerts %}
-                <ul class="divide-y divide-soil/10 px-4 pb-1 sm:px-6">
+                <ul class="attention-list">
                     {% for label, severity, alerts in attention_groups %}
                         {% for sentence, action, url in alerts %}
-                            <li class="flex flex-wrap items-center justify-between gap-x-4 py-1">
-                                <p class="flex items-baseline gap-3 tabular-nums">
-                                    <span aria-hidden="true" class="size-2 shrink-0 self-center rounded-full {% if severity == 'brick' %}bg-brick{% else %}bg-haldi{% endif %}"></span>
-                                    <span><span class="sr-only">{{ label }}. </span>{{ sentence }}</span>
+                            <li class="attention-item">
+                                <p class="attention-item__message num">
+                                    <span aria-hidden="true" class="attention-item__dot{% if severity == 'brick' %} attention-item__dot--urgent{% endif %}"></span>
+                                    <span><span class="visually-hidden">{{ label }}. </span>{{ sentence }}</span>
                                 </p>
-                                <a class="action ml-3 sm:ml-0" href="{{ url }}">{{ action }}</a>
+                                <a class="btn btn--action attention-item__action" href="{{ url }}">{{ action }}</a>
                             </li>
                         {% endfor %}
                     {% endfor %}
                 </ul>
             {% else %}
-                <p class="px-4 pb-4 text-leaf sm:px-6">Nothing needs attention. Machines are fine and no payments are overdue.</p>
+                <p class="panel__note">Nothing needs attention. Machines are fine and no payments are overdue.</p>
             {% endif %}
         </section>
     {% endif %}
 
     <section class="panel" aria-labelledby="work-title">
-        <h2 id="work-title" class="panel-title">Today's work</h2>
+        <h2 id="work-title" class="panel__title">Today's work</h2>
         {% if assignments %}
-            <ul class="divide-y divide-soil/10">
+            <ul class="work-list">
                 {% for assignment in assignments %}
                     {% with booking=assignment.booking %}
                         <li>
-                            <a href="{% url 'admin:bookings_booking_change' booking.pk %}" class="grid gap-x-4 gap-y-1 px-4 py-3 hover:bg-field focus-visible:outline-offset-[-2px] sm:px-6 lg:grid-cols-[10rem_minmax(0,1.3fr)_minmax(0,1fr)_6rem_8rem] lg:items-center">
-                                <span class="font-semibold text-monsoon tabular-nums">{{ assignment.slot|compact_time_range }}</span>
-                                <span class="min-w-0 wrap-break-word"><strong>{{ booking.farmer }}</strong><span class="block text-sm text-soil/75">{{ booking.village.name }}</span></span>
-                                <span class="min-w-0 wrap-break-word">{{ assignment.machine }}<span class="block text-sm text-soil/75">{{ assignment.operator }}</span></span>
-                                <span class="text-sm tabular-nums lg:text-right">{{ booking.area_acres|floatformat:"-2" }} acre{{ booking.area_acres|pluralize }}</span>
+                            <a href="{% url 'admin:bookings_booking_change' booking.pk %}" class="work-row">
+                                {% with slot=assignment.slot %}
+                                    <span class="work-row__time num">{% if slot.lower or slot.upper %}<time datetime="{{ slot.lower|default:slot.upper|date:'c' }}">{{ slot|compact_time_range }}</time>{% else %}{{ slot|compact_time_range }}{% endif %}</span>
+                                {% endwith %}
+                                <span class="work-row__detail"><strong>{{ booking.farmer }}</strong><span class="panel__secondary">{{ booking.village.name }}</span></span>
+                                <span class="work-row__detail">{{ assignment.machine }}<span class="panel__secondary">{{ assignment.operator }}</span></span>
+                                <span class="work-row__acres num">{{ booking.area_acres|floatformat:"-2" }} acre{{ booking.area_acres|pluralize }}</span>
                                 {% if booking.status == 'SCHEDULED' %}
-                                    <span class="pill lg:justify-self-end bg-monsoon text-white">Scheduled</span>
+                                    <span class="pill pill--scheduled">Scheduled</span>
                                 {% elif booking.status == 'IN_PROGRESS' %}
-                                    <span class="pill lg:justify-self-end bg-haldi/20 text-soil">In progress</span>
+                                    <span class="pill pill--progress">In progress</span>
                                 {% elif booking.status == 'COMPLETED' %}
-                                    <span class="pill lg:justify-self-end bg-leaf-light text-leaf">Done</span>
+                                    <span class="pill pill--done">Done</span>
                                 {% elif booking.status == 'CANCELLED' %}
-                                    <span class="pill lg:justify-self-end bg-soil/40 text-soil">Cancelled</span>
+                                    <span class="pill pill--cancelled">Cancelled</span>
                                 {% else %}
-                                    <span class="pill lg:justify-self-end bg-monsoon text-white">{{ booking.get_status_display }}</span>
+                                    <span class="pill pill--scheduled">{{ booking.get_status_display }}</span>
                                 {% endif %}
                             </a>
                         </li>
@@ -88,55 +90,60 @@
                 {% endfor %}
             </ul>
         {% else %}
-            <div class="flex flex-wrap items-center justify-between gap-3 px-4 pb-4 sm:px-6">
+            <div class="panel__actions">
                 <p>No work booked for today.</p>
-                <a class="button" href="{% url 'admin:bookings_booking_add' %}">New booking</a>
+                <a class="btn btn--primary" href="{% url 'admin:bookings_booking_add' %}">New booking</a>
             </div>
         {% endif %}
     </section>
 
     {% if not setup_steps %}
         <section class="panel" aria-labelledby="machines-title">
-            <h2 id="machines-title" class="panel-title">Machines</h2>
+            <h2 id="machines-title" class="panel__title">Machines</h2>
             {% if machine_rows %}
-                <ul class="divide-y divide-soil/10 px-4 pb-1 sm:px-6">
+                <ul class="machine-list">
                     {% for row in machine_rows %}
-                        <li class="grid items-center gap-x-5 gap-y-2 py-3 sm:grid-cols-[minmax(0,1fr)_8.5rem_minmax(0,1.1fr)]">
-                            <div class="min-w-0 wrap-break-word"><strong>{{ row.machine.name }}</strong><span class="block text-sm text-soil/75">{{ row.machine.machine_type }}</span></div>
+                        <li class="machine-row">
+                            <div class="machine-row__detail"><strong>{{ row.machine.name }}</strong><span class="panel__secondary">{{ row.machine.machine_type }}</span></div>
                             <span class="pill {{ row.status_class }}">{{ row.status }}</span>
-                            <div class="grid gap-1 text-sm tabular-nums">
+                            <div class="machine-row__service num">
                                 <span>
                                     {% if row.remaining < 0 %}Service overdue by {{ row.hours|floatformat:"-2" }} hour{{ row.hours|pluralize }}
                                     {% elif row.remaining == 0 %}Service due now
                                     {% else %}Service in {{ row.remaining|floatformat:"-2" }} hour{{ row.remaining|pluralize }}{% endif %}
                                 </span>
-                                <progress class="service-meter {% if row.remaining <= 0 %}text-brick{% elif row.remaining < 20 %}text-haldi{% else %}text-leaf{% endif %}" max="100" value="{{ row.used_pct|unlocalize }}" aria-label="Service interval used for {{ row.machine }}"></progress>
+                                <div class="meter{% if row.remaining <= 0 %} meter--over{% elif row.remaining < 20 %} meter--soon{% endif %}"
+                                     style="--used: {{ row.used_pct|unlocalize }}%"
+                                     role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ row.used_pct|unlocalize }}"
+                                     aria-label="Service interval used for {{ row.machine }}">
+                                    <div class="meter__fill"></div>
+                                </div>
                             </div>
                         </li>
                     {% endfor %}
                 </ul>
             {% else %}
-                <div class="flex flex-wrap items-center justify-between gap-3 px-4 pb-4 sm:px-6">
+                <div class="panel__actions">
                     <p>No machines yet.</p>
-                    <a class="button" href="{% url 'admin:core_machine_add' %}">Add a machine</a>
+                    <a class="btn btn--primary" href="{% url 'admin:core_machine_add' %}">Add a machine</a>
                 </div>
             {% endif %}
         </section>
 
         <section class="panel" aria-labelledby="money-title">
-            <h2 id="money-title" class="panel-title">Money to collect</h2>
+            <h2 id="money-title" class="panel__title">Money to collect</h2>
             {% if money.total %}
-                <p class="px-4 pb-2 tabular-nums sm:px-6"><strong>{{ money.total|inr }}</strong> to collect from {{ money.farmer_count }} farmer{{ money.farmer_count|pluralize }}. <strong {% if money.overdue %}class="text-brick"{% endif %}>{{ money.overdue|inr }}</strong> of it is overdue.</p>
-                <dl class="divide-y divide-soil/10 px-4 pb-1 sm:px-6">
+                <p class="money-summary num"><strong>{{ money.total|inr }}</strong> to collect from {{ money.farmer_count }} farmer{{ money.farmer_count|pluralize }}. <strong {% if money.overdue %}class="money-summary__overdue"{% endif %}>{{ money.overdue|inr }}</strong> of it is overdue.</p>
+                <ul class="village-dues">
                     {% for village, amount in money.villages %}
-                        <div class="grid grid-cols-[minmax(0,1fr)_auto] gap-4 py-2">
-                            <dt>{{ village.name }}</dt>
-                            <dd class="font-semibold tabular-nums">{{ amount|inr }}</dd>
-                        </div>
+                        <li class="village-dues__item">
+                            <span>{{ village.name }}</span>
+                            <span class="village-dues__amount num">{{ amount|inr }}</span>
+                        </li>
                     {% endfor %}
-                </dl>
+                </ul>
             {% else %}
-                <p class="px-4 pb-4 sm:px-6">No money waiting to be collected.</p>
+                <p class="panel__note">No money waiting to be collected.</p>
             {% endif %}
         </section>
     {% endif %}
