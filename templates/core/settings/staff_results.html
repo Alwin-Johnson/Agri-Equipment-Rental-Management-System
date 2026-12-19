@@ -16,7 +16,7 @@
                                 <td data-label="Role">{{ row.role }}</td>
                                 <td data-label="Status"><span class="status"><span class="dot s-{{ staff_user.is_active|yesno:'active,idle' }}" aria-hidden="true"></span>{{ staff_user.is_active|yesno:"Active,Inactive" }}</span></td>
                                 <td data-label="Last sign-in">{{ staff_user.last_login|date:"j M Y, H:i"|default:"Never" }}</td>
-                                <td class="actions">{% if staff_user.is_superuser %}<span class="muted">Managed in raw records.</span>{% else %}<a class="link" href="{% url 'settings:staff-edit' staff_user.pk %}">Edit</a>{% endif %}</td>
+                                <td class="actions">{% if staff_user.is_superuser %}<span class="muted">Superuser: can't be changed here.</span>{% else %}<a class="link" href="{% url 'settings:staff-edit' staff_user.pk %}">Edit</a>{% endif %}</td>
                             </tr>
                         {% endwith %}
                     {% endfor %}

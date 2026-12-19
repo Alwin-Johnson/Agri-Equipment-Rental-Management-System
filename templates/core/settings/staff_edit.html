@@ -9,9 +9,8 @@
     <dt>Last sign-in</dt><dd>{{ target_user.last_login|date:"j M Y, H:i"|default:"Never" }}</dd>
 </dl>
 {% if is_superuser_readonly %}
-    <p class="note">Managed in raw records.</p>
+    <p class="note">Superuser: can't be changed here.</p>
     <div class="form-foot">
-        {% if user.is_staff %}<a class="btn" href="{% url 'admin:auth_user_change' target_user.pk %}">Open in raw records</a>{% endif %}
         <a class="btn" href="{{ cancel_url }}">Back to staff logins</a>
     </div>
 {% else %}
