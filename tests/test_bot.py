@@ -8,10 +8,20 @@ import pytest
 from django.core.management.base import CommandError
 from telegram import Chat, Message, Update, User
 from telegram.error import InvalidToken
+from telegram.ext import CommandHandler
 
 from bot.app import build_application, on_error
-from bot.handlers.start import WELCOME_EN, WELCOME_HI, help_command, start, welcome_text
+from bot.handlers.start import (
+    CONTACT_REQUEST_HI,
+    MENU_PROMPT_HI,
+    WELCOME_EN,
+    WELCOME_HI,
+    help_command,
+    start,
+    welcome_text,
+)
 from bot.management.commands import run_telegram_bot as command_module
+from bot.services import identity
 
 
 def make_update(chat_type="private", language_code="en", text="/start"):
@@ -50,13 +60,39 @@ def test_welcome_text_english_for_other_or_missing_language_code():
 # --- handlers ---------------------------------------------------------------
 
 
-def test_start_sends_localized_welcome_via_bot_send_message():
+def test_start_sends_menu_for_linked_farmer(monkeypatch):
+    farmer = SimpleNamespace(preferred_language="hi")
+    monkeypatch.setattr(
+        identity, "get_linked_account", AsyncMock(return_value=("farmer", farmer))
+    )
+    update = make_update(language_code="en")
+    context = make_context()
+
+    asyncio.run(start(update, context))
+
+    # Welcome uses the farmer's stored preference (hi), not Telegram's language.
+    assert context.bot.send_message.call_count == 2
+    context.bot.send_message.assert_any_call(chat_id=111, text=WELCOME_HI, reply_markup=None)
+    prompt_call = context.bot.send_message.call_args_list[1]
+    assert prompt_call.kwargs["chat_id"] == 111
+    assert prompt_call.kwargs["text"] == MENU_PROMPT_HI
+    assert prompt_call.kwargs["reply_markup"] is not None
+
+
+def test_start_requests_contact_when_not_linked(monkeypatch):
+    monkeypatch.setattr(
+        identity, "get_linked_account", AsyncMock(return_value=None)
+    )
     update = make_update(language_code="hi")
     context = make_context()
 
     asyncio.run(start(update, context))
 
-    context.bot.send_message.assert_called_once_with(chat_id=111, text=WELCOME_HI)
+    context.bot.send_message.assert_called_once()
+    kwargs = context.bot.send_message.call_args.kwargs
+    assert kwargs["chat_id"] == 111
+    assert kwargs["text"] == CONTACT_REQUEST_HI
+    assert kwargs["reply_markup"].keyboard[0][0].request_contact is True
 
 
 def test_help_sends_welcome():
@@ -75,12 +111,16 @@ def test_build_application_registers_start_and_help_restricted_to_private_chats(
     application = build_application("123:dummy")
 
     handlers = application.handlers[0]
-    commands = {handler.commands for handler in handlers}
+    assert len(handlers) == 4  # start, help, contact message, menu callbacks
+    command_handlers = [
+        handler for handler in handlers if isinstance(handler, CommandHandler)
+    ]
+    commands = {handler.commands for handler in command_handlers}
     assert commands == {frozenset({"start"}), frozenset({"help"})}
 
     private_update = make_update(chat_type="private")
     group_update = make_update(chat_type="supergroup")
-    for handler in handlers:
+    for handler in command_handlers:
         assert handler.filters.check_update(private_update)
         assert not handler.filters.check_update(group_update)
 

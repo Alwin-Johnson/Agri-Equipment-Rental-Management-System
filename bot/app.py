@@ -2,8 +2,17 @@
 
 import logging
 
-from telegram.ext import CommandHandler, ContextTypes, Application, filters
+from telegram.ext import (
+    Application,
+    CallbackQueryHandler,
+    CommandHandler,
+    ContextTypes,
+    MessageHandler,
+    filters,
+)
 
+from bot.handlers.contact import handle_contact
+from bot.handlers.menu import menu_action
 from bot.handlers.start import help_command, start
 
 logger = logging.getLogger(__name__)
@@ -17,6 +26,10 @@ def build_application(token: str) -> Application:
     application.add_handler(
         CommandHandler("help", help_command, filters=filters.ChatType.PRIVATE)
     )
+    application.add_handler(
+        MessageHandler(filters.CONTACT & filters.ChatType.PRIVATE, handle_contact)
+    )
+    application.add_handler(CallbackQueryHandler(menu_action))
     application.add_error_handler(on_error)
     return application
 
