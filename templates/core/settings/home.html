@@ -6,6 +6,11 @@
     <section class="panel" aria-label="Settings areas">
         <ul class="settings-list">
             <li class="settings-list__item">
+                <a class="settings-list__link" href="{% url 'settings:telegram-booking-limits' %}">
+                    <span class="settings-list__name">Telegram booking limits</span>
+                </a>
+            </li>
+            <li class="settings-list__item">
                 <a class="settings-list__link" href="{% url 'settings:machine-types' %}">
                     <span class="settings-list__name">Machine types and rates</span>
                     <span class="settings-list__fact num">{{ machine_type_count }} type{{ machine_type_count|pluralize }}</span>

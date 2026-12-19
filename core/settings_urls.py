@@ -6,6 +6,7 @@ app_name = "settings"
 
 urlpatterns = [
     path("", settings_views.settings_home, name="home"),
+    path("telegram-booking-limits/", settings_views.telegram_booking_limits, name="telegram-booking-limits"),
     path("machine-types/", settings_views.machine_types, name="machine-types"),
     path("machine-types/new/", settings_views.machine_type_edit, name="machine-type-new"),
     path("machine-types/<int:pk>/edit/", settings_views.machine_type_edit, name="machine-type-edit"),

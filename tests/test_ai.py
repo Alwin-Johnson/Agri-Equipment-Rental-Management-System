@@ -29,13 +29,19 @@ def test_both_fail_raises_and_caches_nothing():
 
 
 def test_voice_draft_keeps_real_values_and_drops_made_up_ones(machine_type, village):
+    machine_type.voice_aliases = "बोनी मशीन"
+    machine_type.save(update_fields=["voice_aliases"])
+    village.voice_aliases = "स्थानीय नाम"
+    village.save(update_fields=["voice_aliases"])
     gemini_says = {
-        "machine_type_code": machine_type.code, "area_value": "12", "area_unit": "BIGHA",
+        "machine_type_code": "बोनी मशीन", "area_value": "12", "area_unit": "BIGHA",
         "village_name": "Simrol", "preferred_from": "2026-12-20", "preferred_to": "kal",
         "raw_message": "कल मेरे 12 बीघा में सीड ड्रिल चाहिए",
     }
-    with patch.object(ai, "ask_gemini", return_value=gemini_says):
+    with patch.object(ai, "ask_gemini", return_value=gemini_says) as gemini:
         draft = ai.voice_to_booking(b"voice")
+    assert "बोनी मशीन" in gemini.call_args.args[0]
+    assert "स्थानीय नाम" in gemini.call_args.args[0]
     assert draft["machine_type_code"] == "seed-drill"
     assert draft["area_value"] == Decimal("12") and draft["area_unit"] == "BIGHA"
     assert str(draft["preferred_from"]) == "2026-12-20" and draft["preferred_to"] is None

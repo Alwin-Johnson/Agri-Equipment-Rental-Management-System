@@ -61,6 +61,19 @@ MORE_VILLAGES = {
 }
 DISTRICT_CENTRES = {"Indore": (22.72, 75.86), "Dewas": (22.97, 76.05)}
 
+VILLAGE_VOICE_ALIASES = {
+    "Simrol": "सिमरोल", "Tillore Khurd": "तिल्लोर\nतिल्लोर खुर्द", "Dudhiya": "दुधिया",
+    "Barotha": "बरोठा", "Kampel": "कम्पेल\nकंपेल", "Hasalpur": "हसलपुर", "Mhow": "महू",
+    "Sanwer": "सांवेर", "Depalpur": "देपालपुर", "Betma": "बेटमा", "Hatod": "हातोद",
+    "Manpur": "मानपुर", "Rau": "राऊ", "Sonkatch": "सोनकच्छ",
+}
+MACHINE_VOICE_ALIASES = {
+    "tractor": "tractor\nrotavator\njutai\nट्रैक्टर\nरोटावेटर\nजुताई\nहल",
+    "seed-drill": "seed\nbowai\nbuvai\nबोवाई\nबुवाई\nबोनी\nसीड",
+    "combine": "combine\nharvester\nkatai\nकंबाइन\nहार्वेस्टर\nकटाई",
+    "straw-reaper": "straw\nreaper\nbhusa\nस्ट्रॉ\nरीपर\nभूसा",
+}
+
 DEMO_PHONES = tuple(map(str, random.Random(42).sample(
     range(6_000_000_000, 10_000_000_000), TOTAL_FARMERS + len(OPERATOR_NAMES),
 )))
@@ -185,7 +198,9 @@ def seed_farmers():
     indore, _ = District.objects.get_or_create(name="Indore", defaults={"bigha_to_acre": Decimal("0.6198")})
     dewas, _ = District.objects.get_or_create(name="Dewas", defaults={"bigha_to_acre": Decimal("0.6250")})
     villages = [
-        Village.objects.get_or_create(name=name, district=district, defaults={"lat": lat, "lng": lng})[0]
+        Village.objects.get_or_create(name=name, district=district, defaults={
+            "lat": lat, "lng": lng, "voice_aliases": VILLAGE_VOICE_ALIASES.get(name, ""),
+        })[0]
         for name, district, lat, lng in [
             ("Simrol", indore, "22.5189", "75.9237"),
             ("Tillore Khurd", indore, "22.6107", "75.9380"),
@@ -214,6 +229,7 @@ def seed_farmers():
             villages.append(Village.objects.get_or_create(name=name, district=district, defaults={
                 "lat": Decimal(str(round(lat + rng.uniform(-0.25, 0.25), 4))),
                 "lng": Decimal(str(round(lng + rng.uniform(-0.25, 0.25), 4))),
+                "voice_aliases": VILLAGE_VOICE_ALIASES.get(name, ""),
             })[0])
 
     first_phone = len(FARMERS) + len(OPERATOR_NAMES)
@@ -235,6 +251,7 @@ def seed_fleet():
     kinds = [
         MachineType.objects.get_or_create(code=code, defaults={
             "name": name, "billing_unit": unit, "rate": rate, "needs_rain_to_open": rain,
+            "voice_aliases": MACHINE_VOICE_ALIASES.get(code, ""),
         })[0]
         for code, name, unit, rate, rain in [
             ("tractor", "Tractor + Rotavator", MachineType.BillingUnit.HOUR, 1000, False),

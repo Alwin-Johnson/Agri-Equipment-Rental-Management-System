@@ -313,6 +313,9 @@ def test_farmer_job_confirm_dispute_ownership_and_single_use(monkeypatch, operat
 @pytest.mark.django_db(transaction=True)
 def test_operator_report_breakdown_orders_today_machines_first_and_marks_broken(monkeypatch, operator_setup):
     _, op1, _, m1, m2, _, _ = operator_setup
+    extra_machines = Machine.objects.bulk_create([
+        Machine(name=f"Extra machine {i}", machine_type=m1.machine_type) for i in range(16)
+    ])
     monkeypatch.setattr(CallbackQuery, "answer", AsyncMock())
     application = build_application("123:dummy")
     ctx = make_context()
@@ -325,6 +328,7 @@ def test_operator_report_breakdown_orders_today_machines_first_and_marks_broken(
     ]
     # Operator 1's assigned machine today (m1) appears first
     assert machine_callbacks[0] == f"op:bd_m:{m1.pk}"
+    assert all(f"op:bd_m:{machine.pk}" in machine_callbacks for machine in extra_machines)
 
     async_to_sync(dispatch_update)(application, make_callback_update(f"op:bd_m:{m1.pk}", 2, chat_id=222), ctx)
     async_to_sync(dispatch_update)(application, make_text_update("Hydraulic pipe burst", chat_id=222, update_id=3), ctx)

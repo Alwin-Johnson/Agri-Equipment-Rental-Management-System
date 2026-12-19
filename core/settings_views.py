@@ -7,7 +7,7 @@ from django.urls import reverse
 from django.views.decorators.http import require_http_methods, require_safe
 
 from config.page_views import list_page
-from core.models import District, Machine, MachineType, Operator, Village
+from core.models import District, Machine, MachineType, Operator, TelegramBookingLimits, Village
 from core.roles import owner_required
 from core.settings_forms import (
     STAFF_ROLE_NAMES,
@@ -19,6 +19,7 @@ from core.settings_forms import (
     StaffEditForm,
     StaffFilters,
     StaffSetPasswordForm,
+    TelegramBookingLimitsForm,
     VillageForm,
 )
 
@@ -44,6 +45,24 @@ def settings_home(request):
         "active_operator_count": Operator.objects.filter(is_active=True).count(),
         "staff_count": User.objects.count(),
         "machine_count": Machine.objects.count(),
+    })
+
+
+@owner_required
+@require_http_methods(["GET", "POST"])
+def telegram_booking_limits(request):
+    form = TelegramBookingLimitsForm(
+        request.POST if request.method == "POST" else None, instance=TelegramBookingLimits.current(),
+    )
+    if form.is_valid():
+        form.save()
+        messages.success(request, "Telegram booking limits updated.")
+        return redirect("settings:home")
+    return render(request, "includes/edit_page.html", {
+        "form": form,
+        "heading": "Telegram booking limits",
+        "save_label": "Save booking limits",
+        "cancel_url": reverse("settings:home"),
     })
 
 

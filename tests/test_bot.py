@@ -270,7 +270,8 @@ def test_concurrent_contacts_cannot_link_same_chat_across_roles(farmer):
 # --- application wiring -----------------------------------------------------
 
 
-def test_build_application_registers_start_and_help_restricted_to_private_chats():
+def test_build_application_registers_start_and_help_restricted_to_private_chats(settings):
+    settings.BOT_CONVERSATION_TIMEOUT_MINUTES = 7
     application = build_application("123:dummy")
 
     handlers = application.handlers[0]
@@ -282,6 +283,7 @@ def test_build_application_registers_start_and_help_restricted_to_private_chats(
     )
     msg_indices = [i for i, h in enumerate(handlers) if isinstance(h, MessageHandler)]
     assert len(conv_indices) == 4
+    assert all(handlers[i].conversation_timeout == timedelta(minutes=7) for i in conv_indices)
     assert max(conv_indices) < min(cb_indices)
     assert all(i < menu_index for i in cb_indices if i != menu_index)
     assert menu_index < min(msg_indices)
@@ -783,6 +785,10 @@ def make_voice_update(chat_id: int = 111, language_code: str = "hi") -> Update:
 def test_voice_booking_prefills_partial_and_full_and_falls_back_on_error(monkeypatch, farmer, machine_type):
     farmer.telegram_chat_id = 111
     farmer.save(update_fields=["telegram_chat_id"])
+    farmer.village.voice_aliases = "स्थानीय गाँव"
+    farmer.village.save(update_fields=["voice_aliases"])
+    machine_type.voice_aliases = "बोनी मशीन"
+    machine_type.save(update_fields=["voice_aliases"])
     Machine.objects.create(name="Seed drill 1", machine_type=machine_type)
 
     fake_file = MagicMock()
@@ -794,15 +800,15 @@ def test_voice_booking_prefills_partial_and_full_and_falls_back_on_error(monkeyp
     from django.utils import timezone as dj_tz
     today = dj_tz.localdate(dj_tz.now(), dj_tz.get_default_timezone())
 
-    # Case 1: Full match (Hindi village name + machine name) lands directly on CONFIRM.
+    # Case 1: Full match using aliases configured on the database records.
     monkeypatch.setattr(
         booking_handlers,
         "voice_to_booking",
         lambda audio: {
-            "machine_type_code": "seed-drill",
+            "machine_type_code": "बोनी मशीन",
             "area_value": Decimal("4"),
             "area_unit": "BIGHA",
-            "village_name": "सिमरोल",
+            "village_name": "स्थानीय गाँव",
             "preferred_from": today + timedelta(days=1),
             "preferred_to": today + timedelta(days=1),
             "raw_message": "कल सिमरोल में 4 बीघा सीड ड्रिल",

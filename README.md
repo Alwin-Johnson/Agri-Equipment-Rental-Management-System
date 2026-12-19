@@ -28,6 +28,7 @@ Set these in `.env`.
 | --- | --- |
 | `NOTIFY_CHANNEL` | `telegram` by default. Set to `whatsapp` for Meta WhatsApp Cloud API. |
 | `TELEGRAM_BOT_TOKEN` | Token for the Telegram bot farmers link their chats with. |
+| `BOT_CONVERSATION_TIMEOUT_MINUTES` | Time before an inactive bot conversation expires (default 10 minutes). Restart the bot after changing it. |
 | `WHATSAPP_TOKEN` | Meta Cloud API bearer token. |
 | `WHATSAPP_PHONE_NUMBER_ID` | Meta phone number ID. |
 | `WHATSAPP_TEMPLATES` | Comma-separated mappings, for example `bill_reminder=dharti_bill_reminder,job_tomorrow=dharti_job_tomorrow`. |
@@ -57,6 +58,8 @@ The Schedule next in queue page (`/bookings/schedule-next/`, staff only) propose
 4. **Farmer — voice booking:** Send a Hindi/Hinglish voice note outside another conversation; matched fields (machine, village, area, dates) are prefilled via `ai.ai.voice_to_booking` and the bot asks only for missing steps before confirming. If AI is unavailable, it falls back to the button flow.
 5. **Farmer — bookings, bills, job confirmation:** Use **My Bookings** (`मेरी बुकिंग`) to check status and cancel open `REQUESTED`/`QUEUED` bookings, or **Bills and Payments** (`बिल और भुगतान`) to view unpaid balances and `UPI_VPA`. When a job finishes, tap **Confirm** (`सही है`) or **Dispute** (`गलत है`).
 6. **Operator — field jobs & breakdowns:** Link an operator phone to use **Today's Jobs** (`आज के काम`), **Start Job** (`काम शुरू करें`) with a meter photo or typed reading, **Complete Job** (`काम पूरा करें`) to enter end meter + acres (automatically creating an issued bill and messaging the farmer), and **Report Breakdown** (`खराबी रिपोर्ट करें`).
+
+Owners can edit voice recognition aliases for individual machine types and villages in Settings, entering one alternative name per line. **Settings → Telegram booking limits** controls maximum area, advance days and date window for new Telegram bookings (defaults: 200 acres, 60 days and 14 days respectively).
 
 ## Pages
 
