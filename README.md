@@ -33,7 +33,7 @@ Set these in `.env`.
 | `WHATSAPP_TEMPLATES` | Comma-separated mappings, for example `bill_reminder=dharti_bill_reminder,job_tomorrow=dharti_job_tomorrow`. |
 | `UPI_VPA` | Optional UPI ID to include in the bill reminder. |
 
-For WhatsApp business-initiated messages outside the 24-hour window, approve Hindi (`hi`) templates with one positional body parameter for the complete rendered message. Include fixed text before and after the parameter in the approved body. Map the template names to `booking_confirmed`, `booking_changed`, `booking_cancelled`, `bill_reminder` and `job_tomorrow`. An unmapped message uses the Cloud API text format.
+For WhatsApp business-initiated messages outside the 24-hour window, approve Hindi (`hi`) templates with one positional body parameter for the complete rendered message. Include fixed text before and after the parameter in the approved body. Map the template names to `booking_confirmed`, `booking_changed`, `booking_cancelled`, `bill_reminder`, `job_tomorrow` and `job_completed`. An unmapped message uses the Cloud API text format.
 
 Preview due reminders with `uv run python manage.py send_due_reminders --dry-run`. Run the command without `--dry-run` to send, or use **Send due reminders now** on Money. It selects unpaid balances due within two days or overdue when there has been no reminder attempt or WhatsApp handoff in three days, and active assignments starting tomorrow in IST when there has been no reminder attempt for that assignment.
 
@@ -47,9 +47,11 @@ CRON_TZ=Asia/Kolkata
 ## Book from Telegram
 
 1. Set `TELEGRAM_BOT_TOKEN` in `.env` and start the bot with `uv run python manage.py run_telegram_bot`.
-2. Send `/start` in a private Telegram chat and tap **Share my phone number** to link a farmer record.
-3. Tap **Book Equipment** (`उपकरण बुक करें`) and step through machine type, village (or switch district), area unit (`बीघा / Bigha` or `एकड़ / Acre`), field area (supports `2.5`, `2,5`, and Devanagari digits `०-९`), preferred dates (or `DD-MM` / `DD/MM`), and confirm.
-4. Use **My Bookings** (`मेरी बुकिंग`) to check status and cancel open `REQUESTED`/`QUEUED` bookings, or **Bills and Payments** (`बिल और भुगतान`) to view unpaid balances and `UPI_VPA`.
+2. Send `/start` in a private Telegram chat, optionally pick **English** or **हिन्दी** (or use `/language`), and tap **Share my phone number** to link a farmer or operator record.
+3. **Farmer — button booking:** Tap **Book Equipment** (`उपकरण बुक करें`) and step through machine type, village (or switch district), area unit (`बीघा / Bigha` or `एकड़ / Acre`), field area (supports `2.5`, `2,5`, and Devanagari digits `०-९`), optional crop (`छोड़ें / Skip`), preferred dates (or `DD-MM` / `DD/MM`), and confirm.
+4. **Farmer — voice booking:** Send a Hindi/Hinglish voice note outside another conversation; matched fields (machine, village, area, dates) are prefilled via `ai.ai.voice_to_booking` and the bot asks only for missing steps before confirming. If AI is unavailable, it falls back to the button flow.
+5. **Farmer — bookings, bills, job confirmation:** Use **My Bookings** (`मेरी बुकिंग`) to check status and cancel open `REQUESTED`/`QUEUED` bookings, or **Bills and Payments** (`बिल और भुगतान`) to view unpaid balances and `UPI_VPA`. When a job finishes, tap **Confirm** (`सही है`) or **Dispute** (`गलत है`).
+6. **Operator — field jobs & breakdowns:** Link an operator phone to use **Today's Jobs** (`आज के काम`), **Start Job** (`काम शुरू करें`) with a meter photo or typed reading, **Complete Job** (`काम पूरा करें`) to enter end meter + acres (automatically creating an issued bill and messaging the farmer), and **Report Breakdown** (`खराबी रिपोर्ट करें`).
 
 ## Pages
 
