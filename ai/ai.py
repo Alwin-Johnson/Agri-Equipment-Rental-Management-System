@@ -16,7 +16,7 @@ import json
 import logging
 import os
 from datetime import date
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
 from django.conf import settings
 from google import genai
@@ -28,9 +28,9 @@ from core.models import MachineType, Village
 
 log = logging.getLogger(__name__)
 
-GEMINI_MODEL = "gemini-3.5-flash-lite"  # ~4 s per voice note; gemini-3.8-flash took ~30 s and timed out
+GEMINI_MODEL = "gemini-3.5-flash-lite"  
 GROQ_STT_MODEL = "whisper-large-v3"
-GROQ_MODEL = "qwen/qwen3.8-27b"  # reads text and photos; Groq retired its Llama models
+GROQ_MODEL = "qwen/qwen3.8-27b"
 
 CACHE_DIR = settings.MEDIA_ROOT / "ai_cache"  # media/ is already gitignored
 TIMEOUT_SECONDS = 30  # a judge is watching: fail over fast rather than hang
@@ -78,6 +78,11 @@ Return JSON with these keys:
   "agle hafte" relative to today. A single day means preferred_from = preferred_to.
 - raw_message: what the farmer said, in Devanagari.
 Use null for anything the farmer did not say. Never guess."""
+
+# Whisper often mishears the land units in rural Hindi; seen in tests/test_ai_hindi.py.
+GROQ_TRANSCRIPT_NOTE = """
+You get a speech-to-text transcript of the voice note, not the audio, so words may be misspelt:
+एकड़ can appear as हेकड, एकर or एकड (= ACRE); बीघा can appear as भीखा, बीगा or बिघा (= BIGHA)."""
 
 METER_PROMPT = """This photo shows a tractor or harvester hour meter (engine hours).
 Read the digits left to right. The LAST digit is tenths of an hour (often a red or white drum,
@@ -127,9 +132,9 @@ def read_hour_meter(photo):
                 raise AIUnavailable(str(error)) from error
         save_cache("meter", photo, result)
 
-    reading = result.get("reading")
-    if isinstance(reading, (int, float)) and reading >= 0:
-        return Decimal(str(reading))
+    reading = to_decimal(result.get("reading"))
+    if reading is not None and reading >= 0:
+        return reading
     return None
 
 
@@ -158,9 +163,9 @@ def clean_draft(data):
     if data.get("area_unit") in Booking.AreaUnit.values:
         draft["area_unit"] = data["area_unit"]
 
-    area = data.get("area_value")
-    if isinstance(area, (int, float)) and area > 0:
-        draft["area_value"] = Decimal(str(area))
+    area = to_decimal(data.get("area_value"))
+    if area is not None and area > 0:
+        draft["area_value"] = area
 
     for key in ["preferred_from", "preferred_to"]:
         try:
@@ -169,6 +174,17 @@ def clean_draft(data):
             pass  # missing or not a date: stays None
 
     return draft
+
+
+def to_decimal(value):
+    """The AI may send a number as 12, 12.5 or "12". Anything that isn't a real number is None."""
+    try:
+        number = Decimal(str(value))
+    except InvalidOperation:
+        return None
+    if number.is_finite():
+        return number
+    return None
 
 
 # ponytail: one JSON file per hash; a DB table if we ever need to query or expire them.
@@ -218,7 +234,7 @@ def groq_voice(prompt, audio):
         temperature=0,
         response_format={"type": "json_object"},
         messages=[
-            {"role": "system", "content": prompt + "\nYou get a transcript of the voice note, not the audio."},
+            {"role": "system", "content": prompt + GROQ_TRANSCRIPT_NOTE},
             {"role": "user", "content": transcript},
         ],
     )
