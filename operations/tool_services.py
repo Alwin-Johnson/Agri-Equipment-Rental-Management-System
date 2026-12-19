@@ -218,7 +218,8 @@ def return_tool(
         locked_checkout.condition_in = preview["condition_in"]
         locked_checkout.late_fee = preview["late_amount"]
         locked_checkout.damage_deduction = preview["damage_deduction"]
-        locked_checkout.deposit_refunded = preview["refundable"]
+        # A calculated refund is not a cash movement. No refund ledger exists yet.
+        locked_checkout.deposit_refunded = Decimal("0")
         locked_checkout.save(
             update_fields=[
                 "returned_at", "condition_in", "late_fee", "damage_deduction", "deposit_refunded",

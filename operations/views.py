@@ -24,15 +24,20 @@ def record_service(request, pk):
         )
         if form.is_valid():
             service = form.save(commit=False)
-            service.machine = machine
-            service.save()
-            machine.last_service_engine_hours = service.engine_hours_at_service
-            machine.engine_hours = max(machine.engine_hours, service.engine_hours_at_service)
-            if machine.status == Machine.Status.IN_SERVICE:
-                machine.status = Machine.Status.AVAILABLE
-            machine.save(update_fields=["last_service_engine_hours", "engine_hours", "status"])
-            messages.success(request, f"Service recorded for {machine}.")
-            return redirect("core:machine-detail", pk=pk)
+            if service.done_on > timezone.localdate():
+                form.add_error("done_on", "Service date cannot be in the future.")
+            if service.engine_hours_at_service < machine.engine_hours:
+                form.add_error("engine_hours_at_service", "Service reading cannot be below the current meter.")
+            if not form.errors:
+                service.machine = machine
+                service.save()
+                machine.last_service_engine_hours = service.engine_hours_at_service
+                machine.engine_hours = service.engine_hours_at_service
+                if machine.status == Machine.Status.IN_SERVICE:
+                    machine.status = Machine.Status.AVAILABLE
+                machine.save(update_fields=["last_service_engine_hours", "engine_hours", "status"])
+                messages.success(request, f"Service recorded for {machine}.")
+                return redirect("core:machine-detail", pk=pk)
     return render(request, "operations/log_form.html", {
         "form": form, "heading": "Record service", "machine": machine,
         "save_label": "Save service", "cancel_url": reverse("core:machine-detail", args=[pk]),

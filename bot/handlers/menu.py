@@ -4,6 +4,7 @@ from telegram import Update
 from telegram.ext import ContextTypes
 
 from bot.handlers.farmer_records import show_my_bills, show_my_bookings
+from bot.handlers.tracking import show_tracking
 from bot.handlers.language import CHOOSE_EN, CHOOSE_HI
 from bot.handlers.start import PORTAL_EN, PORTAL_HI, show_menu, welcome_text
 from bot.keyboards import back_only_keyboard, language_keyboard, with_back
@@ -42,6 +43,9 @@ async def menu_action(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         return
     if query.data == "menu:bills":
         await show_my_bills(update, context)
+        return
+    if query.data == "menu:tracking":
+        await show_tracking(update, context)
         return
     user = update.effective_user
     language = context.user_data.get("lang") or (user.language_code if user else None)

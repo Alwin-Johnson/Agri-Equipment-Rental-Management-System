@@ -72,6 +72,7 @@ class Booking(models.Model):
     status = models.CharField(max_length=11, choices=Status, default=Status.REQUESTED)
     source = models.CharField(max_length=16, choices=Source, default=Source.WALK_IN)
     raw_message = models.TextField(blank=True)
+    crop = models.CharField(max_length=100, blank=True)
     notes = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

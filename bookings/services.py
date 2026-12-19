@@ -44,6 +44,7 @@ def create_booking_from_bot(
     preferred_from,
     preferred_to,
     raw_message="",
+    crop="",
     notes="",
     source=Booking.Source.TELEGRAM_BUTTONS,
 ) -> Booking:
@@ -54,6 +55,13 @@ def create_booking_from_bot(
 
     if source not in Booking.Source.values:
         source = Booking.Source.TELEGRAM_BUTTONS
+
+    if not isinstance(crop, str):
+        errors["crop"] = "Enter a valid crop name."
+        crop = ""
+    crop = crop.strip()
+    if len(crop) > 100:
+        errors["crop"] = "Crop name must be at most 100 characters."
 
     try:
         area = area_value if isinstance(area_value, Decimal) else Decimal(str(area_value))
@@ -105,6 +113,7 @@ def create_booking_from_bot(
         status=Booking.Status.REQUESTED,
         source=source,
         raw_message=raw_message,
+        crop=crop,
         notes=notes,
     )
     booking.full_clean()
@@ -155,6 +164,9 @@ def booking_summary_text(booking: Booking, language: str | None) -> str:
             f"#{booking.pk} · {booking.machine_type.name} · {booking.village.name}"
             f" · {area_text} acres · {date_text} · {status_label}"
         )
+
+    if booking.crop:
+        line += f" · {'फसल' if hindi else 'Crop'}: {booking.crop}"
 
     assignment = _active_assignment(booking)
     if assignment is not None:
