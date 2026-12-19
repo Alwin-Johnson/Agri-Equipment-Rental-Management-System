@@ -28,7 +28,16 @@ Today is at `/`, with Bookings at `/bookings/`, Machines at `/machines/`, Farmer
 
 Owners and office staff sign in at `/login/`. Owners land on Business and Admins land on Today. An owner adds real staff in **All records → Users**, assigns the `Owner` or `Admin` group, and enables **Staff status** only for Owners who need Django admin.
 
-Run `uv run python manage.py seed_demo` to create the `owner` and `admin` demo logins. Set `DEMO_PASSWORD` in `.env` to choose their initial password. The command otherwise generates and prints a shared password. Pass `--reset-passwords` to change existing demo logins.
+Run `uv run python manage.py seed_demo` to create the demo logins. Set `DEMO_PASSWORD` in `.env` to override the default password `khetsaathi-demo`. Pass `--reset-passwords` to change existing demo logins.
+
+| Username | Role | Password | Lands on |
+| --- | --- | --- | --- |
+| `owner` | Owner | `khetsaathi-demo` | `/business/` |
+| `office` | Admin (office manager) | `khetsaathi-demo` | `/` (Today) |
+
+Create your own superuser with `uv run python manage.py createsuperuser`; it counts as Owner and has full Django admin.
+
+These are for local development and demos only. On any deployed copy, set `DEMO_PASSWORD` to a strong value (`seed_demo` refuses the default when `DEBUG=False`). API keys go in `.env` only and are never committed.
 
 The seed command also populates demo records. Running it again skips existing demo rentals. Use `--reset` only on a demo database. It deletes all business records in the app tables and reseeds them. User accounts and groups are preserved.
 

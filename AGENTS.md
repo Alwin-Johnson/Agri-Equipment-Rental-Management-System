@@ -24,6 +24,19 @@ uv run python manage.py createsuperuser
 - Migration check: `uv run python manage.py makemigrations --check --dry-run`
 - Settings are read from `.env` by django-environ (`config/settings.py`). Keys in `.env.example`: `DEBUG`, `SECRET_KEY` and `DATABASE_URL` are read by settings today. `TELEGRAM_BOT_TOKEN`, `GEMINI_API_KEY` and `GROQ_API_KEY` are not read yet; they are for the `bot` and `ai` apps.
 
+### Local credentials (development only)
+
+- **PostgreSQL** (from `compose.yaml` / `.env.example`): host `localhost`, port `5433`; user, password and database all `khetsaathi`.
+- **Demo logins** after `uv run python manage.py seed_demo` (use `--reset-passwords` to apply the password to existing demo users):
+
+  | Username | Role | Password | Lands on |
+  | --- | --- | --- | --- |
+  | `owner` | Owner | `khetsaathi-demo` | `/business/` |
+  | `office` | Admin (office manager) | `khetsaathi-demo` | `/` (Today) |
+
+- **Superuser:** create your own with `createsuperuser`. It counts as Owner and has full Django admin.
+- These are for local development and demos only. On any deployed copy, set `DEMO_PASSWORD` to a strong value (seed_demo refuses the default when `DEBUG=False`). API keys (`TELEGRAM_BOT_TOKEN`, `GEMINI_API_KEY`, `GROQ_API_KEY`) go in `.env` only and are never committed.
+
 ## Architecture
 
 ### Apps and owners

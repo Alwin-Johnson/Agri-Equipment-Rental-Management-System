@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 from django.contrib.auth.models import Group
 from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.test import Client
 
 from billing.models import Loan, LoanPayment, SubsidyClaim
@@ -99,29 +100,96 @@ def test_migrated_roles_and_permissions():
 
 
 @pytest.mark.django_db
-def test_seed_demo_logins_and_financing(django_user_model, monkeypatch):
+def test_seed_demo_logins_and_financing(django_user_model, monkeypatch, settings):
+    settings.DEBUG = True
     monkeypatch.delenv("DEMO_PASSWORD", raising=False)
     output = StringIO()
     call_command("seed_demo", stdout=output)
-    password = output.getvalue().split("Demo logins: owner / admin, password: ")[1].strip()
-    assert len(password) == 12
-    for name, role, staff in (("owner", "Owner", True), ("admin", "Admin", False)):
+    assert "Demo logins: owner (Owner), office (Admin). Password: khetsaathi-demo" in output.getvalue()
+    for name, role, staff in (("owner", "Owner", True), ("office", "Admin", False)):
         user = django_user_model.objects.get(username=name)
         assert user.is_staff == staff and not user.is_superuser
         assert list(user.groups.values_list("name", flat=True)) == [role]
-        assert user.check_password(password)
+        assert user.check_password("khetsaathi-demo")
+    assert not django_user_model.objects.filter(username="admin").exists()
+    assert Loan.objects.count() == SubsidyClaim.objects.count() == 1
+    assert LoanPayment.objects.count() == 2
 
     monkeypatch.setenv("DEMO_PASSWORD", "changed-demo-password")
     hashes = dict(django_user_model.objects.values_list("username", "password"))
     output = StringIO()
     call_command("seed_demo", stdout=output)
     assert dict(django_user_model.objects.values_list("username", "password")) == hashes
-    assert "password:" not in output.getvalue()
-    assert Loan.objects.count() == SubsidyClaim.objects.count() == 1
-    assert LoanPayment.objects.count() == 2
+    assert "Demo logins: owner (Owner), office (Admin). Password: changed-demo-password" in output.getvalue()
 
     call_command("seed_demo", reset_passwords=True, stdout=StringIO())
     assert all(user.check_password("changed-demo-password") for user in django_user_model.objects.all())
+
+
+@pytest.mark.django_db
+def test_seed_demo_default_password_logs_in(django_user_model, monkeypatch, settings):
+    settings.DEBUG = True
+    monkeypatch.delenv("DEMO_PASSWORD", raising=False)
+    call_command("seed_demo", stdout=StringIO())
+    client = Client()
+    for username, destination in (("owner", "/business/"), ("office", "/")):
+        response = client.post("/login/", {"username": username, "password": "khetsaathi-demo"})
+        assert response.status_code == 302
+        assert response.url == destination
+        client.logout()
+
+
+@pytest.mark.django_db
+def test_seed_demo_password_override(django_user_model, monkeypatch, settings):
+    settings.DEBUG = True
+    monkeypatch.setenv("DEMO_PASSWORD", "overridden-demo-password")
+    call_command("seed_demo", stdout=StringIO())
+    for name in ("owner", "office"):
+        user = django_user_model.objects.get(username=name)
+        assert user.check_password("overridden-demo-password")
+        assert not user.check_password("khetsaathi-demo")
+
+
+@pytest.mark.django_db
+def test_seed_demo_non_debug_refuses_default_password(django_user_model, monkeypatch, settings):
+    settings.DEBUG = False
+    monkeypatch.delenv("DEMO_PASSWORD", raising=False)
+    with pytest.raises(CommandError, match="Set DEMO_PASSWORD to a strong value before seeding a non-debug site."):
+        call_command("seed_demo", stdout=StringIO())
+    assert not django_user_model.objects.exists()
+
+
+@pytest.mark.django_db
+def test_seed_demo_skips_superuser_named_owner(django_user_model, monkeypatch, settings):
+    settings.DEBUG = True
+    monkeypatch.delenv("DEMO_PASSWORD", raising=False)
+    owner = django_user_model.objects.create_superuser(username="owner", password="superuser-password")
+    original_hash = owner.password
+    output = StringIO()
+    call_command("seed_demo", stdout=output)
+    assert "Skipped owner: it is a superuser." in output.getvalue()
+    owner.refresh_from_db()
+    assert owner.is_superuser and owner.is_staff
+    assert owner.password == original_hash
+    assert not owner.groups.exists()
+    office = django_user_model.objects.get(username="office")
+    assert office.check_password("khetsaathi-demo")
+
+
+@pytest.mark.django_db
+def test_seed_demo_rerun_without_reset_keeps_password(django_user_model, monkeypatch, settings):
+    settings.DEBUG = True
+    monkeypatch.delenv("DEMO_PASSWORD", raising=False)
+    call_command("seed_demo", stdout=StringIO())
+    owner = django_user_model.objects.get(username="owner")
+    owner.set_password("manually-changed-password")
+    owner.save(update_fields=["password"])
+    original_hash = owner.password
+    call_command("seed_demo", stdout=StringIO())
+    owner.refresh_from_db()
+    assert owner.password == original_hash
+    assert owner.check_password("manually-changed-password")
+    assert not owner.check_password("khetsaathi-demo")
 
 
 @pytest.mark.previews
@@ -129,14 +197,14 @@ def test_seed_demo_logins_and_financing(django_user_model, monkeypatch):
 def test_render_role_previews(django_user_model, settings, monkeypatch):
     monkeypatch.setenv("DEMO_PASSWORD", "preview-password")
     call_command("seed_demo", stdout=StringIO())
-    owner, admin, anonymous = Client(), Client(), Client()
+    owner, office, anonymous = Client(), Client(), Client()
     owner.force_login(django_user_model.objects.get(username="owner"))
-    admin.force_login(django_user_model.objects.get(username="admin"))
+    office.force_login(django_user_model.objects.get(username="office"))
     responses = {
         "business-owner": (owner.get("/business/"), 200),
-        "today-admin": (admin.get("/"), 200),
+        "today-admin": (office.get("/"), 200),
         "today-owner": (owner.get("/"), 200),
-        "forbidden": (admin.get("/business/"), 403),
+        "forbidden": (office.get("/business/"), 403),
         "login": (anonymous.get("/login/"), 200),
     }
     static = Path(settings.BASE_DIR) / "static"
