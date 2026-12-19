@@ -1,6 +1,6 @@
 """Contact-based account linking. Private chats only (enforced at registration)."""
 
-from telegram import Update
+from telegram import ReplyKeyboardRemove, Update
 from telegram.ext import ContextTypes
 
 from bot.handlers.start import send_menu
@@ -31,6 +31,9 @@ IN_USE_EN = (
     "Please contact our rental staff."
 )
 
+MECHANIC_LINKED_HI = "आप खेतसाथी मैकेनिक के रूप में जुड़ गए हैं। मशीन खराब होने की सूचना यहीं आएगी।"
+MECHANIC_LINKED_EN = "You are linked as the KhetSaathi mechanic. Breakdown alerts will come here."
+
 NOT_OWN_HI = "कृपया अपना खुद का फ़ोन नंबर साझा करने के लिए बटन पर टैप करें।"
 NOT_OWN_EN = "Please tap the button to share your own phone number."
 
@@ -50,6 +53,15 @@ async def handle_contact(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         return
 
     outcome, record = await identity.link_by_phone(chat_id, contact.phone_number)
+    # Mechanics link alongside, not instead: the same number can also belong to a farmer or operator.
+    mechanic_outcome, _mechanic = await identity.link_mechanic_by_phone(chat_id, contact.phone_number)
+    mechanic_linked = mechanic_outcome in (identity.LINKED, identity.ALREADY_LINKED)
+    if mechanic_linked:
+        await context.bot.send_message(
+            chat_id=chat_id,
+            text=pick(language, MECHANIC_LINKED_HI, MECHANIC_LINKED_EN),
+            reply_markup=ReplyKeyboardRemove(),
+        )
 
     if outcome in (identity.LINKED, identity.ALREADY_LINKED):
         role = "farmer" if isinstance(record, Farmer) else "operator"
@@ -65,6 +77,11 @@ async def handle_contact(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         await send_menu(context, chat_id, role, stored_language, remove_reply_keyboard=True)
         return
 
+    if mechanic_linked:
+        return
+    if outcome == identity.NOT_FOUND and mechanic_outcome == identity.IN_USE:
+        # The number is a mechanic's but that mechanic record belongs to another chat.
+        outcome = identity.IN_USE
     if outcome == identity.NOT_FOUND:
         phone = identity.normalize_phone(contact.phone_number)
         masked_phone = "******" + (phone[-4:] if len(phone) > 4 else "")
