@@ -24,6 +24,7 @@ from .models import Assignment, Booking
 from .queue import OPEN_STATUSES, queue_position
 from .schedule_views import assignment_url, assignments_in_window
 from .scheduling import clash_suggestions, day_window
+from .status import InvalidTransition, can_transition, transition, transition_error
 
 
 PREVIEW_FIELDS = ("area_value", "area_unit", "village", "machine_type", "group", "preferred_from", "preferred_to")
@@ -151,7 +152,10 @@ def detail_response(request, booking, form=None, suggestions=()):
     assignment = booking.active_assignment
     job = Job.objects.filter(assignment__booking=booking).order_by("-assignment__is_active", "-created_at", "-pk").first()
     bills = Bill.objects.filter(lines__job=job).distinct() if job else Bill.objects.none()
-    if form is None and not assignment and booking.status != Booking.Status.CANCELLED:
+    can_assign = not assignment and can_transition(booking, Booking.Status.SCHEDULED)
+    can_replan = bool(assignment) and can_transition(booking, Booking.Status.QUEUED)
+    can_cancel = can_transition(booking, Booking.Status.CANCELLED)
+    if form is None and can_assign:
         prefill = AssignmentPrefill(request.GET)
         prefill.is_valid()
         form = AssignmentForm(booking=booking, initial={
@@ -167,6 +171,7 @@ def detail_response(request, booking, form=None, suggestions=()):
     fallback = notice if notice and notice.status in (NotificationLog.Status.NO_CHANNEL, NotificationLog.Status.FAILED) else None
     return render(request, "bookings/detail.html", {
         "booking": booking, "message_fallback": fallback, "assignment": assignment, "job": job, "bills": bills, "form": form,
+        "can_replan": can_replan, "can_cancel": can_cancel,
         "estimate": booking_estimate(booking), "suggestions": suggestions,
         "queue_position": None if assignment else queue_position(booking),
     })
@@ -237,7 +242,11 @@ def assign(request, pk):
     suggestions = []
     with transaction.atomic():
         booking = get_object_or_404(Booking.objects.select_for_update(), pk=pk)
-        if booking.active_assignment or booking.status == Booking.Status.CANCELLED:
+        if booking.active_assignment:
+            messages.error(request, "This booking already has an assignment. Re-plan it to choose a new slot.")
+            return redirect("bookings:detail", pk=pk)
+        if not can_transition(booking, Booking.Status.SCHEDULED):
+            messages.error(request, transition_error(booking.status, Booking.Status.SCHEDULED))
             return redirect("bookings:detail", pk=pk)
         form = AssignmentForm(request.POST, booking=booking, instance=Assignment(booking=booking))
         if form.is_valid():
@@ -258,8 +267,7 @@ def assign(request, pk):
                     if handle_assignment_integrity_error(form, error):
                         suggestions = assignment_suggestions(booking, form, data)
                 else:
-                    booking.status = Booking.Status.SCHEDULED
-                    booking.save(update_fields=["status", "updated_at"])
+                    transition(booking, Booking.Status.SCHEDULED)
                     kind, build_message = (
                         ("booking_changed", booking_changed) if replacing else ("booking_confirmed", booking_message)
                     )
@@ -277,12 +285,17 @@ def assign(request, pk):
 def replan(request, pk):
     with transaction.atomic():
         booking = get_object_or_404(Booking.objects.select_for_update(), pk=pk)
-        if booking.status != Booking.Status.CANCELLED and (assignment := booking.active_assignment):
+        try:
+            transition(booking, Booking.Status.QUEUED)
+        except InvalidTransition as exc:
+            messages.error(request, str(exc))
+            return redirect("bookings:detail", pk=pk)
+        if assignment := booking.active_assignment:
             assignment.is_active = False
             assignment.save(update_fields=["is_active"])
-            booking.status = Booking.Status.QUEUED
-            booking.save(update_fields=["status", "updated_at"])
             messages.success(request, f"Previous assignment kept. Choose a new slot for {booking.farmer}.")
+        else:
+            messages.success(request, f"Booking moved to queue for {booking.farmer}.")
     return redirect("bookings:detail", pk=pk)
 
 
@@ -292,14 +305,20 @@ def cancel(request, pk):
     if request.method == "POST":
         with transaction.atomic():
             booking = get_object_or_404(Booking.objects.select_for_update(), pk=pk)
-            if booking.status != Booking.Status.CANCELLED:
-                booking.assignments.filter(is_active=True).update(is_active=False)
-                booking.status = Booking.Status.CANCELLED
-                booking.save(update_fields=["status", "updated_at"])
-                transaction.on_commit(partial(
-                    notify, farmer=booking.farmer, template_key=f"booking_cancelled:{booking.pk}",
-                    text=booking_cancelled(booking),
-                ))
-                messages.success(request, f"Booking cancelled for {booking.farmer}.")
+            try:
+                transition(booking, Booking.Status.CANCELLED)
+            except InvalidTransition as exc:
+                messages.error(request, str(exc))
+                return redirect("bookings:detail", pk=pk)
+            booking.assignments.filter(is_active=True).update(is_active=False)
+            transaction.on_commit(partial(
+                notify, farmer=booking.farmer, template_key=f"booking_cancelled:{booking.pk}",
+                text=booking_cancelled(booking),
+            ))
+            messages.success(request, f"Booking cancelled for {booking.farmer}.")
         return redirect("bookings:detail", pk=pk)
-    return render(request, "bookings/cancel.html", {"booking": get_object_or_404(Booking, pk=pk)})
+    booking = get_object_or_404(Booking, pk=pk)
+    if not can_transition(booking, Booking.Status.CANCELLED):
+        messages.error(request, transition_error(booking.status, Booking.Status.CANCELLED))
+        return redirect("bookings:detail", pk=pk)
+    return render(request, "bookings/cancel.html", {"booking": booking})
