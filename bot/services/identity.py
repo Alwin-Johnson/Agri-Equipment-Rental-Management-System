@@ -4,8 +4,11 @@ No new models or fields: linking only fills the existing
 ``telegram_chat_id`` on records created by staff in the admin.
 """
 
+import re
+
 from asgiref.sync import sync_to_async
-from django.db import transaction
+from django.db import connection, transaction
+from django.db.models import F, Func, Value
 
 from core.models import Farmer, Operator
 
@@ -17,53 +20,55 @@ IN_USE = "in_use"
 
 
 def normalize_phone(raw: str) -> str:
-    """Reduce a Telegram contact number to the stored 10-digit local form.
-
-    Telegram returns international numbers ("+919876543210" or
-    "919876543210"); records store plain 10-digit Indian mobiles
-    (see tests/conftest.py).
-    """
-    digits = "".join(character for character in raw if character.isdigit())
-    if digits.startswith("0091"):
-        digits = digits[4:]
-    if len(digits) == 12 and digits.startswith("91"):
-        digits = digits[2:]
-    if len(digits) == 11 and digits.startswith("0"):
-        digits = digits[1:]
-    return digits
+    """Strip formatting and a recognised prefix from an Indian mobile."""
+    digits = re.sub(r"[^0-9]", "", raw)
+    match = re.fullmatch(r"(?:0091|91|0)?([6-9][0-9]{9})", digits)
+    return match[1] if match else digits
 
 
 def _get_linked_account(chat_id: int) -> tuple[str, Farmer | Operator] | None:
     farmer = Farmer.objects.filter(telegram_chat_id=chat_id).first()
     if farmer is not None:
         return ("farmer", farmer)
-    operator = Operator.objects.filter(telegram_chat_id=chat_id).first()
+    operator = Operator.objects.filter(telegram_chat_id=chat_id, is_active=True).first()
     if operator is not None:
         return ("operator", operator)
     return None
 
 
-def _link_by_phone(chat_id: int, phone: str) -> tuple[str, Farmer | Operator | None]:
+def _link_by_phone(chat_id: int, raw_phone: str) -> tuple[str, Farmer | Operator | None]:
+    phone = normalize_phone(raw_phone)
     with transaction.atomic():
+        # Row locks cannot protect an unlinked chat across the two tables.
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT pg_advisory_xact_lock(%s)", [chat_id])
         existing = (
             Farmer.objects.select_for_update().filter(telegram_chat_id=chat_id).first()
             or Operator.objects.select_for_update().filter(telegram_chat_id=chat_id).first()
         )
         if existing is not None:
-            # Already linked: never relink a chat to a different account.
+            if isinstance(existing, Operator) and not existing.is_active:
+                return (IN_USE, None)
             return (ALREADY_LINKED, existing)
 
-        farmer = Farmer.objects.select_for_update().filter(phone=phone).first()
-        operator = (
-            Operator.objects.select_for_update()
-            .filter(phone=phone, is_active=True)
-            .first()
-        )
-        if farmer is not None and operator is not None:
-            return (AMBIGUOUS, None)
-        record = farmer or operator
-        if record is None:
+        if not re.fullmatch(r"[6-9][0-9]{9}", phone):
             return (NOT_FOUND, None)
+
+        # Staff forms normalise new farmer numbers. Admin and older records can
+        # retain prefixes and separators, so compare digits for both models.
+        digits = Func(F("phone"), Value("[^0-9]"), Value(""), Value("g"), function="regexp_replace")
+        variants = (phone, f"0{phone}", f"91{phone}", f"0091{phone}")
+        farmers = Farmer.objects.alias(phone_digits=digits).filter(phone_digits__in=variants)
+        operators = Operator.objects.alias(phone_digits=digits).filter(
+            phone_digits__in=variants, is_active=True,
+        )
+        matches = list(farmers.select_for_update().order_by("pk")[:2])
+        matches.extend(operators.select_for_update().order_by("pk")[:2])
+        if len(matches) > 1:
+            return (AMBIGUOUS, None)
+        if not matches:
+            return (NOT_FOUND, None)
+        record = matches[0]
         if record.telegram_chat_id not in (None, chat_id):
             # Account belongs to another chat; staff must resolve it.
             return (IN_USE, None)
