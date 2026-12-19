@@ -1,4 +1,65 @@
-{% extends "includes/edit_page.html" %}
-{% block extra_fields %}
+{% extends "base.html" %}
+{% block title %}{{ heading }} | KhetSaathi{% endblock %}
+{% block content %}
+{% include "includes/page_header.html" with action_url="" %}
+<form class="form" method="post">
+    {% csrf_token %}
+    {% include "includes/fields.html" with skip_fields=portal_field_names %}
     {% if operator %}<p class="help">Telegram linked: {{ operator.telegram_chat_id|yesno:"Yes,No" }}</p>{% endif %}
+    {% if not linked_user %}
+        <section class="portal-login" aria-labelledby="portal-h">
+            <div class="sec-head"><h2 class="h2" id="portal-h">Portal login</h2></div>
+            <p class="help">Optional. Lets this operator sign in and see their jobs on the operator page.</p>
+            <div class="fields">
+                {% with field=form.link_user %}{% include "includes/field.html" %}{% endwith %}
+                {% with field=form.username %}{% include "includes/field.html" %}{% endwith %}
+                {% with field=form.password1 %}{% include "includes/field.html" %}{% endwith %}
+                {% with field=form.password2 %}{% include "includes/field.html" %}{% endwith %}
+            </div>
+        </section>
+        <script>
+            (function () {
+                var nameInput = document.getElementById("{{ form.name.auto_id }}");
+                var usernameInput = document.getElementById("{{ form.username.auto_id }}");
+                if (!nameInput || !usernameInput) return;
+                usernameInput.dataset.auto = usernameInput.value ? "1" : "0";
+                usernameInput.addEventListener("input", function () { usernameInput.dataset.auto = "0"; });
+                nameInput.addEventListener("input", function () {
+                    if (usernameInput.dataset.auto !== "1" && usernameInput.value !== "") return;
+                    var first = (nameInput.value.trim().split(/\s+/)[0] || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+                    usernameInput.value = first;
+                    usernameInput.dataset.auto = "1";
+                });
+            })();
+        </script>
+    {% endif %}
+    {% include "includes/form_actions.html" %}
+</form>
+{% if linked_user %}
+    <section class="portal-login" aria-labelledby="portal-h">
+        <div class="sec-head"><h2 class="h2" id="portal-h">Portal login</h2></div>
+        {% if linked_is_operator %}
+            <dl class="dl">
+                <dt>Username</dt><dd>{{ linked_user.username }}</dd>
+                <dt>Status</dt><dd><span class="status"><span class="dot s-{{ linked_user.is_active|yesno:'active,idle' }}" aria-hidden="true"></span>{{ linked_user.is_active|yesno:"Active,Access removed" }}</span></dd>
+            </dl>
+            <form class="form-foot" method="post" action="{% url 'settings:operator-login-access' operator.pk %}">
+                {% csrf_token %}
+                <button type="button" class="btn" onclick="document.getElementById('reset-dialog').showModal()">Reset password</button>
+                {% if linked_user.is_active %}
+                    <button type="submit" name="action" value="remove" class="btn danger-text">Remove access</button>
+                {% else %}
+                    <button type="submit" name="action" value="restore" class="btn btn-primary">Restore access</button>
+                {% endif %}
+            </form>
+            <p class="help">Removing access keeps the login and the link, and it can be restored at any time.</p>
+        {% else %}
+            <p class="note">The login <strong>{{ linked_user.username }}</strong> is not a plain operator login, so it can't be managed here. Check it under Staff logins.</p>
+        {% endif %}
+    </section>
+    {% if linked_is_operator %}
+        {% include "includes/form_dialog.html" with id="reset-dialog" action=reset_url title="Reset portal password" text="Sets a new password for this operator's login." dialog_form=reset_form save_label="Reset password" %}
+        {% if reset_form.errors %}<script>document.getElementById("reset-dialog").showModal();</script>{% endif %}
+    {% endif %}
+{% endif %}
 {% endblock %}

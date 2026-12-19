@@ -4,12 +4,13 @@ from django.db import IntegrityError, transaction
 from django.db.models import Prefetch, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
-from django.views.decorators.http import require_http_methods, require_safe
+from django.views.decorators.http import require_POST, require_http_methods, require_safe
 
 from config.page_views import list_page
 from core.models import District, Machine, MachineType, Operator, TelegramBookingLimits, Village
 from core.roles import owner_required
 from core.settings_forms import (
+    PORTAL_FIELD_NAMES,
     STAFF_ROLE_NAMES,
     DistrictForm,
     MachineTypeForm,
@@ -21,6 +22,7 @@ from core.settings_forms import (
     StaffSetPasswordForm,
     TelegramBookingLimitsForm,
     VillageForm,
+    is_operator_login,
 )
 
 
@@ -196,10 +198,26 @@ def operators(request):
     )
 
 
+def _render_operator_edit(request, operator, form, reset_form=None):
+    linked_user = operator.user if operator.pk and operator.user_id else None
+    return render(request, "core/settings/operator_edit.html", {
+        "form": form,
+        "operator": operator if operator.pk else None,
+        "linked_user": linked_user,
+        "linked_is_operator": bool(linked_user) and is_operator_login(linked_user),
+        "reset_form": (reset_form or StaffSetPasswordForm(linked_user)) if linked_user else None,
+        "reset_url": reverse("settings:operator-login-password", args=[operator.pk]) if operator.pk else "",
+        "portal_field_names": PORTAL_FIELD_NAMES,
+        "heading": "Edit operator" if operator.pk else "Add operator",
+        "save_label": "Save operator",
+        "cancel_url": reverse("settings:operators"),
+    })
+
+
 @owner_required
 @require_http_methods(["GET", "POST"])
 def operator_edit(request, pk=None):
-    operator = get_object_or_404(Operator, pk=pk) if pk is not None else Operator()
+    operator = get_object_or_404(Operator.objects.select_related("user"), pk=pk) if pk is not None else Operator()
     form = OperatorForm(request.POST if request.method == "POST" else None, instance=operator)
     if form.is_valid():
         try:
@@ -208,6 +226,10 @@ def operator_edit(request, pk=None):
         except IntegrityError as error:
             if Operator.objects.filter(phone=form.cleaned_data["phone"]).exclude(pk=pk).exists():
                 form.add_error("phone", "An operator already uses this phone number.")
+            elif form.cleaned_data.get("username") and get_user_model().objects.filter(
+                username__iexact=form.cleaned_data["username"].strip(),
+            ).exists():
+                form.add_error("username", "That username is taken. Pick another.")
             else:
                 raise error
         else:
@@ -215,14 +237,52 @@ def operator_edit(request, pk=None):
                 request,
                 f"Operator updated for {operator}." if pk else f"Operator added for {operator}.",
             )
+            if operator.user_id and form.cleaned_data.get("username"):
+                messages.info(request, f"Portal login created: {operator.user.username}.")
             return redirect("settings:operators")
-    return render(request, "core/settings/operator_edit.html", {
-        "form": form,
-        "operator": operator if pk is not None else None,
-        "heading": "Edit operator" if pk else "Add operator",
-        "save_label": "Save operator",
-        "cancel_url": reverse("settings:operators"),
-    })
+    return _render_operator_edit(request, operator, form)
+
+
+def _operator_login_or_none(operator):
+    user = operator.user if operator.user_id else None
+    return user if user and is_operator_login(user) else None
+
+
+@owner_required
+@require_POST
+def operator_login_password(request, pk):
+    operator = get_object_or_404(Operator.objects.select_related("user"), pk=pk)
+    user = _operator_login_or_none(operator)
+    if user is None:
+        messages.error(request, "This operator has no portal login to reset.")
+        return redirect("settings:operator-edit", pk=operator.pk)
+    reset_form = StaffSetPasswordForm(user, request.POST)
+    if reset_form.is_valid():
+        reset_form.save()
+        messages.success(request, f"Password reset for {operator.name}.")
+        return redirect("settings:operator-edit", pk=operator.pk)
+    return _render_operator_edit(request, operator, OperatorForm(instance=operator), reset_form=reset_form)
+
+
+@owner_required
+@require_POST
+def operator_login_access(request, pk):
+    operator = get_object_or_404(Operator.objects.select_related("user"), pk=pk)
+    user = _operator_login_or_none(operator)
+    action = request.POST.get("action")
+    if user is None:
+        messages.error(request, "This operator has no portal login to change.")
+    elif action == "remove":
+        user.is_active = False
+        user.save(update_fields=["is_active"])
+        messages.success(request, f"Access removed for {operator.name}. The login is kept and can be restored.")
+    elif action == "restore":
+        user.is_active = True
+        user.save(update_fields=["is_active"])
+        messages.success(request, f"Access restored for {operator.name}.")
+    else:
+        messages.error(request, "Choose whether to remove or restore access.")
+    return redirect("settings:operator-edit", pk=operator.pk)
 
 
 @owner_required
@@ -241,7 +301,11 @@ def staff_list(request):
             queryset = queryset.filter(is_superuser=True)
         else:
             queryset = queryset.filter(is_superuser=False, groups__name=role)
-    rows = [{"user": user, "role": _user_role_label(user)} for user in queryset]
+    operator_by_user = {op.user_id: op for op in Operator.objects.filter(user__isnull=False)}
+    rows = [
+        {"user": user, "role": _user_role_label(user), "operator": operator_by_user.get(user.pk)}
+        for user in queryset
+    ]
     return list_page(
         request, "core/settings/staff", rows, filters,
         heading="Staff logins",
