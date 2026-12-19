@@ -6,6 +6,7 @@ from telegram.ext import ContextTypes
 from bot.keyboards import farmer_menu, operator_menu, share_contact_keyboard
 from bot.language import pick
 from bot.services import identity
+from bot.services.session import clear_operator_drafts
 
 WELCOME_HI = (
     "खेतसाथी (KhetSaathi) में आपका स्वागत है! "
@@ -78,8 +79,8 @@ async def send_onboarding(
 
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    for key in ("booking", "op_start", "op_complete", "op_breakdown"):
-        context.user_data.pop(key, None)
+    context.user_data.pop("booking", None)
+    clear_operator_drafts(context)
     chat_id = update.effective_chat.id
     user = update.effective_user
     telegram_language = user.language_code if user else None

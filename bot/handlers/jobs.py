@@ -18,13 +18,14 @@ from billing.models import Bill
 from billing.services import get_bill_for_job
 from bookings.models import Assignment, Booking
 from bot.handlers.access import operator_language, require_linked_operator
-from bot.handlers.operator import download_and_read_meter, format_slot_range, operator_fallbacks, today_ist_bounds, timeout_operator_flow
+from bot.handlers.operator import download_and_read_meter, download_photo, format_slot_range, operator_fallbacks, today_ist_bounds, timeout_operator_flow
 from bot.keyboards import cancel_button, job_confirmation_keyboard, operator_cancel_keyboard, meter_confirmation_keyboard
 from bot.language import pick
-from bot.services.parsing import parse_area_number, parse_meter_reading
+from bot.services.parsing import parse_area_number, parse_meter_reading, parse_stoppage_minutes
 from core.formatting import format_decimal
 from dashboard.templatetags.ks import inr
 from notifications.messages import job_completed
+from notifications.models import NotificationLog
 from notifications.service import notify
 from operations.models import Job
 from operations.services import complete_job, start_job
@@ -33,7 +34,7 @@ from operations.services import complete_job, start_job
 START_PICK, START_METER, START_CONFIRM_PHOTO = range(3)
 
 
-COMP_PICK, COMP_METER, COMP_CONFIRM_PHOTO, COMP_ACRES, COMP_CONFIRM = range(5)
+COMP_PICK, COMP_METER, COMP_CONFIRM_PHOTO, COMP_ACRES, COMP_CONFIRM, COMP_EVIDENCE = range(6)
 
 
 async def _capture_meter_photo(update: Update, draft: dict) -> Decimal | None:
@@ -329,6 +330,7 @@ def _verify_completable_job_sync(operator_id: int, job_id: int) -> dict | None:
         "machine_name": job.assignment.machine.name,
         "farmer_name": booking.farmer.name,
         "village_name": booking.village.name,
+        "billing_unit": booking.machine_type.billing_unit,
     }
 
 
@@ -339,7 +341,7 @@ def _complete_job_and_bill_sync(
         job = (
             Job.objects.select_for_update()
             .select_related("assignment__booking__farmer", "assignment__booking__machine_type")
-            .filter(pk=draft["job_id"], assignment__operator_id=operator_id)
+            .filter(pk=draft["job_id"], assignment__operator_id=operator_id, assignment__operator__is_active=True)
             .first()
         )
         if job is None:
@@ -349,6 +351,8 @@ def _complete_job_and_bill_sync(
             Decimal(draft["end_reading"]),
             Decimal(draft["acres"]),
             photo=draft.get("photo"),
+            field_photo=draft.get("field_photo"),
+            stoppage_minutes=draft.get("stoppage_minutes"),
         )
         bill = get_bill_for_job(completed)
         if bill is None:
@@ -556,34 +560,70 @@ async def complete_receive_text(update: Update, context: ContextTypes.DEFAULT_TY
 
 
 async def _show_complete_summary(
-    chat_id: int, context: ContextTypes.DEFAULT_TYPE, draft: dict
+    chat_id: int,
+    context: ContextTypes.DEFAULT_TYPE,
+    draft: dict,
+    *,
+    evidence_done: bool = False,
 ) -> int:
     lang = operator_language(context)
     hours = Decimal(draft["end_reading"]) - Decimal(draft["start_reading"])
     hours_str = format_decimal(hours)
     acres_str = format_decimal(Decimal(draft["acres"]))
+    minutes = draft.get("stoppage_minutes", 0)
+    details_hi = f"\nरुकावट: {minutes} मिनट" if minutes else ""
+    details_en = f"\nStoppage: {minutes} min" if minutes else ""
+    if minutes and draft.get("billing_unit") == "HOUR":
+        billed = format_decimal(max(Decimal("0"), hours - Decimal(minutes) / 60))
+        details_hi += f" | बिल योग्य घंटे: {billed}"
+        details_en += f" | Billable hours: {billed}"
+    if draft.get("field_photo"):
+        details_hi += "\nखेत की फ़ोटो जोड़ी गई।"
+        details_en += "\nField photo attached."
+    hint_hi = (
+        "\n'हो गया' दबाएँ।"
+        if evidence_done
+        else "\nतैयार खेत की फ़ोटो या गैर-बिल योग्य रुकावट जोड़ने के लिए 'विवरण जोड़ें' दबाएँ।"
+    )
+    hint_en = (
+        "\nTap 'Done' to continue."
+        if evidence_done
+        else "\nTap 'Add details' to attach a finished-field photo or non-billable stoppage."
+    )
     summary_hi = (
         f"कृपया काम का विवरण जांचें:\n"
         f"मशीन: {draft['machine_name']}\n"
         f"किसान: {draft['farmer_name']} ({draft['village_name']})\n"
         f"मीटर: {format_decimal(Decimal(draft['start_reading']))} → {format_decimal(Decimal(draft['end_reading']))} ({hours_str} घंटे)\n"
-        f"क्षेत्रफल: {acres_str} एकड़"
+        f"क्षेत्रफल: {acres_str} एकड़{details_hi}{hint_hi}"
     )
     summary_en = (
         f"Please confirm job completion:\n"
         f"Machine: {draft['machine_name']}\n"
         f"Farmer: {draft['farmer_name']} ({draft['village_name']})\n"
         f"Meter: {format_decimal(Decimal(draft['start_reading']))} → {format_decimal(Decimal(draft['end_reading']))} ({hours_str} hrs)\n"
-        f"Area: {acres_str} acres"
+        f"Area: {acres_str} acres{details_en}{hint_en}"
     )
-    keyboard = InlineKeyboardMarkup([
-        [InlineKeyboardButton(pick(lang, "हाँ, पूरा करें", "Yes, complete"), callback_data="op:comp_confirm")],
-        [cancel_button(lang, "op:cancel")],
-    ])
+    text = pick(lang, summary_hi, summary_en)
+    if evidence_done:
+        await context.bot.send_message(
+            chat_id=chat_id,
+            text=text,
+            reply_markup=InlineKeyboardMarkup([
+                [InlineKeyboardButton(pick(lang, "हो गया", "Done"), callback_data="ev:done")],
+                [cancel_button(lang, "op:cancel")],
+            ]),
+        )
+        return COMP_EVIDENCE
+
     await context.bot.send_message(
         chat_id=chat_id,
-        text=pick(lang, summary_hi, summary_en),
-        reply_markup=keyboard,
+        text=text,
+        reply_markup=InlineKeyboardMarkup([
+            [InlineKeyboardButton(pick(lang, "विवरण जोड़ें", "Add details"), callback_data="ev:add")],
+            [InlineKeyboardButton(pick(lang, "हाँ, पूरा करें", "Yes, complete"), callback_data="op:comp_confirm")],
+            [cancel_button(lang, "op:cancel")],
+        ]),
     )
     return COMP_CONFIRM
 
@@ -622,14 +662,9 @@ async def complete_receive_acres(update: Update, context: ContextTypes.DEFAULT_T
     return await _show_complete_summary(update.effective_chat.id, context, draft)
 
 
-async def complete_confirm(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    query = update.callback_query
-    await query.answer()
+async def _finish_completion(chat_id: int, context: ContextTypes.DEFAULT_TYPE, draft: dict) -> int:
+    """Complete one job, issue its bill and notify the farmer."""
     lang = operator_language(context)
-    draft = context.user_data.get("op_complete")
-    if not draft or "acres" not in draft:
-        return ConversationHandler.END
-
     try:
         job, bill = await sync_to_async(_complete_job_and_bill_sync, thread_sensitive=True)(
             draft["operator_id"], draft
@@ -638,7 +673,7 @@ async def complete_confirm(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         context.user_data.pop("op_complete", None)
         detail = " ".join(exc.messages)
         await context.bot.send_message(
-            chat_id=update.effective_chat.id,
+            chat_id=chat_id,
             text=pick(lang, f"काम पूरा नहीं हो सका: {detail}", f"Could not complete job: {detail}"),
         )
         return ConversationHandler.END
@@ -650,7 +685,7 @@ async def complete_confirm(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         job, bill, settings.UPI_VPA
     )
 
-    await sync_to_async(notify, thread_sensitive=True)(
+    log = await sync_to_async(notify, thread_sensitive=True)(
         farmer=farmer,
         template_key=f"job_completed:{job.pk}",
         text=farmer_msg,
@@ -659,14 +694,89 @@ async def complete_confirm(update: Update, context: ContextTypes.DEFAULT_TYPE) -
 
     total_str = inr(bill_total)
     await context.bot.send_message(
+        chat_id=chat_id,
+        text=pick(
+            lang,
+            f"काम पूरा हुआ! बिल {bill.number} ({total_str}) बन गया।",
+            f"Job completed! Bill {bill.number} ({total_str}) created.",
+        ) + (pick(lang, " किसान को भेज दिया गया।", " Sent to the farmer.") if log.status == NotificationLog.Status.SENT else
+             pick(lang, " किसान को संदेश नहीं भेजा जा सका।", " The farmer notification could not be delivered.")),
+    )
+    return ConversationHandler.END
+
+
+async def complete_confirm(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    query = update.callback_query
+    await query.answer()
+    draft = context.user_data.get("op_complete")
+    if not draft or "acres" not in draft:
+        return ConversationHandler.END
+    return await _finish_completion(update.effective_chat.id, context, draft)
+
+
+async def complete_add_evidence(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    query = update.callback_query
+    await query.answer()
+    lang = operator_language(context)
+    draft = context.user_data.get("op_complete")
+    if not draft or "acres" not in draft:
+        return ConversationHandler.END
+    await context.bot.send_message(
         chat_id=update.effective_chat.id,
         text=pick(
             lang,
-            f"काम पूरा हुआ! बिल {bill.number} ({total_str}) बन गया और किसान को भेज दिया गया।",
-            f"Job completed! Bill {bill.number} ({total_str}) created and sent to the farmer.",
+            "तैयार खेत की फ़ोटो भेजें या मीटर में शामिल गैर-बिल योग्य रुकावट के मिनट लिखें (0–1440), फिर 'हो गया' दबाएँ:",
+            "Send a finished-field photo or type non-billable stoppage minutes included in the meter reading (0–1440), then tap 'Done':",
         ),
+        reply_markup=InlineKeyboardMarkup([
+            [InlineKeyboardButton(pick(lang, "हो गया", "Done"), callback_data="ev:done")],
+            [cancel_button(lang, "op:cancel")],
+        ]),
     )
-    return ConversationHandler.END
+    return COMP_EVIDENCE
+
+
+async def complete_receive_field_photo(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    lang = operator_language(context)
+    draft = context.user_data.get("op_complete")
+    if not draft or "acres" not in draft:
+        return ConversationHandler.END
+    photo = await download_photo(update)
+    if photo is None:
+        await context.bot.send_message(
+            chat_id=update.effective_chat.id,
+            text=pick(lang, "फ़ोटो नहीं मिली। दूसरी फ़ोटो भेजें या रुकावट के मिनट लिखें:", "Could not read the photo. Send another or type stoppage minutes:"),
+            reply_markup=operator_cancel_keyboard(lang),
+        )
+        return COMP_EVIDENCE
+    draft["field_photo"] = photo
+    return await _show_complete_summary(
+        update.effective_chat.id, context, draft, evidence_done=True
+    )
+
+
+async def complete_receive_stoppage(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    lang = operator_language(context)
+    draft = context.user_data.get("op_complete")
+    if not draft or "acres" not in draft:
+        return ConversationHandler.END
+    minutes = parse_stoppage_minutes(update.effective_message.text)
+    hours = Decimal(draft["end_reading"]) - Decimal(draft["start_reading"])
+    if minutes is None or (draft.get("billing_unit") == "HOUR" and Decimal(minutes) > hours * 60):
+        await context.bot.send_message(
+            chat_id=update.effective_chat.id,
+            text=pick(lang, "कृपया 0 से 1440 के बीच रुकावट के मिनट लिखें:", "Please enter stoppage minutes between 0 and 1440:"),
+            reply_markup=operator_cancel_keyboard(lang),
+        )
+        return COMP_EVIDENCE
+    draft["stoppage_minutes"] = minutes
+    return await _show_complete_summary(
+        update.effective_chat.id, context, draft, evidence_done=True
+    )
+
+
+async def complete_evidence_done(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    return await complete_confirm(update, context)
 
 
 def start_job_conversation_handler() -> ConversationHandler:
@@ -711,6 +821,13 @@ def complete_job_conversation_handler() -> ConversationHandler:
             ],
             COMP_CONFIRM: [
                 CallbackQueryHandler(complete_confirm, pattern=r"^op:comp_confirm$"),
+                CallbackQueryHandler(complete_add_evidence, pattern=r"^ev:add$"),
+                CallbackQueryHandler(complete_evidence_done, pattern=r"^ev:done$"),
+            ],
+            COMP_EVIDENCE: [
+                CallbackQueryHandler(complete_evidence_done, pattern=r"^ev:done$"),
+                MessageHandler(private_photo, complete_receive_field_photo),
+                MessageHandler(private_text, complete_receive_stoppage),
             ],
             ConversationHandler.TIMEOUT: [TypeHandler(Update, timeout_operator_flow)],
         },

@@ -23,6 +23,12 @@ OPERATOR_BUTTONS = (
     ("काम शुरू करें", "Start Job", "menu:start_job"),
     ("काम पूरा करें", "Complete Job", "menu:complete_job"),
     ("खराबी रिपोर्ट करें", "Report Breakdown", "menu:breakdown"),
+    ("सौंपे गए काम का विवरण", "Assigned Job Details", "menu:job_details"),
+    ("काम की लोकेशन", "Job Location", "menu:location"),
+    ("डीज़ल दर्ज करें", "Record Diesel", "menu:diesel"),
+    ("उपकरण बाहर दें", "Tool Checkout", "menu:tool_out"),
+    ("उपकरण वापस लें", "Tool Return", "menu:tool_in"),
+    ("लेट उपकरण", "Overdue Tools", "menu:overdue"),
     ("भाषा", "Language", "menu:language"),
     ("मदद", "Help", "menu:help"),
 )
@@ -132,10 +138,25 @@ def operator_cancel_keyboard(lang: str) -> InlineKeyboardMarkup:
 
 
 def meter_confirmation_keyboard(prefix: str, lang: str) -> InlineKeyboardMarkup:
+    return yes_no_keyboard(lang, f"{prefix}:yes", f"{prefix}:no")
+
+
+def yes_no_keyboard(lang: str, yes_data: str, no_data: str) -> InlineKeyboardMarkup:
+    """Two-way decision used by the diesel and tool conversations."""
     return InlineKeyboardMarkup([
         [
-            InlineKeyboardButton(pick(lang, "हाँ", "Yes"), callback_data=f"{prefix}:yes"),
-            InlineKeyboardButton(pick(lang, "नहीं", "No"), callback_data=f"{prefix}:no"),
+            InlineKeyboardButton(pick(lang, "हाँ", "Yes"), callback_data=yes_data),
+            InlineKeyboardButton(pick(lang, "नहीं", "No"), callback_data=no_data),
         ],
         [cancel_button(lang, "op:cancel")],
+    ])
+
+
+def back_cancel_keyboard(lang: str, back_data: str) -> InlineKeyboardMarkup:
+    """Go back one step or abandon the current flow."""
+    return InlineKeyboardMarkup([
+        [
+            InlineKeyboardButton(pick(lang, "पीछे", "Back"), callback_data=back_data),
+            cancel_button(lang, "op:cancel"),
+        ],
     ])

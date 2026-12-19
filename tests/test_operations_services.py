@@ -12,8 +12,9 @@ from billing.models import Bill, BillLine
 from billing.services import create_bill_for_job
 from bookings.models import Assignment, Booking, BookingGroup
 from core.models import Farmer, Machine, MachineType, Operator
-from operations.models import Breakdown, Job
-from operations.services import complete_job, report_breakdown, start_job
+from operations.models import Breakdown, DieselFill, Job, Tool
+from operations.services import complete_job, record_diesel_fill, report_breakdown, set_job_location, start_job
+from operations.tool_services import checkout_tool, return_preview, return_tool
 
 
 def _tiny_jpeg() -> bytes:
@@ -101,6 +102,51 @@ def test_complete_job_raises_machine_engine_hours(scheduled_assignment):
 
     machine.refresh_from_db()
     assert machine.engine_hours == Decimal("103.50")
+
+
+def test_hourly_stoppage_deducted_without_changing_meter(scheduled_assignment):
+    machine_type = scheduled_assignment.machine.machine_type
+    machine_type.billing_unit = MachineType.BillingUnit.HOUR
+    machine_type.save(update_fields=["billing_unit"])
+    job = start_job(scheduled_assignment, Decimal("100"))
+    set_job_location(job, "22.1234567", "75.1234567")
+    with pytest.raises(ValidationError):
+        complete_job(job, Decimal("103"), Decimal("4"), stoppage_minutes=181)
+    completed = complete_job(job, Decimal("103"), Decimal("4"), field_photo=_tiny_jpeg(), stoppage_minutes=30)
+    assert completed.hours_worked == Decimal("3")
+    assert completed.billable_hours == Decimal("2.50")
+    assert completed.field_photo.name and completed.stoppage_minutes == 30
+    assert create_bill_for_job(completed).lines.get().quantity == Decimal("2.50")
+    with pytest.raises(ValidationError):
+        set_job_location(completed, "22", "75")
+
+
+def test_diesel_rechecks_operator_assignment(scheduled_assignment):
+    job = start_job(scheduled_assignment, Decimal("100"))
+    args = dict(machine=scheduled_assignment.machine, litres=Decimal("5"), cost=Decimal("100"), filled_at=timezone.now(), job=job)
+    operator = scheduled_assignment.operator
+    fill = record_diesel_fill(**args, operator=operator)
+    assert fill.job_id == job.pk
+    other = Operator.objects.create(name="Other", phone="9000000012", hourly_pay=Decimal("250"))
+    with pytest.raises(ValidationError):
+        record_diesel_fill(**args, operator=other)
+    assert DieselFill.objects.count() == 1
+
+
+def test_tool_return_keeps_checkout_rate_and_charges_late_surcharge(farmer):
+    tool = Tool.objects.create(name="Pump", kind=Tool.Kind.PUMP, daily_rate=Decimal("100"), deposit=Decimal("500"))
+    today = timezone.localdate()
+    checkout = checkout_tool(tool=tool, farmer=farmer, due_back=today - timedelta(days=1), checked_out_at=timezone.now() - timedelta(days=2))
+    tool.daily_rate = Decimal("200")
+    tool.save(update_fields=["daily_rate"])
+    preview = return_preview(checkout, damage_deduction=Decimal("50"))
+    assert preview["daily_rate"] == Decimal("100")
+    assert preview["rental_amount"] == Decimal("300") and preview["late_amount"] == Decimal("100")
+    returned, bill = return_tool(checkout=checkout, damage_deduction=Decimal("50"), returned_at=preview["returned_at"])
+    assert returned.deposit_refunded == Decimal("450")
+    assert bill.balance == Decimal("400")
+    with pytest.raises(ValidationError):
+        return_tool(checkout=checkout)
 
 
 def test_complete_job_does_not_lower_machine_engine_hours(scheduled_assignment):

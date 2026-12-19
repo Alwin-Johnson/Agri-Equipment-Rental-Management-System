@@ -281,7 +281,7 @@ def test_build_application_registers_start_and_help_restricted_to_private_chats(
         if isinstance(h, CallbackQueryHandler) and h.callback is menu_action
     )
     msg_indices = [i for i, h in enumerate(handlers) if isinstance(h, MessageHandler)]
-    assert len(conv_indices) == 4
+    assert len(conv_indices) == 8
     assert all(handlers[i].conversation_timeout == timedelta(minutes=7) for i in conv_indices)
     assert max(conv_indices) < min(cb_indices)
     assert all(i < menu_index for i in cb_indices if i != menu_index)

@@ -1,7 +1,7 @@
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 
 from django.core.exceptions import ValidationError
-from django.core.validators import MinValueValidator
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.utils import timezone
 
@@ -23,6 +23,8 @@ class Job(models.Model):
     )
     start_photo = models.ImageField(upload_to="jobs/%Y/%m/", blank=True)
     end_photo = models.ImageField(upload_to="jobs/%Y/%m/", blank=True)
+    field_photo = models.ImageField(upload_to="jobs/%Y/%m/", blank=True)
+    stoppage_minutes = models.PositiveSmallIntegerField(default=0, validators=[MaxValueValidator(1440)])
     acres_covered = models.DecimalField(
         max_digits=8, decimal_places=2, null=True, blank=True, validators=[MinValueValidator(0)],
     )
@@ -46,6 +48,14 @@ class Job(models.Model):
         if self.start_hour_meter is None or self.end_hour_meter is None:
             return None
         return self.end_hour_meter - self.start_hour_meter
+
+    @property
+    def billable_hours(self):
+        if self.hours_worked is None:
+            return None
+        return max(Decimal("0"), self.hours_worked - Decimal(self.stoppage_minutes) / 60).quantize(
+            Decimal("0.01"), rounding=ROUND_HALF_UP,
+        )
 
     def clean(self):
         super().clean()
@@ -154,6 +164,9 @@ class ToolCheckout(models.Model):
     farmer = models.ForeignKey("core.Farmer", on_delete=models.PROTECT)
     checked_out_at = models.DateTimeField()
     due_back = models.DateField()
+    daily_rate_at_checkout = models.DecimalField(
+        max_digits=10, decimal_places=2, null=True, blank=True, validators=[MinValueValidator(0)],
+    )
     returned_at = models.DateTimeField(null=True, blank=True)
     condition_out = models.TextField(blank=True)
     condition_in = models.TextField(blank=True)

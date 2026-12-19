@@ -16,12 +16,12 @@ from bookings.models import Assignment
 from bot.handlers.access import operator_language, require_linked_operator
 from bot.handlers.start import start
 from bot.language import is_hindi, pick
+from bot.services.session import clear_operator_drafts
 from core.formatting import format_decimal
 from operations.models import Job
 
 
 logger = logging.getLogger(__name__)
-
 
 def today_ist_bounds():
     tz = timezone.get_default_timezone()
@@ -41,9 +41,9 @@ def format_slot_range(slot, tz) -> str:
     return f"{s:%d/%m %H:%M}–{e:%d/%m %H:%M}"
 
 
-def _todays_jobs_sync(operator_id: int) -> list[dict]:
-    tz, start_dt, end_dt = today_ist_bounds()
-    assignments = (
+def today_assignments(operator_id: int):
+    _, start_dt, end_dt = today_ist_bounds()
+    return (
         Assignment.objects.filter(
             operator_id=operator_id,
             is_active=True,
@@ -55,6 +55,11 @@ def _todays_jobs_sync(operator_id: int) -> list[dict]:
             "pk",
         )
     )
+
+
+def _todays_jobs_sync(operator_id: int) -> list[dict]:
+    tz, _, _ = today_ist_bounds()
+    assignments = today_assignments(operator_id)
     rows = []
     for assignment in assignments:
         try:
@@ -112,13 +117,19 @@ async def show_todays_jobs(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     await context.bot.send_message(chat_id=update.effective_chat.id, text="\n".join(lines))
 
 
-async def download_and_read_meter(update: Update) -> tuple[bytes | None, Decimal | None]:
+async def download_photo(update: Update) -> bytes | None:
     try:
         photo_size = update.effective_message.photo[-1]
         tg_file = await photo_size.get_file()
-        data = bytes(await tg_file.download_as_bytearray())
+        return bytes(await tg_file.download_as_bytearray())
     except Exception as exc:
         logger.warning("Photo download failed: %s", type(exc).__name__)
+        return None
+
+
+async def download_and_read_meter(update: Update) -> tuple[bytes | None, Decimal | None]:
+    data = await download_photo(update)
+    if data is None:
         return None, None
     try:
         reading = await sync_to_async(read_hour_meter, thread_sensitive=True)(data)
@@ -132,8 +143,7 @@ async def cancel_operator_flow(update: Update, context: ContextTypes.DEFAULT_TYP
     if update.callback_query:
         await update.callback_query.answer()
     lang = operator_language(context)
-    for key in ("op_start", "op_complete", "op_breakdown"):
-        context.user_data.pop(key, None)
+    clear_operator_drafts(context)
     if update.effective_chat:
         await context.bot.send_message(
             chat_id=update.effective_chat.id,
@@ -143,16 +153,15 @@ async def cancel_operator_flow(update: Update, context: ContextTypes.DEFAULT_TYP
 
 
 async def escape_operator_to_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    for key in ("op_start", "op_complete", "op_breakdown"):
-        context.user_data.pop(key, None)
+    if update.callback_query:
+        await update.callback_query.answer()
     await start(update, context)
     return ConversationHandler.END
 
 
 async def timeout_operator_flow(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     lang = operator_language(context)
-    for key in ("op_start", "op_complete", "op_breakdown"):
-        context.user_data.pop(key, None)
+    clear_operator_drafts(context)
     if update and update.effective_chat:
         await context.bot.send_message(
             chat_id=update.effective_chat.id,
@@ -170,4 +179,6 @@ def operator_fallbacks() -> list:
         CommandHandler(["start", "help"], escape_operator_to_menu, filters=filters.ChatType.PRIVATE),
         CommandHandler("cancel", cancel_operator_flow, filters=filters.ChatType.PRIVATE),
         CallbackQueryHandler(cancel_operator_flow, pattern=r"^op:cancel$"),
+        # A menu tap must not be swallowed by a half-finished operator flow.
+        CallbackQueryHandler(escape_operator_to_menu, pattern=r"^menu:"),
     ]
