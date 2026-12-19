@@ -41,7 +41,7 @@ From the README ownership table:
 
 `Booking` (bookings) → `Assignment` (bookings; machine + operator + `slot` DateTimeRange) → `Job` (operations; meter readings, acres, farmer confirmation) → `BillLine` → `Bill` (billing).
 
-- `Assignment` is one-to-one with `Booking`, and `Job` is one-to-one with `Assignment`.
+- A `Booking` can have many assignments, with history retained and at most one active assignment enforced by `one_active_assignment_per_booking`. `Job` is one-to-one with `Assignment`.
 - `Booking.Status` has the choices only. No transition rules are enforced in code yet.
 
 ### Double-booking is prevented in the database

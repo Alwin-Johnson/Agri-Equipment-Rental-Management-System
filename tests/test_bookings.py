@@ -87,3 +87,29 @@ def test_active_assignments_cannot_overlap_for_same_operator(new_booking, calend
         Assignment.objects.create(
             booking=second, machine=machines[1], operator=operators[0], slot=overlapping_slot,
         )
+
+
+def test_booking_cannot_have_two_active_assignments(new_booking, calendars):
+    machines, operators, first_slot, overlapping_slot = calendars
+    booking = new_booking()
+    Assignment.objects.create(booking=booking, machine=machines[0], operator=operators[0], slot=first_slot)
+
+    with pytest.raises(IntegrityError, match="one_active_assignment_per_booking"), transaction.atomic():
+        Assignment.objects.create(
+            booking=booking, machine=machines[1], operator=operators[1], slot=overlapping_slot,
+        )
+
+
+def test_booking_retains_inactive_assignment_when_replanned(new_booking, calendars):
+    machines, operators, first_slot, overlapping_slot = calendars
+    booking = new_booking()
+    assert booking.active_assignment is None
+    old = Assignment.objects.create(
+        booking=booking, machine=machines[0], operator=operators[0], slot=first_slot, is_active=False,
+    )
+    active = Assignment.objects.create(
+        booking=booking, machine=machines[0], operator=operators[0], slot=overlapping_slot,
+    )
+
+    assert booking.active_assignment == active
+    assert set(booking.assignments.all()) == {old, active}
