@@ -1,0 +1,172 @@
+from datetime import datetime, time, timedelta
+from decimal import Decimal
+from pathlib import Path
+
+import pytest
+from django.conf import settings
+from django.db.backends.postgresql.psycopg_any import DateTimeTZRange
+from django.urls import reverse
+from django.utils import timezone
+from django.utils.html import escape
+
+from billing.models import Bill, BillLine
+from bookings.models import Assignment, Booking
+from core.models import District, Farmer, Machine, MachineType, Operator, Village
+from dashboard.templatetags.ks import inr
+from operations.models import Tool, ToolCheckout
+
+
+@pytest.fixture
+def staff_client(client, django_user_model, db):
+    user = django_user_model.objects.create_superuser(
+        username="office", first_name="Dharti", last_name="Office", password="test-password",
+    )
+    client.force_login(user)
+    return client
+
+
+def test_today_requires_login(client, django_user_model, db):
+    user = django_user_model.objects.create_superuser(username="owner", password="test-password")
+    response = client.get("/")
+    assert response.status_code == 302
+    assert response.url == f"{reverse('admin:login')}?next=/"
+    login = client.get(response.url)
+    assert "Sign in to KhetSaathi" in login.content.decode()
+    signed_in = client.post(response.url, {
+        "username": user.username, "password": "test-password", "next": login.context["next"],
+    })
+    assert signed_in.status_code == 302
+    assert signed_in.url == "/"
+
+
+def test_empty_today(staff_client):
+    response = staff_client.get("/")
+    assert response.status_code == 200
+    assert "Set up KhetSaathi" in response.content.decode()
+    assert "No work booked today" in response.content.decode()
+
+
+def add_assignment(today, farmer, machine, operator, start, end, status=Booking.Status.SCHEDULED):
+    booking = Booking.objects.create(
+        farmer=farmer, machine_type=machine.machine_type, village=farmer.village,
+        area_value=Decimal("4.5"), area_unit=Booking.AreaUnit.ACRE,
+        preferred_from=today, preferred_to=today, requires_rain=False, status=status,
+    )
+    local_tz = timezone.get_default_timezone()
+    Assignment.objects.create(
+        booking=booking, machine=machine, operator=operator,
+        slot=DateTimeTZRange(
+            datetime.combine(today, time(start), tzinfo=local_tz),
+            datetime.combine(today, time(end), tzinfo=local_tz),
+        ),
+    )
+    return booking
+
+
+def add_bill(today, farmer, amount, due_in_days):
+    bill = Bill.objects.create(
+        farmer=farmer, issued_on=today - timedelta(days=7),
+        due_date=today + timedelta(days=due_in_days), status=Bill.Status.ISSUED,
+    )
+    BillLine.objects.create(bill=bill, description="Machinery hire", quantity=1, unit=BillLine.Unit.FLAT, rate=amount)
+
+
+def test_busy_today(staff_client, farmer, machine_type):
+    today = timezone.localdate()
+    broken = Machine.objects.create(name="Tractor 3", machine_type=machine_type, status=Machine.Status.BROKEN)
+    working = Machine.objects.create(name="Seed drill 1", machine_type=machine_type)
+    operator = Operator.objects.create(name="Ravi Solanki", phone="9000000011", hourly_pay=200)
+    booking = add_assignment(today, farmer, working, operator, 7, 10)
+    add_bill(today, farmer, 18400, -1)
+    add_bill(today, farmer, 9000, 1)
+
+    response = staff_client.get("/")
+    assert response.status_code == 200
+    html = response.content.decode()
+    assert "1 job today" in html
+    assert f"{broken.name} is broken." in html
+    assert "₹18,400 overdue from 1 farmer." in html
+    assert "7:00 – 10:00 AM" in html
+    assert farmer.name in html
+    assert reverse("admin:bookings_booking_change", args=[booking.pk]) in html
+    assert escape(response.context["money"]["overdue_url"]) in html
+    bills = staff_client.get(response.context["money"]["overdue_url"])
+    assert bills.status_code == 200
+    assert bills.context["cl"].result_count == 1
+
+
+@pytest.mark.parametrize(("value", "expected"), [
+    (12500, "₹12,500"),
+    (125000, "₹1,25,000"),
+    (Decimal("99.5"), "₹99.50"),
+])
+def test_inr(value, expected):
+    assert inr(value) == expected
+
+
+def test_render_today_previews(staff_client):
+    preview = Path(settings.BASE_DIR) / ".preview"
+    preview.mkdir(exist_ok=True)
+    empty = staff_client.get("/")
+    assert empty.status_code == 200
+    (preview / "today-empty.html").write_bytes(empty.content)
+
+    today = timezone.localdate()
+    indore = District.objects.create(name="Indore", bigha_to_acre=Decimal("0.6198"))
+    dewas = District.objects.create(name="Dewas", bigha_to_acre=Decimal("0.6198"))
+    villages = [
+        Village.objects.create(name=name, district=district)
+        for name, district in [("Simrol", indore), ("Tillore Khurd", indore), ("Dudhiya", indore), ("Barotha", dewas)]
+    ]
+    farmers = [
+        Farmer.objects.create(name=name, phone=f"90000001{index:02}", village=villages[index % 4])
+        for index, name in enumerate([
+            "Savitri Bai Patidar", "Ramesh Patel", "Mahendra Singh Chouhan", "Meera Parmar",
+            "Suresh Verma", "Kamla Bai Solanki", "Dinesh Damitkar", "Rekha Bai Pawar",
+        ])
+    ]
+    tractor, drill, combine, reaper = [
+        MachineType.objects.create(name=name, code=code, billing_unit=unit, rate=rate)
+        for name, code, unit, rate in [
+            ("Tractor + Rotavator", "tractor", MachineType.BillingUnit.HOUR, 1000),
+            ("Seed drill", "seed-drill", MachineType.BillingUnit.ACRE, 900),
+            ("Combine", "combine", MachineType.BillingUnit.ACRE, 2000),
+            ("Straw reaper", "straw-reaper", MachineType.BillingUnit.HOUR, 800),
+        ]
+    ]
+    machines = [
+        Machine.objects.create(name=name, machine_type=kind, status=status, engine_hours=hours)
+        for name, kind, status, hours in [
+            ("Tractor 1", tractor, Machine.Status.AVAILABLE, 95),
+            ("Tractor 2", tractor, Machine.Status.AVAILABLE, 330),
+            ("Tractor 3", tractor, Machine.Status.BROKEN, 170),
+            ("Seed drill 1", drill, Machine.Status.AVAILABLE, 238),
+            ("Combine 1", combine, Machine.Status.AVAILABLE, 110),
+            ("Straw reaper 1", reaper, Machine.Status.IN_SERVICE, 210),
+        ]
+    ]
+    operators = [
+        Operator.objects.create(name=name, phone=f"90000002{index:02}", hourly_pay=220)
+        for index, name in enumerate(["Ravi Solanki", "Gopal Chouhan", "Mohan Parmar"])
+    ]
+    for index, machine, operator, start, end, status in [
+        (0, 0, 0, 7, 10, Booking.Status.COMPLETED),
+        (1, 3, 1, 9, 11, Booking.Status.IN_PROGRESS),
+        (2, 4, 2, 11, 14, Booking.Status.SCHEDULED),
+        (3, 0, 0, 14, 17, Booking.Status.SCHEDULED),
+    ]:
+        add_assignment(today, farmers[index], machines[machine], operators[operator], start, end, status)
+    for farmer, amount, due_in_days in [
+        (farmers[0], 18400, -2), (farmers[5], 9000, 0), (farmers[6], 14600, 3),
+    ]:
+        add_bill(today, farmer, amount, due_in_days)
+
+    sprayer = Tool.objects.create(name="Sprayer 2", kind=Tool.Kind.SPRAYER, status=Tool.Status.CHECKED_OUT)
+    ToolCheckout.objects.create(
+        tool=sprayer, farmer=farmers[1], checked_out_at=timezone.now() - timedelta(days=5),
+        due_back=today - timedelta(days=3), deposit_collected=1000,
+    )
+
+    busy = staff_client.get("/")
+    assert busy.status_code == 200
+    (preview / "today-busy.html").write_bytes(busy.content)

@@ -2,19 +2,104 @@
 <html lang="{{ LANGUAGE_CODE|default:'en' }}">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>KhetSaathi</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>{% block title %}KhetSaathi{% endblock %}</title>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;600;800&amp;display=swap">
     <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
-    <script src="https://unpkg.com/htmx.org@2.0.11" defer></script>
+    <style type="text/tailwindcss">
+        @theme {
+            --color-soil: #3A2A1E;
+            --color-leaf: #2F6B3A;
+            --color-leaf-light: #E6F0E4;
+            --color-monsoon: #3E6A8A;
+            --color-haldi: #B07A08;
+            --color-brick: #B23A2E;
+            --color-field: #F3F5F2;
+            --font-sans: "Mukta", sans-serif;
+        }
+        @layer base {
+            html { font-size: 17px; scroll-padding-bottom: calc(74px + env(safe-area-inset-bottom)); }
+            body { line-height: 1.55; }
+            :focus-visible { outline: 2px solid var(--color-leaf); outline-offset: 2px; }
+            @media (min-width: 1024px) { html { scroll-padding-top: 90px; scroll-padding-bottom: 16px; } }
+        }
+        @layer components {
+            .button {
+                @apply inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[8px] bg-leaf px-4 py-2 font-semibold text-white hover:bg-leaf/90;
+            }
+            .action {
+                @apply inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[8px] px-2 font-semibold text-leaf underline underline-offset-4 hover:bg-leaf-light;
+            }
+            .nav-link {
+                @apply flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-[8px] px-0.5 py-1 text-center text-[0.8rem] leading-tight font-semibold hover:bg-field lg:min-h-[44px] lg:flex-row lg:justify-start lg:gap-3 lg:px-3 lg:text-left lg:text-base;
+            }
+            .nav-link[aria-current="page"] { @apply bg-leaf-light text-leaf; }
+            .nav-link svg { @apply shrink-0; }
+            .panel { @apply rounded-[10px] border border-soil/10 bg-white; }
+            .panel-title { @apply px-4 pt-4 pb-2 text-[1.4rem] leading-tight font-extrabold sm:px-6; }
+            .pill { @apply inline-flex w-fit rounded-full px-3 py-0.5 text-sm font-semibold; }
+            .service-meter { @apply h-1.5 w-full appearance-none overflow-hidden rounded-full bg-field; }
+            .service-meter::-webkit-progress-bar { background: var(--color-field); }
+            .service-meter::-webkit-progress-value { background: currentColor; border-radius: 999px; }
+            .service-meter::-moz-progress-bar { background: currentColor; border-radius: 999px; }
+        }
+    </style>
 </head>
-<body class="bg-stone-50 text-stone-900">
-    <header class="bg-green-800 text-white">
-        <div class="mx-auto max-w-4xl px-6 py-4">
-            <a class="text-xl font-semibold" href="{% url 'home' %}">KhetSaathi</a>
+<body class="bg-field font-sans text-soil">
+    <header class="border-b border-soil/10 bg-white lg:sticky lg:top-0 lg:z-20">
+        <div class="flex min-h-[76px] flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-2 sm:px-6 lg:h-[76px] lg:flex-nowrap">
+            <a href="{% url 'home' %}" class="inline-flex min-h-[44px] flex-wrap items-center gap-x-2">
+                <span class="text-[1.25rem] leading-tight font-extrabold">Dharti Agri Rentals</span>
+                <span class="text-sm font-semibold text-soil/75">KhetSaathi</span>
+            </a>
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-1 sm:ml-auto sm:gap-x-5">
+                <time class="text-sm font-semibold text-soil/75" datetime="{{ opened_at|date:'Y-m-d' }}">{{ opened_at|date:"l, j F" }}</time>
+                <a href="{% url 'admin:bookings_booking_add' %}" class="button">New booking</a>
+            </div>
+            {% if user.is_authenticated %}
+                <div class="flex flex-wrap items-center gap-x-2 text-sm sm:gap-x-3">
+                    <a href="{% url 'admin:index' %}" class="action lg:hidden">All records</a>
+                    <span class="break-all lg:max-w-32 lg:truncate">{{ user.get_full_name|default:user.get_username }}</span>
+                    <form action="{% url 'admin:logout' %}" method="post">
+                        {% csrf_token %}
+                        <button class="action cursor-pointer" type="submit">Log out</button>
+                    </form>
+                </div>
+            {% endif %}
         </div>
     </header>
-    <main class="mx-auto max-w-4xl px-6 py-10">
-        {% block content %}{% endblock %}
-    </main>
+
+    <div class="lg:grid lg:grid-cols-[240px_minmax(0,1fr)]">
+        <div class="hidden border-r border-soil/10 bg-white lg:col-start-1 lg:row-start-1 lg:block" aria-hidden="true"></div>
+        <nav aria-label="Main navigation" class="fixed inset-x-0 bottom-0 z-10 grid grid-cols-5 gap-1 border-t border-soil/10 bg-white px-2 pt-1 pb-[calc(4px+env(safe-area-inset-bottom))] lg:inset-x-auto lg:top-[77px] lg:left-0 lg:flex lg:w-[240px] lg:flex-col lg:overflow-y-auto lg:border-0 lg:border-r lg:border-soil/10 lg:px-4 lg:py-6">
+            <a class="nav-link" href="{% url 'home' %}" {% if request.resolver_match.url_name == 'home' %}aria-current="page"{% endif %}>
+                <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18m-12 5h3"/></svg>
+                Today
+            </a>
+            <a class="nav-link" href="{% url 'admin:bookings_booking_changelist' %}">
+                <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6m-6 4h6m-6 4h3"/></svg>
+                Bookings
+            </a>
+            <a class="nav-link" href="{% url 'admin:core_machine_changelist' %}">
+                <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="7" cy="17" r="4"/><circle cx="19" cy="18" r="3"/><path d="M7 13V5h6l2 7h5v3m-9 3h5M9 5H6m12 7V8"/></svg>
+                Machines
+            </a>
+            <a class="nav-link" href="{% url 'admin:core_farmer_changelist' %}">
+                <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2m2-14a3 3 0 0 1 0 6m4 8v-2a5 5 0 0 0-3-4"/></svg>
+                Farmers
+            </a>
+            <a class="nav-link" href="{% url 'admin:billing_bill_changelist' %}">
+                <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9 8h6m-6 3h6m-4-3c3 0 3 6-2 6l5 3"/></svg>
+                Money
+            </a>
+            <a class="nav-link hidden lg:flex" href="{% url 'admin:index' %}">
+                <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h18v12H3zM3 8l2-4h14l2 4m-11 4h4"/></svg>
+                All records
+            </a>
+        </nav>
+        <main class="max-w-[1100px] px-4 pt-7 pb-[calc(92px+env(safe-area-inset-bottom))] sm:px-6 lg:col-start-2 lg:row-start-1 lg:px-9 lg:py-9">
+            {% block content %}{% endblock %}
+        </main>
+    </div>
 </body>
 </html>

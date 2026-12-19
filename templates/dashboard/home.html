@@ -1,10 +1,142 @@
 {% extends "base.html" %}
+{% load ks l10n %}
+
+{% block title %}Today · KhetSaathi{% endblock %}
 
 {% block content %}
-<h1 class="text-3xl font-semibold">Dashboard coming soon</h1>
-<dl class="mt-8 grid gap-6 sm:grid-cols-3">
-    <div><dt>Machines</dt><dd class="text-2xl font-semibold">{{ machine_count }}</dd></div>
-    <div><dt>Farmers</dt><dd class="text-2xl font-semibold">{{ farmer_count }}</dd></div>
-    <div><dt>Open bookings</dt><dd class="text-2xl font-semibold">{{ open_booking_count }}</dd></div>
-</dl>
+<div class="space-y-5 sm:space-y-6">
+    <div class="pb-1">
+        <h1 class="max-w-[32ch] text-[2rem] leading-[1.12] font-extrabold">
+            {% if assignments %}{{ assignments|length }} job{{ assignments|length|pluralize }} today.{% else %}No work booked today.{% endif %}
+            {% if machines_needing_attention %}{{ machines_needing_attention }} machine{{ machines_needing_attention|pluralize }} need{{ machines_needing_attention|pluralize:"s," }} attention.{% elif all_machines_ready %}All machines are ready.{% else %}Machines are in service.{% endif %}
+        </h1>
+        <p class="mt-2 text-sm text-soil/75">Updated when you open this page. Last opened at {{ opened_at|date:"g:i A" }}.</p>
+    </div>
+
+    {% if setup_steps %}
+        <section class="panel" aria-labelledby="setup-title">
+            <h2 id="setup-title" class="panel-title">Set up KhetSaathi</h2>
+            <ol class="divide-y divide-soil/10 px-4 pb-1 sm:px-6">
+                {% for done, sentence, action, url in setup_steps %}
+                    <li class="flex flex-wrap items-center justify-between gap-x-4 py-1">
+                        <div class="flex items-center gap-3">
+                            <span class="grid size-7 shrink-0 place-items-center rounded-full {% if done %}bg-leaf-light text-leaf{% else %}bg-field text-soil{% endif %}" aria-hidden="true">
+                                {% if done %}✓{% else %}{{ forloop.counter }}{% endif %}
+                            </span>
+                            <span>{% if done %}<span class="sr-only">Done. </span>{% endif %}{{ sentence }}</span>
+                        </div>
+                        <a class="action ml-8 sm:ml-0" href="{{ url }}">{{ action }}</a>
+                    </li>
+                {% endfor %}
+            </ol>
+        </section>
+    {% endif %}
+
+    <section class="panel {% if not has_alerts %}bg-leaf-light{% endif %}" aria-labelledby="attention-title">
+        <h2 id="attention-title" class="panel-title">Needs attention</h2>
+        {% if has_alerts %}
+            <ul class="divide-y divide-soil/10 px-4 pb-1 sm:px-6">
+                {% for label, severity, alerts in attention_groups %}
+                    {% for sentence, action, url in alerts %}
+                        <li class="flex flex-wrap items-center justify-between gap-x-4 py-1">
+                            <p class="flex items-baseline gap-3 tabular-nums">
+                                <span aria-hidden="true" class="size-2 shrink-0 self-center rounded-full {% if severity == 'brick' %}bg-brick{% else %}bg-haldi{% endif %}"></span>
+                                <span><span class="sr-only">{{ label }}. </span>{{ sentence }}</span>
+                            </p>
+                            <a class="action ml-3 sm:ml-0" href="{{ url }}">{{ action }}</a>
+                        </li>
+                    {% endfor %}
+                {% endfor %}
+            </ul>
+        {% else %}
+            <p class="px-4 pb-4 text-leaf sm:px-6">Nothing needs attention. Machines are fine and no payments are overdue.</p>
+        {% endif %}
+    </section>
+
+    <section class="panel" aria-labelledby="work-title">
+        <h2 id="work-title" class="panel-title">Today's work</h2>
+        {% if assignments %}
+            <ul class="divide-y divide-soil/10">
+                {% for assignment in assignments %}
+                    {% with booking=assignment.booking %}
+                        <li>
+                            <a href="{% url 'admin:bookings_booking_change' booking.pk %}" class="grid gap-x-4 gap-y-1 px-4 py-3 hover:bg-field focus-visible:outline-offset-[-2px] sm:px-6 xl:grid-cols-[minmax(8rem,0.85fr)_minmax(0,1.2fr)_minmax(0,1fr)_auto_auto] xl:items-center">
+                                <span class="font-semibold text-monsoon tabular-nums">{{ assignment.slot|compact_time_range }}</span>
+                                <span class="min-w-0 wrap-break-word"><strong>{{ booking.farmer }}</strong><span class="block text-sm text-soil/75">{{ booking.village.name }}</span></span>
+                                <span class="min-w-0 wrap-break-word">{{ assignment.machine }}<span class="block text-sm text-soil/75">{{ assignment.operator }}</span></span>
+                                <span class="text-sm tabular-nums">{{ booking.area_acres|floatformat:"-2" }} acre{{ booking.area_acres|pluralize }}</span>
+                                {% if booking.status == 'SCHEDULED' %}
+                                    <span class="pill bg-monsoon text-white">Scheduled</span>
+                                {% elif booking.status == 'IN_PROGRESS' %}
+                                    <span class="pill bg-haldi/20 text-soil">In progress</span>
+                                {% elif booking.status == 'COMPLETED' %}
+                                    <span class="pill bg-leaf-light text-leaf">Done</span>
+                                {% elif booking.status == 'CANCELLED' %}
+                                    <span class="pill bg-soil/40 text-soil">Cancelled</span>
+                                {% else %}
+                                    <span class="pill bg-monsoon text-white">{{ booking.get_status_display }}</span>
+                                {% endif %}
+                            </a>
+                        </li>
+                    {% endwith %}
+                {% endfor %}
+            </ul>
+        {% else %}
+            <div class="flex flex-wrap items-center justify-between gap-3 px-4 pb-4 sm:px-6">
+                <p>No work booked for today.</p>
+                <a class="button" href="{% url 'admin:bookings_booking_add' %}">New booking</a>
+            </div>
+        {% endif %}
+    </section>
+
+    <section class="panel" aria-labelledby="machines-title">
+        <h2 id="machines-title" class="panel-title">Machines</h2>
+        {% if machine_rows %}
+            <ul class="divide-y divide-soil/10 px-4 pb-1 sm:px-6">
+                {% for row in machine_rows %}
+                    <li class="grid items-center gap-x-5 gap-y-2 py-3 sm:grid-cols-[minmax(0,1fr)_7rem_minmax(0,1.1fr)]">
+                        <div class="min-w-0 wrap-break-word"><strong>{{ row.machine.name }}</strong><span class="block text-sm text-soil/75">{{ row.machine.machine_type }}</span></div>
+                        {% if row.machine.status == 'AVAILABLE' %}
+                            <span class="pill bg-leaf-light text-leaf">Ready</span>
+                        {% elif row.machine.status == 'IN_SERVICE' %}
+                            <span class="pill bg-monsoon text-white">In service</span>
+                        {% else %}
+                            <span class="pill bg-brick text-white">Broken</span>
+                        {% endif %}
+                        <div class="grid gap-1 text-sm tabular-nums">
+                            <span>
+                                {% if row.remaining < 0 %}Service overdue by {{ row.hours|floatformat:"-2" }} hour{{ row.hours|pluralize }}
+                                {% elif row.remaining == 0 %}Service due now
+                                {% else %}Service in {{ row.remaining|floatformat:"-2" }} hour{{ row.remaining|pluralize }}{% endif %}
+                            </span>
+                            <progress class="service-meter {% if row.remaining <= 0 %}text-brick{% elif row.remaining < 20 %}text-haldi{% else %}text-leaf{% endif %}" max="100" value="{{ row.used_pct|unlocalize }}" aria-label="Service interval used for {{ row.machine }}"></progress>
+                        </div>
+                    </li>
+                {% endfor %}
+            </ul>
+        {% else %}
+            <div class="flex flex-wrap items-center justify-between gap-3 px-4 pb-4 sm:px-6">
+                <p>No machines yet.</p>
+                <a class="button" href="{% url 'admin:core_machine_add' %}">Add a machine</a>
+            </div>
+        {% endif %}
+    </section>
+
+    <section class="panel" aria-labelledby="money-title">
+        <h2 id="money-title" class="panel-title">Money to collect</h2>
+        {% if money.total %}
+            <p class="px-4 pb-2 tabular-nums sm:px-6"><strong>{{ money.total|inr }}</strong> to collect from {{ money.farmer_count }} farmer{{ money.farmer_count|pluralize }}. <strong {% if money.overdue %}class="text-brick"{% endif %}>{{ money.overdue|inr }}</strong> of it is overdue.</p>
+            <dl class="divide-y divide-soil/10 px-4 pb-1 sm:px-6">
+                {% for village, amount in money.villages %}
+                    <div class="grid grid-cols-[minmax(0,1fr)_auto] gap-4 py-2">
+                        <dt>{{ village.name }}</dt>
+                        <dd class="font-semibold tabular-nums">{{ amount|inr }}</dd>
+                    </div>
+                {% endfor %}
+            </dl>
+        {% else %}
+            <p class="px-4 pb-4 sm:px-6">No money waiting to be collected.</p>
+        {% endif %}
+    </section>
+</div>
 {% endblock %}
