@@ -46,8 +46,8 @@ From the README ownership table:
 - B owns `bot` and `operations`.
 - C owns `ai`, `billing`, `notifications` and `dashboard`.
 
-`bot` and `ai` are still skeletons (`apps.py` only, no models).
-- `bot` (planned): python-telegram-bot in polling mode, run as a management command.
+`ai` is still a skeleton (`apps.py` only, no models).
+- `bot`: python-telegram-bot in polling mode, run via `uv run python manage.py run_telegram_bot`. Linked farmers can book equipment, list or cancel their bookings, and view unpaid bills.
 - `ai` (planned): Gemini free tier with Groq as fallback, for voice note → booking and hour-meter photo → number. Every AI step has a manual fallback.
 
 ### Booking lifecycle
@@ -55,7 +55,7 @@ From the README ownership table:
 `Booking` (bookings) → `Assignment` (bookings; machine + operator + `slot` DateTimeRange) → `Job` (operations; meter readings, acres, farmer confirmation) → `BillLine` → `Bill` (billing).
 
 - A `Booking` can have many assignments, with history retained and at most one active assignment enforced by `one_active_assignment_per_booking`. `Job` is one-to-one with `Assignment`.
-- `Booking.Status` has the choices only. No transition rules are enforced in code yet.
+- Status transitions are enforced in `bookings/status.py` (`ALLOWED`, `can_transition`, `allowed_next`, `transition`, `InvalidTransition`): `REQUESTED → {QUEUED, SCHEDULED, CANCELLED}`, `QUEUED → {SCHEDULED, CANCELLED}`, `SCHEDULED → {IN_PROGRESS, QUEUED, CANCELLED}`, `IN_PROGRESS → {COMPLETED}`, with `COMPLETED` and `CANCELLED` terminal. `transition()` locks the row with `select_for_update()` inside `transaction.atomic()` and updates only `status` and `updated_at`.
 
 ### Double-booking is prevented in the database
 
@@ -92,6 +92,13 @@ Server-rendered Django templates, with the Tailwind v4 browser CDN and HTMX 2 lo
 ## Roles and what each can do
 
 Both office roles use `/login/`. The `Owner` group and superusers land on `/business/`. The `Admin` group, renamed from `Manager` in `core/migrations/0003_rename_manager_to_admin.py`, lands on Today and uses `is_staff=False`. Owners with `is_staff=True` can use All records. The `Operator` and `Mechanic` groups remain for the Telegram bot, and `Operator.user` links an operator to a login. Signed-in users outside the office roles receive a 403 on staff pages.
+
+**Farmer (Telegram bot)**
+
+- **(built)** Link a phone number via `/start` and shared contact card.
+- **(built)** Book equipment step by step (machine type, village/district, bigha or acre area with Devanagari/decimal digits, date window, confirmation summary with estimate).
+- **(built)** View recent bookings (`My Bookings`) and cancel `REQUESTED` or `QUEUED` bookings with confirmation.
+- **(built)** View unpaid bills and the configured UPI ID (`Bills and Payments`, read-only).
 
 **Admin (office manager): runs the day**
 

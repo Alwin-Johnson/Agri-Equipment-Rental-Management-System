@@ -44,6 +44,13 @@ CRON_TZ=Asia/Kolkata
 0 8 * * * cd /path/to/KhetSaathi && uv run python manage.py send_due_reminders
 ```
 
+## Book from Telegram
+
+1. Set `TELEGRAM_BOT_TOKEN` in `.env` and start the bot with `uv run python manage.py run_telegram_bot`.
+2. Send `/start` in a private Telegram chat and tap **Share my phone number** to link a farmer record.
+3. Tap **Book Equipment** (`उपकरण बुक करें`) and step through machine type, village (or switch district), area unit (`बीघा / Bigha` or `एकड़ / Acre`), field area (supports `2.5`, `2,5`, and Devanagari digits `०-९`), preferred dates (or `DD-MM` / `DD/MM`), and confirm.
+4. Use **My Bookings** (`मेरी बुकिंग`) to check status and cancel open `REQUESTED`/`QUEUED` bookings, or **Bills and Payments** (`बिल और भुगतान`) to view unpaid balances and `UPI_VPA`.
+
 ## Pages
 
 Today is at `/`, with Bookings at `/bookings/`, Machines at `/machines/`, Farmers at `/farmers/` and Money at `/money/`. Owners also have Business at `/business/` and Settings at `/settings/` (with Django admin available as an advanced fallback when their account has staff status).
