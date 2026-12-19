@@ -22,7 +22,10 @@ from core.models import Farmer, Machine, Operator
 from core.phones import matching_mobile_numbers, normalize_indian_phone
 from notifications.reminders import send_overdue_tool_reminder
 from .models import Breakdown, DieselFill, Job, Tool, ToolCheckout
-from .services import complete_job, notify_completed_job, record_diesel_fill, report_breakdown, set_job_location, start_job
+from .services import (
+    FarmerAlreadyAnswered, complete_job, notify_completed_job, record_diesel_fill, record_farmer_confirmation,
+    report_breakdown, set_job_location, start_job,
+)
 from .tool_services import active_checkouts, available_tools, checkout_tool, overdue_checkouts, return_preview, return_tool
 
 
@@ -154,6 +157,9 @@ def job_data(assignment):
         "latitude": str(job.lat) if job and job.lat is not None else None,
         "longitude": str(job.lng) if job and job.lng is not None else None,
         "notes": job.notes if job else "",
+        "farmer_confirmation": job.farmer_confirmation if job else None,
+        "confirmed_via": job.confirmed_via if job else "",
+        "bill_total": str(bill.total) if job and (bill := get_bill_for_job(job)) else None,
     }
 
 
@@ -281,6 +287,42 @@ def complete(request, pk):
             raise
         return JsonResponse(completion_data(job, bill, replayed=True))
     return JsonResponse(completion_data(completed, bill, notification="attempted_after_commit"))
+
+
+@operator_required
+@require_POST
+def farmer_confirm(request, pk):
+    job = own_job(request.operator, pk)
+    if job is None:
+        return error("Job not found.", 404)
+    data = payload(request)
+    decision = required(data, "decision")
+    if decision not in ("confirm", "dispute"):
+        return error("decision must be confirm or dispute.", 400)
+    target = Job.FarmerConfirmation.CONFIRMED if decision == "confirm" else Job.FarmerConfirmation.DISPUTED
+    signature = photo(request, "signature")
+    reason = str(data.get("reason") or "").strip()
+    if target == Job.FarmerConfirmation.CONFIRMED and signature is None:
+        return error("The farmer's signature (PNG or JPEG) is required to confirm.", 400)
+    if target == Job.FarmerConfirmation.DISPUTED and not reason:
+        return error("A reason is required when the farmer disagrees.", 400)
+    if len(reason) > 500:
+        return error("Reason is too long.", 400)
+    if job.ended_at is None:
+        return error("The job must be completed before the farmer confirms it.", 409)
+    # Same answer sent twice (queued offline, reply lost): answer with the record, do not write again.
+    if job.farmer_confirmation == target:
+        return JsonResponse(farmer_confirm_data(job, replayed=True))
+    try:
+        job = record_farmer_confirmation(job, target, via=Job.ConfirmedVia.OPERATOR_PHONE, signature=signature, reason=reason)
+    except FarmerAlreadyAnswered as exc:
+        return error(f"The farmer has already answered this job: {exc.decision.lower()}. Nothing was changed.", 409)
+    return JsonResponse(farmer_confirm_data(job), status=200)
+
+
+def farmer_confirm_data(job, **extra):
+    return {"job_id": job.pk, "farmer_confirmation": job.farmer_confirmation, "confirmed_via": job.confirmed_via,
+            "confirmed_at": job.confirmed_at.isoformat() if job.confirmed_at else None, **extra}
 
 
 def completed_bill(job):

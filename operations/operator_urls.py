@@ -13,6 +13,7 @@ urlpatterns = [
     path("jobs/<int:pk>/", api.job_detail),
     path("assignments/<int:pk>/start/", api.start),
     path("jobs/<int:pk>/complete/", api.complete),
+    path("jobs/<int:pk>/farmer-confirm/", api.farmer_confirm),
     path("jobs/<int:pk>/location/", api.location),
     path("meter-read/", api.meter_read),
     path("diesel/", api.diesel),
