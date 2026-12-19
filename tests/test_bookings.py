@@ -4,6 +4,7 @@ from decimal import Decimal
 import pytest
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
+from django.db.backends.postgresql.psycopg_any import DateTimeTZRange
 from django.urls import reverse
 from django.utils import timezone as django_timezone
 
@@ -406,3 +407,80 @@ def test_farmer_cancel_booking_ownership_and_status_checks(farmer, new_booking):
         farmer_cancel_booking(farmer, own_scheduled)
     own_scheduled.refresh_from_db()
     assert own_scheduled.status == Booking.Status.SCHEDULED
+
+
+def assign_on(machine, operator, booking, start, end, travel=0, active=True):
+    return Assignment.objects.create(
+        booking=booking, machine=machine, operator=operator,
+        slot=DateTimeTZRange(start, end), travel_minutes=travel, is_active=active,
+    )
+
+
+def at(hour, minute=0):
+    return datetime(2026, 7, 1, hour, minute, tzinfo=timezone.utc)
+
+
+def test_new_travel_cannot_reach_back_into_previous_job_on_same_machine(new_booking, calendars):
+    machines, operators, _, _ = calendars
+    assign_on(machines[0], operators[0], new_booking(), at(9), at(12))
+    with pytest.raises(IntegrityError, match="no_machine_double_booking"), transaction.atomic():
+        assign_on(machines[0], operators[1], new_booking(), at(12), at(15), travel=30)
+
+
+def test_existing_travel_blocks_a_job_ending_inside_it(new_booking, calendars):
+    machines, operators, _, _ = calendars
+    assign_on(machines[0], operators[0], new_booking(), at(12), at(15), travel=30)
+    with pytest.raises(IntegrityError, match="no_machine_double_booking"), transaction.atomic():
+        assign_on(machines[0], operators[1], new_booking(), at(9), at(11, 45))
+    # Ending exactly when the travel starts is back-to-back, not a clash.
+    assert assign_on(machines[0], operators[1], new_booking(), at(9), at(11, 30)).is_active
+
+
+def test_travel_gap_that_fits_is_allowed(new_booking, calendars):
+    machines, operators, _, _ = calendars
+    assign_on(machines[0], operators[0], new_booking(), at(9), at(12))
+    assert assign_on(machines[0], operators[1], new_booking(), at(12, 30), at(15), travel=30).is_active
+
+
+def test_inactive_assignment_with_travel_does_not_block(new_booking, calendars):
+    machines, operators, _, _ = calendars
+    assign_on(machines[0], operators[0], new_booking(), at(12), at(15), travel=30, active=False)
+    assert assign_on(machines[0], operators[1], new_booking(), at(9), at(12)).is_active
+
+
+def test_other_machine_with_same_times_and_travel_is_allowed(new_booking, calendars):
+    machines, operators, _, _ = calendars
+    assign_on(machines[0], operators[0], new_booking(), at(9), at(12))
+    assert assign_on(machines[1], operators[1], new_booking(), at(12), at(15), travel=30).is_active
+
+
+def test_completed_slot_with_inclusive_bounds_keeps_its_bounds_in_occupancy(new_booking, calendars):
+    machines, operators, _, _ = calendars
+    Assignment.objects.create(
+        booking=new_booking(), machine=machines[0], operator=operators[0],
+        slot=DateTimeTZRange(at(9), at(12), "[]"), travel_minutes=0,
+    )
+    # [9,12] includes 12:00 itself, so a job starting at 12:00 clashes.
+    with pytest.raises(IntegrityError, match="no_machine_double_booking"), transaction.atomic():
+        assign_on(machines[0], operators[1], new_booking(), at(12), at(15))
+
+
+def test_integrity_error_handler_explains_travel_only_clash(new_booking, calendars):
+    from types import SimpleNamespace
+
+    from bookings.views import handle_assignment_integrity_error
+
+    machines, operators, _, _ = calendars
+    assign_on(machines[0], operators[0], new_booking(), at(9), at(12))
+    booking = new_booking()
+    with pytest.raises(IntegrityError) as caught, transaction.atomic():
+        assign_on(machines[0], operators[1], booking, at(12), at(15), travel=30)
+    errors = []
+    form = SimpleNamespace(
+        cleaned_data={"machine": machines[0], "operator": operators[1], "start": at(12), "end": at(15), "travel_minutes": 30},
+        instance=Assignment(booking=booking, slot=DateTimeTZRange(at(12), at(15))),
+        add_error=lambda field, message: errors.append((field, message)),
+    )
+    assert handle_assignment_integrity_error(form, caught.value) == "machine"
+    assert errors and errors[0][0] == "machine"
+    assert "Pick another time or travel." in errors[0][1]
