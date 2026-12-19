@@ -113,4 +113,9 @@
             </section>
         </div>
     {% endif %}
+
+    <section aria-labelledby="map-title">
+        <div class="sec-head"><h2 id="map-title" class="h2">Map</h2><a class="link" href="{% url 'public-queue' %}">Public queue</a></div>
+        {% include "includes/leaflet_map.html" %}
+    </section>
 {% endblock %}

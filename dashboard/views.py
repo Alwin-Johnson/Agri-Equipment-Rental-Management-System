@@ -12,6 +12,7 @@ from django.views.decorators.http import require_safe
 from billing.models import Bill
 from billing.queries import in_dispute
 from bookings.models import Assignment
+from bookings.public_queue import schedule_map_points
 from core.machine_status import machine_row
 from core.models import Farmer, Machine, Operator, Village
 from core.roles import owner_required, staff_required
@@ -167,6 +168,7 @@ def home(request):
         "service_rows": sorted(rows, key=lambda row: row["remaining"])[:5],
         "alerts": [(*alert, "danger") for alert in urgent] + [(*alert, "warn") for alert in soon],
         "money": money,
+        "map_points": schedule_map_points(),
     })
 
 
