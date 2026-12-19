@@ -6,6 +6,7 @@ class NotificationLog(models.Model):
         TELEGRAM = "TELEGRAM", "Telegram"
         SMS = "SMS", "SMS"
         WHATSAPP = "WHATSAPP", "WhatsApp"
+        EMAIL = "EMAIL", "Email"
 
     class Status(models.TextChoices):
         QUEUED = "QUEUED", "Queued"

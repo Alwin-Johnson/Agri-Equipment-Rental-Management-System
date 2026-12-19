@@ -12,5 +12,6 @@ urlpatterns = [
     path("check-out/", tool_views.tool_checkout, name="checkout"),
     path("checkouts/<int:pk>/return/", tool_views.tool_return, name="return"),
     path("checkouts/<int:pk>/return-preview/", tool_views.tool_return_preview, name="return-preview"),
+    path("checkouts/<int:pk>/refund/", tool_views.tool_refund, name="refund"),
     path("checkouts/<int:pk>/remind/", tool_views.tool_remind, name="remind"),
 ]

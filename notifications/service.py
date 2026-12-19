@@ -1,6 +1,7 @@
 import logging
 
 from django.conf import settings
+from django.core.mail import send_mail
 from django.db import DatabaseError, transaction
 from django.db.models import Q
 from django.utils import timezone
@@ -68,6 +69,63 @@ def notify(
             log.save(update_fields=["status", "error", "sent_at"])
     except DatabaseError:
         logger.error("Could not update the notification outcome")
+    return log
+
+
+def notify_staff(*, template_key, text, repeat_after=None):
+    """Email configured staff recipients and log unavailable or failed delivery."""
+    sent = NotificationLog.objects.filter(
+        farmer__isnull=True, operator__isnull=True, template_key=template_key,
+        channel=NotificationLog.Channel.EMAIL, status=NotificationLog.Status.SENT,
+    )
+    if repeat_after is not None:
+        sent = sent.filter(sent_at__gte=timezone.now() - repeat_after)
+    existing = sent.first()
+    if existing is not None:
+        return existing
+
+    log = NotificationLog(
+        farmer=None, operator=None, template_key=template_key, text=text,
+        channel=NotificationLog.Channel.EMAIL,
+    )
+    try:
+        with transaction.atomic():
+            log.save(force_insert=True)
+    except DatabaseError:
+        logger.error("Could not record a staff notification attempt")
+        log.status = NotificationLog.Status.FAILED
+        log.error = "The notification log is unavailable"
+        return log
+
+    recipients = settings.STAFF_ALERT_EMAILS
+    if not recipients or not settings.EMAIL_HOST:
+        outcome = NotificationLog.Status.NO_CHANNEL
+        error = "Configure STAFF_ALERT_EMAILS and EMAIL_HOST for staff alert delivery"
+        sent_at = None
+    else:
+        try:
+            sent = send_mail(
+                subject=f"KhetSaathi: {template_key.replace('_', ' ').capitalize()}",
+                message=text,
+                from_email=settings.DEFAULT_FROM_EMAIL,
+                recipient_list=recipients,
+                fail_silently=False,
+            )
+            outcome = NotificationLog.Status.SENT if sent else NotificationLog.Status.FAILED
+            error = "" if sent else "The email backend did not accept the alert"
+            sent_at = timezone.now() if sent else None
+        except Exception:
+            logger.exception("Could not send staff notification %s", template_key)
+            outcome = NotificationLog.Status.FAILED
+            error = "The email provider could not send the alert"
+            sent_at = None
+
+    log.status, log.error, log.sent_at = outcome, error, sent_at
+    try:
+        with transaction.atomic():
+            log.save(update_fields=["status", "error", "sent_at"])
+    except DatabaseError:
+        logger.error("Could not update the staff notification outcome")
     return log
 
 

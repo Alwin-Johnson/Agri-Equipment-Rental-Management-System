@@ -16,7 +16,7 @@ from operations.models import ToolCheckout
 from operations.tool_services import overdue_checkouts
 from .messages import bill_reminder, job_tomorrow, tool_overdue
 from .models import NotificationLog
-from .service import notify
+from .service import notify, notify_staff
 
 TOOL_REMINDER_PERIOD = timedelta(days=max(1, settings.TOOL_REMINDER_PERIOD_DAYS))
 SERVICE_REMINDER_PERIOD = timedelta(days=max(1, settings.SERVICE_REMINDER_PERIOD_DAYS))
@@ -141,16 +141,14 @@ def run_due_reminders(*, dry_run=False, report=None):
             key = f"service_due:{locked.pk}:{locked.last_service_engine_hours}"
             if NotificationLog.objects.filter(template_key=key, created_at__gte=timezone.now() - SERVICE_REMINDER_PERIOD).exists():
                 continue
-            NotificationLog.objects.create(
-                channel=NotificationLog.Channel.TELEGRAM, template_key=key,
-                text=f"Service due: {locked.name} ({locked.registration_no or locked.pk}), "
-                     f"{locked.engine_hours} engine hours, {locked.service_due_in_hours} hours remaining.",
-                status=NotificationLog.Status.NO_CHANNEL,
-                error="Staff notification recipient is not configured; office follow-up required",
+            text = (
+                f"Service due: {locked.name} ({locked.registration_no or locked.pk}), "
+                f"{locked.engine_hours} engine hours, {locked.service_due_in_hours} hours remaining."
             )
-            counts[NotificationLog.Status.NO_CHANNEL] += 1
+            log = notify_staff(template_key=key, text=text, repeat_after=SERVICE_REMINDER_PERIOD)
+            counts[log.status] += 1
             if report:
-                report(f"Flagged {key} for staff follow-up")
+                report(f"{key} staff alert: {log.get_status_display().lower()}")
     if dry_run:
         return f"Would send {counts['planned']} reminders."
     status = NotificationLog.Status

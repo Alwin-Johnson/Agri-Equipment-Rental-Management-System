@@ -18,7 +18,7 @@ from bookings.status import InvalidTransition, transition
 from core.models import Machine, MachineType, Operator
 from notifications.models import NotificationLog
 from notifications.messages import job_completed, job_confirmation_markup
-from notifications.service import notify
+from notifications.service import notify, notify_staff
 from .models import Breakdown, DieselFill, Job
 
 logger = logging.getLogger(__name__)
@@ -332,28 +332,15 @@ def report_breakdown(
                 )
             )
 
-        try:
-            # There is no linked mechanic chat on the shared models. Today's
-            # breakdown alert is the staff follow-up path; record its limitation.
-            with transaction.atomic():
-                NotificationLog.objects.create(
-                    farmer=None,
-                    operator=reported_by,
-                    channel=NotificationLog.Channel.TELEGRAM,
-                    template_key=f"breakdown_reported:{breakdown.pk}",
-                    text=(
-                        f"Machine {locked_machine.name} breakdown: {text}. "
-                        f"Operator: {reported_by.name if reported_by else 'unknown'}. "
-                        f"Active jobs: {', '.join(str(job.pk) for job in active_jobs) or 'none'}. "
-                        f"Affected bookings: {', '.join(str(row.booking_id) for row in affected) or 'none'}."
-                    ),
-                    status=NotificationLog.Status.NO_CHANNEL,
-                    error="No mechanic Telegram identity configured; Today's staff alert requires follow-up",
-                )
-        except Exception:
-            logger.warning(
-                "Could not record follow-up log for breakdown %s", breakdown.pk, exc_info=True
-            )
+        staff_text = (
+            f"Machine {locked_machine.name} breakdown: {text}. "
+            f"Operator: {reported_by.name if reported_by else 'unknown'}. "
+            f"Active jobs: {', '.join(str(job.pk) for job in active_jobs) or 'none'}. "
+            f"Affected bookings: {', '.join(str(row.booking_id) for row in affected) or 'none'}."
+        )
+        transaction.on_commit(
+            lambda: notify_staff(template_key=f"breakdown_reported:{breakdown.pk}", text=staff_text)
+        )
 
     return breakdown
 

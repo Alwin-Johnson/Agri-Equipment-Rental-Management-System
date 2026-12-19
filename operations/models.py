@@ -219,3 +219,7 @@ class ToolCheckout(models.Model):
     @property
     def is_overdue(self):
         return self.returned_at is None and self.due_back is not None and self.due_back < timezone.localdate()
+
+    @property
+    def deposit_refund_remaining(self):
+        return max(Decimal("0"), self.deposit_collected - self.damage_deduction - self.deposit_refunded)

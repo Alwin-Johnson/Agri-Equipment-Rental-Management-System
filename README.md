@@ -48,6 +48,8 @@ CRON_TZ=Asia/Kolkata
 30 7 * * * cd /path/to/KhetSaathi && uv run python manage.py fetch_rainfall
 ```
 
+The repository documents the daily schedule but does not install it on a server. Staff email alerts for breakdowns and service due follow-up require `STAFF_ALERT_EMAILS` and working SMTP settings; without them, attempts are recorded as `NO_CHANNEL` in notification logs.
+
 The Rainfall page (`/bookings/rain/`, staff only) lists each village's season rain and lets staff record a manual reading. Manual readings are never overwritten by `fetch_rainfall`. The same page has a **Fetch latest rain** button that runs the same fetch on demand. The public queue is at `/queue/` (no sign-in).
 
 The Schedule next in queue page (`/bookings/schedule-next/`, staff only) proposes the next booking's machine, operator and slot, with travel from the machine's previous job or base village; it only proposes, and a person confirms through the normal assign form.
@@ -97,6 +99,8 @@ These are for local development and demos only. On any deployed copy, set `DEMO_
 
 The seed command also populates demo records. Running it again skips existing demo rentals. Use `--reset` only on a demo database. It deletes all business records in the app tables and reseeds them. User accounts and groups are preserved.
 
+The operator frontend's session, CSRF, routes, request fields, response shapes and error behavior are documented in [docs/operator-api.md](docs/operator-api.md).
+
 ## Apps and ownership
 
 | App | Owner | Purpose |
@@ -134,6 +138,7 @@ The seed command also populates demo records. Running it again skips existing de
 | `billing` | `Bill` | Records a farmer’s numbered bill, due date, and outstanding balance. |
 | `billing` | `BillLine` | Records a charge with its quantity, unit, rate, and optional work reference. |
 | `billing` | `Payment` | Records payment against a bill, including method and reference. |
+| `billing` | `ToolDepositRefund` | Records each actual tool-deposit refund, including amount, method, time, and reference. Remaining balances can be refunded later from Tools. |
 | `billing` | `Loan` | Records machinery financing terms and the monthly instalment. |
 | `billing` | `LoanPayment` | Records a payment against a machinery loan. |
 | `billing` | `SubsidyClaim` | Tracks a machine’s subsidy claim, amount, status, and dates. |

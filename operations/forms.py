@@ -146,8 +146,29 @@ class ToolReturnForm(forms.Form):
         label="Damage deduction (₹)", required=False, max_digits=10, decimal_places=2, min_value=0,
         help_text="Taken from the deposit. A tool with damage goes to repair.",
     )
+    refund_amount = forms.DecimalField(
+        label="Deposit actually refunded (₹)", required=False, max_digits=10, decimal_places=2, min_value=0,
+        help_text="Leave blank if no money was handed back yet. You can record the refund later.",
+    )
+    refund_method = forms.ChoiceField(
+        label="Refund method", required=False,
+        choices=(("", "Not refunded"), ("CASH", "Cash"), ("UPI", "UPI"), ("OTHER", "Other")),
+    )
+    refund_reference = forms.CharField(label="Refund reference", required=False, max_length=120)
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         if not self.is_bound:
             self.fields["returned_at"].initial = timezone.localtime().strftime("%Y-%m-%dT%H:%M")
+
+    def clean(self):
+        cleaned = super().clean()
+        if (cleaned.get("refund_amount") or 0) > 0 and not cleaned.get("refund_method"):
+            self.add_error("refund_method", "Choose how the deposit was refunded.")
+        return cleaned
+
+
+class ToolDepositRefundForm(forms.Form):
+    amount = forms.DecimalField(label="Amount refunded (₹)", max_digits=10, decimal_places=2, min_value=0.01)
+    method = forms.ChoiceField(label="Refund method", choices=(("CASH", "Cash"), ("UPI", "UPI"), ("OTHER", "Other")))
+    reference = forms.CharField(label="Refund reference", required=False, max_length=120)

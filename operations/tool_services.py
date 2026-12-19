@@ -7,7 +7,7 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
 
-from billing.models import Bill, BillLine, Payment
+from billing.models import Bill, BillLine, Payment, ToolDepositRefund
 from billing.services import BILL_DUE_DAYS
 from core.models import Farmer
 from .models import Tool, ToolCheckout
@@ -194,7 +194,8 @@ def create_bill_for_tool_checkout(
 
 
 def return_tool(
-    *, checkout: ToolCheckout, condition_in="", damage_deduction=0, returned_at=None
+    *, checkout: ToolCheckout, condition_in="", damage_deduction=0, returned_at=None,
+    refund_amount=0, refund_method="", refund_reference="",
 ) -> tuple[ToolCheckout, Bill | None]:
     """Return a tool, settle its deposit and issue (or reuse) its bill."""
     with transaction.atomic():
@@ -213,18 +214,31 @@ def return_tool(
             condition_in=condition_in,
             damage_deduction=damage_deduction,
         )
+        try:
+            actual_refund = _money(refund_amount)
+        except (InvalidOperation, TypeError, ValueError) as exc:
+            raise ValidationError("Enter a valid refund amount.") from exc
+        if not actual_refund.is_finite() or actual_refund < 0 or actual_refund > preview["refundable"]:
+            raise ValidationError("The refund cannot exceed the refundable deposit.")
+        if actual_refund and refund_method not in ToolDepositRefund.Method.values:
+            raise ValidationError("Choose a valid refund method.")
 
         locked_checkout.returned_at = preview["returned_at"]
         locked_checkout.condition_in = preview["condition_in"]
         locked_checkout.late_fee = preview["late_amount"]
         locked_checkout.damage_deduction = preview["damage_deduction"]
-        # A calculated refund is not a cash movement. No refund ledger exists yet.
         locked_checkout.deposit_refunded = Decimal("0")
         locked_checkout.save(
             update_fields=[
                 "returned_at", "condition_in", "late_fee", "damage_deduction", "deposit_refunded",
             ]
         )
+        if actual_refund:
+            record_deposit_refund(
+                checkout=locked_checkout, amount=actual_refund,
+                method=refund_method, reference=refund_reference,
+            )
+            locked_checkout.deposit_refunded = actual_refund
 
         locked_tool.status = (
             Tool.Status.REPAIR if preview["damage_deduction"] > 0 else Tool.Status.AVAILABLE
@@ -234,3 +248,27 @@ def return_tool(
         bill = create_bill_for_tool_checkout(locked_checkout, preview=preview)
 
     return locked_checkout, bill
+
+
+def record_deposit_refund(*, checkout: ToolCheckout, amount, method, reference="") -> ToolDepositRefund:
+    """Record one cash movement against a returned checkout's remaining deposit."""
+    with transaction.atomic():
+        locked = ToolCheckout.objects.select_for_update().get(pk=checkout.pk)
+        if locked.returned_at is None:
+            raise ValidationError("Return the tool before recording a deposit refund.")
+        try:
+            amount = _money(amount)
+        except (InvalidOperation, TypeError, ValueError) as exc:
+            raise ValidationError("Enter a valid refund amount.") from exc
+        remaining = locked.deposit_collected - locked.damage_deduction - locked.deposit_refunded
+        if not amount.is_finite() or amount <= 0 or amount > remaining:
+            raise ValidationError("The refund must be positive and cannot exceed the remaining deposit.")
+        if method not in ToolDepositRefund.Method.values:
+            raise ValidationError("Choose a valid refund method.")
+        refund = ToolDepositRefund.objects.create(
+            checkout=locked, amount=amount, method=method,
+            refunded_at=timezone.now(), reference=reference,
+        )
+        locked.deposit_refunded += amount
+        locked.save(update_fields=["deposit_refunded"])
+        return refund

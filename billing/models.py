@@ -139,6 +139,28 @@ class Payment(models.Model):
         return f"Payment {self.pk or '(new)'}"
 
 
+class ToolDepositRefund(models.Model):
+    class Method(models.TextChoices):
+        CASH = "CASH", "Cash"
+        UPI = "UPI", "UPI"
+        OTHER = "OTHER", "Other"
+
+    checkout = models.ForeignKey(
+        "operations.ToolCheckout", on_delete=models.PROTECT, related_name="deposit_refunds",
+    )
+    amount = models.DecimalField(max_digits=10, decimal_places=2, validators=[MinValueValidator(0.01)])
+    method = models.CharField(max_length=5, choices=Method)
+    refunded_at = models.DateTimeField()
+    reference = models.CharField(max_length=120, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-refunded_at", "-pk")
+
+    def __str__(self):
+        return f"Tool deposit refund {self.pk or '(new)'}"
+
+
 class Loan(models.Model):
     machine = models.ForeignKey("core.Machine", on_delete=models.PROTECT)
     lender = models.CharField(max_length=150)

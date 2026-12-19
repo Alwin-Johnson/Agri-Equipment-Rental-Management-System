@@ -424,7 +424,10 @@ def return_checkout(request, pk):
     data = payload(request)
     returned, bill = return_tool(checkout=item, condition_in=data.get("condition_in", ""),
                                  damage_deduction=data.get("damage_deduction", "0"),
-                                 returned_at=datetime.fromisoformat(data["returned_at"]) if data.get("returned_at") else None)
+                                 returned_at=datetime.fromisoformat(data["returned_at"]) if data.get("returned_at") else None,
+                                 refund_amount=data.get("refund_amount", "0"),
+                                 refund_method=data.get("refund_method", ""),
+                                 refund_reference=data.get("refund_reference", ""))
     summary = return_preview(returned, returned_at=returned.returned_at,
                              condition_in=returned.condition_in, damage_deduction=returned.damage_deduction)
     return JsonResponse({"id": returned.pk, "returned_at": returned.returned_at.isoformat(),
