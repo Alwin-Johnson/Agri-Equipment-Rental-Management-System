@@ -133,7 +133,7 @@ def acknowledge_breakdown(breakdown_id: int, chat_id: int) -> AckResult:
         if mechanic is None:
             return AckResult("not_mechanic")
         breakdown = (
-            Breakdown.objects.select_for_update()
+            Breakdown.objects.select_for_update(of=("self",))
             .select_related("machine__machine_type", "machine__base_village", "reported_by", "acknowledged_by")
             .filter(pk=breakdown_id)
             .first()
