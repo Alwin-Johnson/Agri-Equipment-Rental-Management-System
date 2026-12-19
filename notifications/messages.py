@@ -46,3 +46,28 @@ def bill_reminder(bill, balance, vpa):
     if vpa:
         text += f" UPI से भुगतान करें: {vpa}।"
     return text + " धन्यवाद – धरती एग्री रेंटल्स"
+
+
+def booking_changed(booking, assignment):
+    start = timezone.localtime(assignment.slot.lower)
+    end = timezone.localtime(assignment.slot.upper)
+    return (
+        f"नमस्ते {booking.farmer.name} जी, आपकी बुकिंग का समय बदला है: {booking.machine_type}, "
+        f"{start:%d/%m/%Y} को {start:%H:%M}–{end:%H:%M} बजे। – धरती एग्री रेंटल्स"
+    )
+
+
+def booking_cancelled(booking):
+    return (
+        f"नमस्ते {booking.farmer.name} जी, आपकी {booking.machine_type} की बुकिंग रद्द कर दी गई है।"
+        " – धरती एग्री रेंटल्स"
+    )
+
+
+def job_tomorrow(assignment):
+    booking = assignment.booking
+    start = timezone.localtime(assignment.slot.lower)
+    return (
+        f"नमस्ते {booking.farmer.name} जी, कल {start:%H:%M} बजे {assignment.machine} आपके खेत "
+        f"({booking.village}) पहुँचेगा। ऑपरेटर: {assignment.operator}। – धरती एग्री रेंटल्स"
+    )
