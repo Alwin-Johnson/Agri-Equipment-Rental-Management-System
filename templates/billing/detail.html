@@ -2,101 +2,105 @@
 {% load ks contact %}
 {% block title %}{{ bill }} | KhetSaathi{% endblock %}
 {% block content %}
-<div class="page-stack">
-    <header class="page-header">
-        <div>
-            <h1>{{ bill.number }}</h1>
-            {% if bill.status == "PAID" %}
-                <p>Paid in full</p>
-            {% elif form %}
-                <p>{{ bill.outstanding|inr }} still to pay, due {{ bill.due_date|date:"j M" }}</p>
-            {% endif %}
-        </div>
-        {% if form %}<a class="btn btn--primary" href="#payment">Record payment</a>{% endif %}
-    </header>
-    <section class="panel">
-        <h2 class="panel__title">Bill summary</h2>
-        <dl class="detail-grid">
-            <div><dt>Farmer</dt><dd><a href="{% url 'core:farmer-detail' bill.farmer_id %}">{{ bill.farmer }}</a></dd></div>
-            <div><dt>Village</dt><dd>{{ bill.farmer.village.name }}</dd></div>
-            <div><dt>Status</dt><dd>{% include "includes/bill_status.html" %}</dd></div>
-            <div><dt>Issued</dt><dd>{{ bill.issued_on|date:"j M Y" }}</dd></div>
-            <div><dt>Due</dt><dd>{{ bill.due_date|date:"j M Y" }} {% if overdue %}<span class="status status--urgent">Overdue</span>{% endif %}</dd></div>
-        </dl>
-        <dl class="detail-grid detail-grid--totals num">
-            <div><dt>Total</dt><dd>{{ bill.total_amount|inr }}</dd></div>
-            <div><dt>Paid</dt><dd>{{ bill.paid_amount|inr }}</dd></div>
-            <div><dt>Balance</dt><dd><strong>{{ bill.outstanding|inr }}</strong></dd></div>
-        </dl>
-    </section>
-    <section class="panel panel--flat bill-contact" aria-label="UPI and reminders">
-        {% if qr_svg %}
-            <div class="bill-contact__upi">
-                <h2>Pay {{ bill.outstanding|inr }} by UPI to {{ upi_vpa }}</h2>
-                <div role="img" aria-label="UPI QR for {{ bill.outstanding|inr }}, bill {{ bill.number }}">{{ qr_svg }}</div>
-            </div>
-        {% elif can_collect and office_role == "Owner" %}
-            <p>Add your UPI ID (UPI_VPA) in settings to show a pay QR on bills.</p>
-        {% endif %}
+<header class="head">
+    <div>
+        <nav class="crumb" aria-label="Breadcrumb"><a href="{% url 'billing:list' %}">Money</a><span aria-hidden="true">/</span><span>{{ bill.number }}</span></nav>
+        <h1 class="h1">{{ bill.number }}</h1>
+        <p class="head-sub">
+            {% if overdue %}<span class="status"><span class="dot s-overdue" aria-hidden="true"></span>Overdue</span>{% else %}{% include "includes/bill_status.html" %}{% endif %}
+            {% if bill.status == "PAID" %}<span>Paid in full</span>{% elif form %}<span{% if overdue %} class="danger-text"{% endif %}>{{ bill.outstanding|inr }} still to pay, due {{ bill.due_date|date:"j M" }}</span>{% endif %}
+        </p>
+    </div>
+    <div class="head-actions">
         {% if can_collect %}
-            <div class="reminder-actions">
-                <form method="post" action="{% url 'billing:remind' bill.pk %}">
-                    {% csrf_token %}
-                    <button class="btn btn--secondary" type="submit">Send reminder</button>
-                </form>
-                {% if can_use_fallback %}
-                    <form method="post" action="{% url 'billing:remind-whatsapp' bill.pk %}">
-                        {% csrf_token %}
-                        <button class="btn btn--secondary" type="submit">Send on WhatsApp instead</button>
-                    </form>
-                {% endif %}
-            </div>
+            <form method="post" action="{% url 'billing:remind' bill.pk %}">{% csrf_token %}<button class="btn" type="submit">Send reminder</button></form>
+            {% if can_use_fallback %}
+                <form method="post" action="{% url 'billing:remind-whatsapp' bill.pk %}">{% csrf_token %}<button class="btn" type="submit">Send on WhatsApp instead</button></form>
+            {% endif %}
         {% endif %}
-        <p class="reminder-meta">{% if last_reminder %}Last reminder: {{ last_reminder_label }} {{ last_reminder.contacted_at|reminder_time }}{% else %}No reminder sent yet{% endif %}</p>
-    </section>
-    <section class="panel panel--flat">
-        <table class="data-table">
-            <caption>Bill lines</caption>
-            <thead><tr><th scope="col">Description</th><th scope="col" class="data-table__number">Quantity</th><th scope="col" class="data-table__number">Rate</th><th scope="col" class="data-table__number">Amount</th></tr></thead>
-            <tbody>
-                {% for line in lines %}
-                    <tr>
-                        <td data-label="Description">{% if line.job %}<a href="{% url 'bookings:detail' line.job.assignment.booking_id %}">{{ line.description }}</a>{% else %}{{ line.description }}{% endif %}</td>
-                        <td data-label="Quantity" class="data-table__number">{{ line.quantity|floatformat:"-2" }} {{ line.get_unit_display }}</td>
-                        <td data-label="Rate" class="data-table__number">{{ line.rate|inr }}</td>
-                        <td data-label="Amount" class="data-table__number">{{ line.amount|inr }}</td>
-                    </tr>
-                {% empty %}<tr><td colspan="4">No charges recorded yet.</td></tr>{% endfor %}
-            </tbody>
-        </table>
-    </section>
-    <section class="panel panel--flat">
-        {% if payments %}
-            <table class="data-table">
-                <caption>Payments</caption>
-                <thead><tr><th scope="col">Date</th><th scope="col">Method</th><th scope="col">Reference</th><th scope="col" class="data-table__number">Amount</th></tr></thead>
-                <tbody>
-                    {% for payment in payments %}
-                        <tr>
-                            <td data-label="Date">{{ payment.paid_at|date:"j M Y, g:i A" }}</td>
-                            <td data-label="Method">{{ payment.get_method_display }}</td>
-                            <td data-label="Reference">{{ payment.reference|default:"—" }}</td>
-                            <td data-label="Amount" class="data-table__number">{{ payment.amount|inr }}</td>
-                        </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        {% else %}<h2 class="panel__title">Payments</h2><p>No payments recorded yet.</p>{% endif %}
-    </section>
-    {% if form %}
-        <section class="panel panel--flat" id="payment">
-            <h2 class="panel__title">Record payment</h2>
-            <form method="post" action="#payment">
-                {% csrf_token %}
-                {% include "includes/fields.html" %}
-                {% include "includes/form_actions.html" with save_label="Save payment" %}
-            </form>
+        {% if form %}<button type="button" class="btn btn-primary" onclick="document.getElementById('payment-dialog').showModal()">Record payment</button>{% endif %}
+    </div>
+</header>
+
+<div class="cols">
+    <div class="col-main">
+        <section aria-labelledby="lines-h">
+            <div class="sec-head"><h2 id="lines-h" class="h2">Bill lines</h2></div>
+            <div class="tbox">
+                <table class="t stack">
+                    <thead><tr><th scope="col">Description</th><th scope="col" class="r">Quantity</th><th scope="col" class="r">Rate</th><th scope="col" class="r">Amount</th></tr></thead>
+                    <tbody>
+                        {% for line in lines %}
+                            <tr>
+                                <th scope="row" data-label="">{% if line.job %}<a class="row-link" href="{% url 'bookings:detail' line.job.assignment.booking_id %}">{{ line.description }}</a>{% else %}{{ line.description }}{% endif %}</th>
+                                <td data-label="Quantity" class="r">{{ line.quantity|floatformat:"-2" }} {{ line.get_unit_display }}</td>
+                                <td data-label="Rate" class="r">{{ line.rate|inr }}</td>
+                                <td data-label="Amount" class="r">{{ line.amount|inr }}</td>
+                            </tr>
+                        {% empty %}<tr><td colspan="4" class="help">No charges recorded yet.</td></tr>{% endfor %}
+                    </tbody>
+                </table>
+            </div>
         </section>
-    {% endif %}
+
+        <section aria-labelledby="pay-h">
+            <div class="sec-head"><h2 id="pay-h" class="h2">Payments</h2></div>
+            {% if payments %}
+                <div class="tbox">
+                    <table class="t stack">
+                        <thead><tr><th scope="col">Date</th><th scope="col">Method</th><th scope="col">Reference</th><th scope="col" class="r">Amount</th></tr></thead>
+                        <tbody>
+                            {% for payment in payments %}
+                                <tr>
+                                    <th scope="row" data-label="Date">{{ payment.paid_at|date:"j M Y, H:i" }}</th>
+                                    <td data-label="Method">{{ payment.get_method_display }}</td>
+                                    <td data-label="Reference">{{ payment.reference|default:"—" }}</td>
+                                    <td data-label="Amount" class="r">{{ payment.amount|inr }}</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}<p class="empty">No payments recorded yet.</p>{% endif %}
+        </section>
+    </div>
+
+    <aside class="col-side">
+        <section aria-labelledby="sum-h">
+            <div class="sec-head"><h2 id="sum-h" class="h2">Summary</h2></div>
+            <dl class="dl">
+                <dt>Farmer</dt><dd><a class="link" href="{% url 'core:farmer-detail' bill.farmer_id %}">{{ bill.farmer }}</a><span class="sub">{{ bill.farmer.village.name }}</span></dd>
+                <dt>Issued</dt><dd>{{ bill.issued_on|date:"j M Y" }}</dd>
+                <dt>Due</dt><dd{% if overdue %} class="danger-text"{% endif %}>{{ bill.due_date|date:"j M Y" }}</dd>
+                <dt>Total</dt><dd>{{ bill.total_amount|inr }}</dd>
+                <dt>Paid</dt><dd>{{ bill.paid_amount|inr }}</dd>
+                <dt>Balance</dt><dd class="total">{{ bill.outstanding|inr }}</dd>
+            </dl>
+        </section>
+        <section aria-label="UPI and reminders" class="stack-sm">
+            {% if qr_svg %}
+                <h2 class="h2">Pay {{ bill.outstanding|inr }} by UPI to {{ upi_vpa }}</h2>
+                <div class="qr" role="img" aria-label="UPI QR for {{ bill.outstanding|inr }}, bill {{ bill.number }}">{{ qr_svg }}</div>
+            {% elif can_collect and office_role == "Owner" %}
+                <p class="note">Add your UPI ID (UPI_VPA) in settings to show a pay QR on bills.</p>
+            {% endif %}
+            <p class="help">{% if last_reminder %}Last reminder: {{ last_reminder_label }} {{ last_reminder.contacted_at|reminder_time }}{% else %}No reminder sent yet{% endif %}</p>
+        </section>
+    </aside>
 </div>
+
+{% if form %}
+    <dialog class="dialog" id="payment-dialog" aria-labelledby="payment-title">
+        <form class="dialog-body" method="post" action="{% url 'billing:detail' bill.pk %}">
+            {% csrf_token %}
+            <div><h2 id="payment-title">Record payment</h2><p class="help" style="margin-top: 4px">{{ bill.number }} · {{ bill.outstanding|inr }} still to pay</p></div>
+            <div class="form-narrow">{% include "includes/fields.html" %}</div>
+            <div class="dialog-foot">
+                <button type="button" class="btn" onclick="this.closest('dialog').close()">Cancel</button>
+                <button type="submit" class="btn btn-primary">Save payment</button>
+            </div>
+        </form>
+    </dialog>
+    {% if form.errors %}<script>document.getElementById("payment-dialog").showModal();</script>{% endif %}
+{% endif %}
 {% endblock %}

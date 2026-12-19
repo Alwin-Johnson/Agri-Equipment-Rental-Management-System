@@ -48,7 +48,8 @@ def bills(request):
     empty_message = "No bills match these filters." if Bill.objects.exists() else "Bills appear here once jobs are billed."
     partial = request.headers.get("HX-Request") == "true" and not request.headers.get("HX-History-Restore-Request")
     return list_page(
-        request, "billing/list", queryset, filters, heading="Money",
+        request, "billing/list", queryset, filters, heading="Money", eyebrow="Bills and payments",
+        tab="dues" if request.GET.get("view") == "dues" else "bills",
         money=collection_summary(unpaid, today), empty_message=empty_message,
         due_count=None if partial else due_reminder_count(),
     )

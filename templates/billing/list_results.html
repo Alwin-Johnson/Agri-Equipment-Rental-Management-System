@@ -1,41 +1,38 @@
 {% load ks %}
-<section id="results" class="panel" aria-label="Bill results" aria-live="polite">
+<section id="results" aria-label="Bills" aria-live="polite">
+    {% include "includes/result_count.html" with noun="bill" %}
     {% if page.object_list %}
-        <table class="data-table data-table--compact">
-            <caption>Bills</caption>
-            <thead><tr>
-                <th scope="col">Bill number</th><th scope="col">Farmer</th><th scope="col">Issued</th><th scope="col">Due</th>
-                <th scope="col" class="data-table__number">Total</th><th scope="col" class="data-table__number">Paid</th>
-                <th scope="col" class="data-table__number">Balance</th><th scope="col">Status</th>
-            </tr></thead>
-            <tbody>
-                {% for bill in page %}
-                    <tr>
-                        <td class="data-table__primary"><a href="{% url 'billing:detail' bill.pk %}">{{ bill }}</a></td>
-                        <td class="data-table__facts">{{ bill.farmer }}<span class="data-table__mobile">, due {{ bill.due_date|date:"j M" }}</span><span class="panel__secondary data-table__desktop">{{ bill.farmer.village.name }}</span></td>
-                        <td class="data-table__desktop">{{ bill.issued_on|date:"j M Y" }}</td>
-                        <td class="data-table__desktop">{{ bill.due_date|date:"j M Y" }}</td>
-                        <td class="data-table__number data-table__desktop">{{ bill.total_amount|inr }}</td>
-                        <td class="data-table__number data-table__desktop">{{ bill.paid_amount|inr }}</td>
-                        <td class="data-table__number data-table__amount"><strong>{{ bill.outstanding|inr }}</strong></td>
-                        <td class="data-table__status">
-                            {% if bill.overdue %}
-                                <span class="data-table__desktop">{% include "includes/bill_status.html" %}</span>
-                                <span class="status status--urgent">Overdue</span>
-                            {% else %}
-                                {% include "includes/bill_status.html" %}
-                            {% endif %}
-                            {% if bill.can_collect %}
-                                <form method="post" action="{% url 'billing:remind' bill.pk %}">
-                                    {% csrf_token %}
-                                    <button class="btn btn--action" type="submit" aria-label="Remind {{ bill.farmer }} about bill {{ bill.number }}">Remind</button>
-                                </form>
-                            {% endif %}
-                        </td>
-                    </tr>
-                {% endfor %}
-            </tbody>
-        </table>
+        <div class="tbox">
+            <table class="t stack">
+                <thead><tr>
+                    <th scope="col">Bill</th><th scope="col">Farmer</th><th scope="col">Issued</th><th scope="col">Due</th>
+                    <th scope="col" class="r">Total</th><th scope="col" class="r">Paid</th>
+                    <th scope="col" class="r">Balance</th><th scope="col">Status</th><th scope="col"><span class="visually-hidden">Action</span></th>
+                </tr></thead>
+                <tbody>
+                    {% for bill in page %}
+                        <tr{% if bill.overdue %} class="is-overdue"{% endif %}>
+                            <th scope="row" data-label=""><a class="row-link" href="{% url 'billing:detail' bill.pk %}">{{ bill }}</a></th>
+                            <td data-label="Farmer">{{ bill.farmer }}<span class="sub">{{ bill.farmer.village.name }}</span></td>
+                            <td data-label="Issued">{{ bill.issued_on|date:"j M" }}</td>
+                            <td data-label="Due">{{ bill.due_date|date:"j M" }}</td>
+                            <td data-label="Total" class="r">{{ bill.total_amount|inr }}</td>
+                            <td data-label="Paid" class="r">{{ bill.paid_amount|inr }}</td>
+                            <td data-label="Balance" class="r"><strong>{{ bill.outstanding|inr }}</strong></td>
+                            <td data-label="Status">{% include "includes/bill_status.html" %}</td>
+                            <td data-label="" class="actions">
+                                {% if bill.can_collect %}
+                                    <form method="post" action="{% url 'billing:remind' bill.pk %}">
+                                        {% csrf_token %}
+                                        <button class="link-btn" type="submit" aria-label="Remind {{ bill.farmer }} about bill {{ bill.number }}">Remind</button>
+                                    </form>
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
         {% include "includes/pagination.html" %}
     {% else %}{% include "includes/empty_results.html" %}{% endif %}
 </section>

@@ -29,13 +29,22 @@ def collection_summary(bills, today):
     total = overdue = Decimal(0)
     farmers = set()
     villages = defaultdict(Decimal)
+    rows = defaultdict(lambda: {"farmers": set(), "bills": 0, "overdue": Decimal(0), "total": Decimal(0)})
     for bill in bills:
+        row = rows[bill.farmer.village]
         total += bill.outstanding
         farmers.add(bill.farmer_id)
         villages[bill.farmer.village] += bill.outstanding
+        row["farmers"].add(bill.farmer_id)
+        row["bills"] += 1
+        row["total"] += bill.outstanding
         if bill.due_date < today:
             overdue += bill.outstanding
+            row["overdue"] += bill.outstanding
+    order = sorted(villages, key=lambda village: (-villages[village], village.name, village.pk))
     return {
         "total": total, "overdue": overdue, "farmer_count": len(farmers),
-        "villages": sorted(villages.items(), key=lambda entry: (-entry[1], entry[0].name, entry[0].pk)),
+        "bill_count": sum(row["bills"] for row in rows.values()),
+        "villages": [(village, villages[village]) for village in order],
+        "village_rows": [{"village": village, **rows[village], "farmers": len(rows[village]["farmers"])} for village in order],
     }
