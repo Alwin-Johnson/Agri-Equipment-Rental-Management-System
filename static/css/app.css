@@ -315,13 +315,6 @@ input[type="checkbox"], input[type="radio"] { width: 16px; height: 16px; margin:
 .meter-row { display: flex; align-items: center; gap: 12px; min-width: 200px; }
 .meter-row > span:last-child { font-size: 14px; color: var(--muted); white-space: nowrap; }
 .tag { display: inline-block; padding: 0 8px; border-radius: 999px; background: var(--idle-soft); font-size: 13px; }
-.chart { margin: 0; min-width: 0; }
-.cols > .chart { flex: 1 1 320px; }
-.chart svg { display: block; margin-top: 12px; }
-.chart-label { font-size: 14px; fill: var(--text); }
-.chart-value { font-size: 13px; fill: var(--muted); font-variant-numeric: tabular-nums; }
-.bar-0 { fill: var(--accent); }
-.bar-1 { fill: var(--warn); }
 
 /* 10. Segmented control and tabs */
 .seg { display: inline-flex; padding: 3px; border-radius: 10px; background: var(--idle-soft); }
