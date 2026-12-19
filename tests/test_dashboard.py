@@ -42,8 +42,12 @@ def test_today_requires_login(client, django_user_model, db):
 def test_empty_today(staff_client):
     response = staff_client.get("/")
     assert response.status_code == 200
-    assert "Set up KhetSaathi" in response.content.decode()
-    assert "No work booked today" in response.content.decode()
+    html = response.content.decode()
+    assert "Set up KhetSaathi" in html
+    assert "No work booked today. Start by setting up your business below." in html
+    assert "Needs attention" not in html
+    assert 'id="machines-title"' not in html
+    assert 'id="money-title"' not in html
 
 
 def add_assignment(today, farmer, machine, operator, start, end, status=Booking.Status.SCHEDULED):
@@ -93,6 +97,18 @@ def test_busy_today(staff_client, farmer, machine_type):
     bills = staff_client.get(response.context["money"]["overdue_url"])
     assert bills.status_code == 200
     assert bills.context["cl"].result_count == 1
+
+
+def test_available_machine_overdue_for_service_shows_overdue_status(staff_client, farmer, machine_type):
+    Machine.objects.create(
+        name="Seed drill 1", machine_type=machine_type, status=Machine.Status.AVAILABLE,
+        engine_hours=machine_type.service_interval_hours + 1,
+    )
+    Operator.objects.create(name="Ravi Solanki", phone="9000000011", hourly_pay=200)
+
+    response = staff_client.get("/")
+    assert response.status_code == 200
+    assert ">Service overdue</span>" in response.content.decode()
 
 
 @pytest.mark.parametrize(("value", "expected"), [
