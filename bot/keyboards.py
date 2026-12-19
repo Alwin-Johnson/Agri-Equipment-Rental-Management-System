@@ -11,6 +11,7 @@ from bot.language import is_hindi
 
 FARMER_BUTTONS = (
     ("उपकरण बुक करें", "Book Equipment", "book:start"),
+    ("आवाज़ से बुकिंग", "Voice Booking", "book:voice"),
     ("मेरी बुकिंग", "My Bookings", "menu:bookings"),
     ("बिल और भुगतान", "Bills and Payments", "menu:bills"),
     ("भाषा", "Language", "menu:language"),
