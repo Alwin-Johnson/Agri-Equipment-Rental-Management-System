@@ -3,13 +3,17 @@
 Trigonometry runs on floats; every value that leaves this module is a Decimal (km) or an int (minutes).
 """
 
+from collections import namedtuple
+from datetime import datetime, timedelta, timezone as dt_timezone
 from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal
 import math
 
+from django.db.backends.postgresql.psycopg_any import DateTimeTZRange
+from django.db.models import Max
 from django.utils import timezone
 
 from .models import Assignment
-from .scheduling import day_window
+from .scheduling import day_label, day_window, time_label
 
 
 TRAVEL_SPEED_KMH = Decimal("25")
@@ -104,3 +108,75 @@ def travel_note(minutes, km, origin):
     if km is None:
         return f"Travel: {minutes} min (no coordinates for {origin.name})."
     return f"Travel: {minutes} min ({km_label(km)} km from {origin.name})"
+
+
+LOW = datetime(1900, 1, 1, tzinfo=dt_timezone.utc)
+HIGH = datetime(2999, 1, 1, tzinfo=dt_timezone.utc)
+# kind: "slot" (the jobs overlap), "new_travel" (the new job's travel runs into an earlier job),
+# "existing_travel" (an existing job's travel runs into the new job).
+Clash = namedtuple("Clash", "assignment kind")
+
+
+def occupancy(assignment):
+    """``(start, end)`` of the time an active assignment keeps its machine: from ``travel_minutes`` before its slot to its end.
+
+    This is the one definition of machine occupancy. The assign clash check and the scheduler both use it.
+    """
+    slot = assignment.slot
+    start = slot.lower - timedelta(minutes=assignment.travel_minutes) if slot.lower else LOW
+    return start, slot.upper or HIGH
+
+
+def overlaps(first_start, first_end, second_start, second_end):
+    """Half-open intervals: back-to-back is not an overlap."""
+    return first_start < second_end and second_start < first_end
+
+
+def machine_busy_clash(machine, start, end, travel_minutes, exclude_booking=None):
+    """The active assignment that stops ``machine`` doing a job from ``start`` to ``end``, or None.
+
+    The new job occupies [start - travel_minutes, end), whether the travel was typed or worked out. Each existing
+    assignment occupies ``occupancy()``. The query reads only rows that could overlap, widened by the largest travel
+    on this machine (one aggregate query), and the exact test runs in Python.
+    """
+    new_start = start - timedelta(minutes=travel_minutes)
+    widest = Assignment.objects.filter(machine=machine, is_active=True).aggregate(widest=Max("travel_minutes"))["widest"] or 0
+    margin = timedelta(minutes=widest)
+    rows = Assignment.objects.filter(
+        machine=machine, is_active=True, slot__overlap=DateTimeTZRange(new_start - margin, end + margin),
+    )
+    if exclude_booking is not None:
+        rows = rows.exclude(booking=exclude_booking)
+    for row in rows.select_related("booking__farmer").order_by("slot", "pk"):
+        if row.slot.isempty or not overlaps(new_start, end, *occupancy(row)):
+            continue
+        lower, upper = row.slot.lower or LOW, row.slot.upper or HIGH
+        if overlaps(start, end, lower, upper):
+            kind = "slot"
+        elif upper <= start:
+            kind = "new_travel"
+        else:
+            kind = "existing_travel"
+        return Clash(row, kind)
+    return None
+
+
+def moment(value):
+    """'9:00 AM on 20 Dec' in local time."""
+    local = timezone.localtime(value)
+    return f"{time_label(local)} on {day_label(local)}"
+
+
+def describe_machine_clash(machine, clash, start, travel_minutes):
+    """Plain-English reason for a travel-window clash, naming the other booking's farmer."""
+    row = clash.assignment
+    farmer = row.booking.farmer
+    if clash.kind == "existing_travel":
+        return f"{machine} is still travelling to {farmer}'s field until {moment(row.slot.lower)}."
+    if clash.kind == "new_travel":
+        leave = start - timedelta(minutes=travel_minutes)
+        return (
+            f"{machine} would have to leave at {moment(leave)} to get there, "
+            f"but it is busy with {farmer}'s job until {moment(row.slot.upper)}."
+        )
+    return f"{machine} is already booked for {farmer} from {moment(row.slot.lower)} to {moment(row.slot.upper)}."

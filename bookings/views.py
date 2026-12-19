@@ -3,7 +3,6 @@ from functools import partial
 
 from django.contrib import messages
 from django.db import IntegrityError, transaction
-from django.db.backends.postgresql.psycopg_any import DateTimeTZRange
 from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -28,7 +27,7 @@ from .scheduling import day_label, short_time, time_label
 from .schedule_views import assignment_url, assignments_in_window
 from .scheduling import clash_suggestions, day_window
 from .status import InvalidTransition, can_transition, transition, transition_error
-from .travel import travel_for, travel_note
+from .travel import Clash, describe_machine_clash, machine_busy_clash, travel_for, travel_note
 
 
 PREVIEW_FIELDS = ("area_value", "area_unit", "village", "machine_type", "group", "preferred_from", "preferred_to")
@@ -201,8 +200,12 @@ def booking_detail(request, pk):
     return detail_response(request, get_object_or_404(Booking, pk=pk))
 
 
-def add_clash_error(form, field, clash):
+def add_clash_error(form, field, clash, kind="slot"):
     resource = form.cleaned_data[field]
+    if kind != "slot":
+        sentence = describe_machine_clash(resource, Clash(clash, kind), form.cleaned_data["start"], form.cleaned_data["travel_minutes"])
+        form.add_error(field, f"{sentence} Pick another time or travel.")
+        return
     period = "during that time"
     if clash and clash.slot.lower and clash.slot.upper:
         start = timezone.localtime(clash.slot.lower)
@@ -274,14 +277,15 @@ def assign(request, pk):
             if rain_blocked:
                 form.add_error(None, waiting_message(booking, rain))
             else:
-                for field in ("machine", "operator"):
-                    window = form.instance.slot
-                    if field == "machine" and form.travel_auto and data["travel_minutes"]:
-                        # The machine is busy on the way out too, so the travel counts as occupied time.
-                        window = DateTimeTZRange(data["start"] - timedelta(minutes=data["travel_minutes"]), data["end"])
-                    clash = Assignment.objects.filter(is_active=True, slot__overlap=window, **{field: data[field]}).first()
-                    if clash:
-                        add_clash_error(form, field, clash)
+                # The machine is busy for its travel before the job and until each earlier job's travel ends.
+                machine_clash = machine_busy_clash(data["machine"], data["start"], data["end"], data["travel_minutes"])
+                if machine_clash:
+                    add_clash_error(form, "machine", machine_clash.assignment, machine_clash.kind)
+                operator_clash = Assignment.objects.filter(
+                    is_active=True, operator=data["operator"], slot__overlap=form.instance.slot,
+                ).first()
+                if operator_clash:
+                    add_clash_error(form, "operator", operator_clash)
             if form.errors:
                 if not rain_blocked:
                     suggestions = assignment_suggestions(booking, form, data)

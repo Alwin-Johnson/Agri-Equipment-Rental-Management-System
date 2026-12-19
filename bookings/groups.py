@@ -18,7 +18,7 @@ from .models import Assignment, Booking
 from .rain import apply_override, group_waiting_message, rain_waiting
 from .scheduling import CLOSE_HOUR, OPEN_HOUR, day_label, day_window, time_label
 from .status import transition
-from .travel import travel_for, travel_minutes as drive_minutes
+from .travel import describe_machine_clash, machine_busy_clash, travel_for, travel_minutes as drive_minutes
 
 OPEN_BOOKING_STATUSES = (Booking.Status.REQUESTED, Booking.Status.QUEUED)
 SLOT_STEP_MINUTES = 15
@@ -171,6 +171,14 @@ def assign_group(group, *, machine, operator, start, travel_minutes=None, hours_
                 cursor = previous_end + timedelta(minutes=travel)
             slot_start, end = working_slot(cursor, duration)
             cursor = slot_start
+            machine_clash = machine_busy_clash(machine, slot_start, end, travel)
+            if machine_clash is not None:
+                if machine_clash.kind == "slot":
+                    raise ValidationError(clash_message(booking, machine, operator, slot_start, end))
+                raise ValidationError(
+                    f"Booking {booking.pk} for {booking.farmer} can't be scheduled: "
+                    f"{describe_machine_clash(machine, machine_clash, slot_start, travel)} Nothing was scheduled."
+                )
             try:
                 with transaction.atomic():
                     assignment = Assignment.objects.create(

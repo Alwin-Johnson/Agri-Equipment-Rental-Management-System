@@ -6,6 +6,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 from django.contrib.auth.models import Group
+from django.core.exceptions import ValidationError
 from django.db.backends.postgresql.psycopg_any import DateTimeTZRange
 from django.test import Client
 from django.urls import reverse
@@ -195,7 +196,8 @@ def test_auto_travel_counts_in_the_machine_clash_check(office, make_booking, mak
     # The machine is free at 08:30, but it must leave Simrol for Mhow first, so it is busy from about 07:45.
     response = office.post(reverse("bookings:assign", args=[booking.pk]), assign_data(machine, second_operator, at(8, 30), at(9, 30), ""))
     assert response.status_code == 200
-    assert "already booked" in response.content.decode()
+    # The new job's travel runs into the earlier job, so the message says the machine can't leave in time.
+    assert "would have to leave" in response.content.decode()
     assert not booking.assignments.exists()
 
 
@@ -207,6 +209,65 @@ def test_typed_zero_allows_the_same_slot(office, make_booking, make_machine, mak
     response = office.post(reverse("bookings:assign", args=[booking.pk]), assign_data(machine, second_operator, at(8, 30), at(9, 30), "0"))
     assert response.status_code == 302
     assert booking.assignments.get().travel_minutes == 0
+
+
+def test_typed_travel_counts_in_the_machine_clash_check(office, make_booking, make_machine, make_operator, place, simrol, mhow):
+    machine = make_machine("Tractor 1")
+    place(simrol, machine, make_operator("Operator 1"), at(6), at(8))
+    booking = make_booking(mhow)
+    # Typed 45 minutes means the machine leaves at 07:45, inside the 06:00 to 08:00 job.
+    response = office.post(reverse("bookings:assign", args=[booking.pk]), assign_data(machine, make_operator("Operator 2"), at(8, 30), at(9, 30), "45"))
+    assert response.status_code == 200
+    assert "would have to leave" in response.content.decode()
+    assert not booking.assignments.exists()
+
+
+def test_an_existing_jobs_travel_counts_in_the_clash_check(office, make_booking, make_machine, make_operator, place, simrol, mhow):
+    machine = make_machine("Tractor 1")
+    place(mhow, machine, make_operator("Operator 1"), at(10), at(12), travel=30)  # travelling from 09:30
+    booking = make_booking(simrol)
+    response = office.post(reverse("bookings:assign", args=[booking.pk]), assign_data(machine, make_operator("Operator 2"), at(8), at(9, 45), "0"))
+    assert response.status_code == 200
+    assert "is still travelling to" in response.content.decode()
+    assert not booking.assignments.exists()
+
+
+def test_back_to_back_with_travel_is_accepted(office, make_booking, make_machine, make_operator, place, simrol, mhow):
+    machine = make_machine("Tractor 1")
+    place(mhow, machine, make_operator("Operator 1"), at(10), at(12), travel=30)
+    booking = make_booking(simrol)
+    # Ends at 09:30, exactly when the other machine trip starts.
+    response = office.post(reverse("bookings:assign", args=[booking.pk]), assign_data(machine, make_operator("Operator 2"), at(8), at(9, 30), "0"))
+    assert response.status_code == 302
+    assert booking.assignments.get().slot.upper == at(9, 30)
+
+
+def test_propose_and_assign_agree_on_a_travel_only_clash(office, make_booking, make_machine, make_operator, place, simrol, mhow):
+    machine = make_machine("Tractor 1", base=simrol)
+    place(simrol, machine, make_operator("Operator 1"), at(6), at(7))
+    make_operator("Operator 2")
+    proposal = propose(make_booking(mhow, days=(DAY, DAY)), now=NOW)
+    assert proposal.start > at(7)  # the travel from Simrol pushes the start past the job
+    # Just before the proposed start the machine is still on the road, so assign must refuse it.
+    too_early = make_booking(mhow, days=(DAY, DAY))
+    earlier = proposal.start - timedelta(minutes=15)
+    refused = office.post(reverse("bookings:assign", args=[too_early.pk]), assign_data(machine, proposal.operator, earlier, earlier + timedelta(hours=1), ""))
+    assert refused.status_code == 200 and not too_early.assignments.exists()
+    # The proposal itself, POSTed through assign with its own travel, is accepted.
+    accepted = office.post(reverse("bookings:assign", args=[proposal.booking.pk]), assign_data(
+        proposal.machine, proposal.operator, proposal.start, proposal.end, proposal.travel_minutes,
+    ))
+    assert accepted.status_code == 302
+
+
+def test_group_run_refuses_a_travel_clash_all_or_nothing(group, make_booking, make_machine, make_operator, place, simrol, mhow):
+    machine = make_machine("Tractor 1")
+    # The earlier job ends at 05:40, so the machine can't leave for a 06:00 start with 30 minutes' travel (05:30).
+    place(simrol, machine, make_operator("Operator 1"), at(4), at(5, 40))
+    add_members(group, make_booking, simrol, mhow)
+    with pytest.raises(ValidationError, match="would have to leave"):
+        assign_group(group, machine=machine, operator=make_operator("Operator 2"), start=at(6), travel_minutes=30)
+    assert not Assignment.objects.filter(booking__group=group).exists()
 
 
 def test_detail_shows_travel_for_a_prefilled_slot(office, make_booking, make_machine, simrol, mhow):

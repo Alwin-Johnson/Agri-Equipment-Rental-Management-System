@@ -5,7 +5,7 @@ assign form, so the rain rule, clash checks and notifications all still apply.
 """
 
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone as dt_timezone
+from datetime import datetime, timedelta
 
 from django.db.models import Q
 from django.utils import timezone
@@ -17,13 +17,11 @@ from .models import Booking
 from .queue import OPEN_STATUSES
 from .rain import rain_status, waiting_message
 from .schedule_views import assignments_in_window
-from .scheduling import day_label, day_window, slot_windows, time_label
-from .travel import distance_km, km_label, origin_from, travel_minutes
+from .scheduling import day_label, day_window, time_label
+from .travel import distance_km, km_label, occupancy, origin_from, overlaps, travel_minutes
 
 
 STEP = timedelta(minutes=15)
-LOW = datetime(1900, 1, 1, tzinfo=dt_timezone.utc)
-HIGH = datetime(2999, 1, 1, tzinfo=dt_timezone.utc)
 
 
 @dataclass(frozen=True)
@@ -49,7 +47,7 @@ def round_up_quarter(value):
 
 
 def is_free(busy, start, end):
-    return not any(low < end and start < high for low, high in busy)
+    return not any(overlaps(start, end, low, high) for low, high in busy)
 
 
 def proposal_reason(machine, operator, start, travel, origin, km):
@@ -103,11 +101,9 @@ def propose(booking, *, now=None):
     machine_rows = {machine.pk: [] for machine in machines}
     operator_busy = {operator.pk: [] for operator in operators}
     for row in rows:
-        bounds = slot_windows(row)
-        if bounds is None:
+        if row.slot.isempty:
             continue
-        travel_start, _, end = bounds
-        occupied = (travel_start or LOW, end or HIGH)
+        occupied = occupancy(row)
         if row.machine_id in machine_rows:
             machine_rows[row.machine_id].append(row)
         if row.operator_id in operator_busy:
@@ -121,7 +117,7 @@ def propose(booking, *, now=None):
         machine_options = {}
         origin_km = {}
         for machine in machines:
-            machine_busy = [slot_bounds(row) for row in machine_rows[machine.pk]]
+            machine_busy = [occupancy(row) for row in machine_rows[machine.pk]]
             options = {}
             for start in _steps(opens, closes - duration):
                 origin = origin_from(machine_rows[machine.pk], machine, start)
@@ -151,15 +147,6 @@ def propose(booking, *, now=None):
                 reason=proposal_reason(machine, operator, start, travel, origin, km),
             )
     return None
-
-
-def slot_bounds(row):
-    """``(travel_start, end)`` of an assignment's occupied time, open ends as far-off sentinels."""
-    bounds = slot_windows(row)
-    if bounds is None:
-        return LOW, LOW
-    travel_start, _, end = bounds
-    return travel_start or LOW, end or HIGH
 
 
 def _steps(opens, last_start):
