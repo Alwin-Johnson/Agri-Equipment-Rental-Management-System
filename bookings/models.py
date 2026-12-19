@@ -5,6 +5,7 @@ from django.contrib.postgres.fields import DateTimeRangeField, RangeOperators
 from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
 from django.db import models
+from django.db.models import F, Func
 
 
 class BookingGroup(models.Model):
@@ -134,9 +135,18 @@ class Assignment(models.Model):
                 fields=["booking"], condition=models.Q(is_active=True),
                 name="one_active_assignment_per_booking",
             ),
+            # A machine is busy from travel_minutes before the slot starts (see bookings.travel.occupancy), so the
+            # constraint uses the immutable SQL function ks_machine_occupancy (migration 0005). Operators are busy
+            # for the slot only.
             ExclusionConstraint(
                 name="no_machine_double_booking",
-                expressions=[("machine", RangeOperators.EQUAL), ("slot", RangeOperators.OVERLAPS)],
+                expressions=[
+                    ("machine", RangeOperators.EQUAL),
+                    (
+                        Func(F("slot"), F("travel_minutes"), function="ks_machine_occupancy", output_field=DateTimeRangeField()),
+                        RangeOperators.OVERLAPS,
+                    ),
+                ],
                 condition=models.Q(is_active=True),
                 index_type="gist",
             ),
