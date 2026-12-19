@@ -10,6 +10,7 @@ from weasyprint import HTML
 from .models import Bill, BillLine
 from .queries import in_dispute
 from .upi import payment_qr
+from .words import rupees_in_words
 
 STATUS_LABELS = {
     Bill.Status.DRAFT: "ड्राफ़्ट / Draft",
@@ -24,6 +25,7 @@ UNIT_LABELS = {
     BillLine.Unit.DAY: "दिन / day",
     BillLine.Unit.FLAT: "एकमुश्त / flat",
 }
+SAC_CODE = "9986"  # heading for support services to agriculture; no unverified sub-code is printed
 METHOD_LABELS = {"CASH": "नकद / Cash", "UPI": "UPI", "OTHER": "अन्य / Other"}
 
 
@@ -50,7 +52,14 @@ def bill_pdf(bill) -> bytes:
         "bill": bill, "farmer": farmer, "lines": lines, "payments": payments,
         "total": total, "paid": paid, "balance": balance,
         "status": STATUS_LABELS.get(bill.status, bill.get_status_display()),
-        "business": settings.UPI_PAYEE_NAME,
+        "business": settings.BUSINESS_NAME,
+        "address_lines": [x.strip() for x in settings.BUSINESS_ADDRESS.splitlines() if x.strip()],
+        "phone": settings.BUSINESS_PHONE,
+        "gstin": settings.BUSINESS_GSTIN,
+        "state": settings.BUSINESS_STATE,
+        "state_code": settings.BUSINESS_STATE_CODE,
+        "sac": SAC_CODE,
+        "total_words": rupees_in_words(total),
         "upi_vpa": settings.UPI_VPA if show_upi else "",
         "qr": payment_qr(SimpleNamespace(outstanding=balance, number=bill.number)) if show_upi else "",
         "disputed": disputed,
