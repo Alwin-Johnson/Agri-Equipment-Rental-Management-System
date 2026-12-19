@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% load ks %}
+{% block title %}Tools | KhetSaathi{% endblock %}
+{% block content %}
+<header class="head">
+    <div>
+        <span class="eyebrow">Machines</span>
+        <h1 class="h1">Tools</h1>
+        <p class="head-sub">{% if overdue_count %}<span class="status"><span class="dot s-overdue" aria-hidden="true"></span>{{ overdue_count }} overdue</span>{% else %}<span>Nothing is overdue.</span>{% endif %}</p>
+    </div>
+    <div class="head-actions">
+        <a class="btn" href="{% url 'tools:new' %}">Add a tool</a>
+        <a class="btn btn-primary" href="{% url 'tools:checkout' %}">Check out a tool</a>
+    </div>
+</header>
+
+<section aria-labelledby="tools-h">
+    <div class="sec-head"><h2 id="tools-h" class="h2">All tools</h2></div>
+    {% if rows %}
+        <div class="tbox">
+            <table class="t stack">
+                <thead><tr><th scope="col">Tool</th><th scope="col">Status</th><th scope="col">With</th><th scope="col">Due back</th><th scope="col" class="r">Rate and deposit</th><th scope="col"></th></tr></thead>
+                <tbody>
+                    {% for row in rows %}
+                        {% with tool=row.tool checkout=row.checkout %}
+                        <tr>
+                            <th scope="row" data-label=""><a class="row-link" href="{% url 'tools:edit' tool.pk %}">{{ tool.name }}</a><span class="sub">{{ tool.get_kind_display }}</span></th>
+                            <td data-label="Status">
+                                {% if checkout %}
+                                    <span class="status"><span class="dot s-scheduled" aria-hidden="true"></span>Checked out</span>
+                                {% elif tool.status == "REPAIR" %}
+                                    <span class="status"><span class="dot s-danger" aria-hidden="true"></span>In repair</span>
+                                {% else %}
+                                    <span class="status"><span class="dot s-ok" aria-hidden="true"></span>Available</span>
+                                {% endif %}
+                            </td>
+                            <td data-label="With">{% if checkout %}<a class="link" href="{% url 'core:farmer-detail' checkout.farmer_id %}">{{ checkout.farmer.name }}</a>{% else %}<span class="help">—</span>{% endif %}</td>
+                            <td data-label="Due back">{% if checkout %}{% if checkout.is_overdue %}<span class="danger-text">{{ checkout.due_back|date:"j M Y" }}, overdue</span>{% else %}{{ checkout.due_back|date:"j M Y" }}{% endif %}{% else %}<span class="help">—</span>{% endif %}</td>
+                            <td data-label="Rate and deposit" class="r">{{ tool.daily_rate|inr }} a day<span class="sub">{{ tool.deposit|inr }} deposit</span></td>
+                            <td data-label="">
+                                <div class="actions-row">
+                                    {% if checkout %}
+                                        <a class="btn" href="{% url 'tools:return' checkout.pk %}">Return</a>
+                                        {% if checkout.is_overdue %}
+                                            <form method="post" action="{% url 'tools:remind' checkout.pk %}">{% csrf_token %}<button class="btn" type="submit">Send reminder</button></form>
+                                        {% endif %}
+                                    {% elif tool.status == "REPAIR" %}
+                                        <form method="post" action="{% url 'tools:repaired' tool.pk %}">{% csrf_token %}<button class="btn" type="submit">Mark repaired</button></form>
+                                    {% else %}
+                                        <a class="btn" href="{% url 'tools:checkout' %}?tool={{ tool.pk }}">Check out</a>
+                                    {% endif %}
+                                </div>
+                            </td>
+                        </tr>
+                        {% endwith %}
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <p class="empty">No tools yet. <a class="link" href="{% url 'tools:new' %}">Add the first one.</a></p>
+    {% endif %}
+</section>
+{% endblock %}

@@ -17,7 +17,7 @@ from notifications.messages import normalize_phone, whatsapp_url
 from notifications.models import NotificationLog
 from notifications.presentation import HANDOFF_PREFIX
 from notifications.service import message_label
-from operations.forms import BreakdownForm, ServiceForm
+from operations.forms import BreakdownForm, DieselFillForm, MarkFixedForm, ServiceForm
 from .forms import FarmerFilters, FarmerForm, MachineFilters, MachineForm
 from .machine_status import machine_row
 from .models import Farmer, Machine, MachineType
@@ -76,6 +76,8 @@ def machine_detail(request, pk):
         "can_fix": machine.status == Machine.Status.BROKEN or machine.breakdown_set.filter(resolved_at__isnull=True).exists(),
         "service_form": ServiceForm(initial={"done_on": timezone.localdate(), "engine_hours_at_service": machine.engine_hours}),
         "breakdown_form": BreakdownForm(),
+        "mark_fixed_form": MarkFixedForm(),
+        "diesel_form": DieselFillForm(machine=machine),
     })
 
 

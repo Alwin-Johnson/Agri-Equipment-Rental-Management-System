@@ -1,0 +1,14 @@
+{% load ks %}
+{% if error %}
+    <p class="note note-danger">{{ error }}</p>
+{% elif preview %}
+    <dl class="dl">
+        <dt>Days rented</dt><dd>{{ preview.rental_days }} × {{ preview.daily_rate|inr }}<span class="sub">Rent {{ preview.rental_amount|inr }}</span></dd>
+        <dt>Late days</dt><dd>{{ preview.overdue_days }}{% if preview.late_amount %}<span class="sub">Late fee {{ preview.late_amount|inr }}</span>{% endif %}</dd>
+        <dt>Damage deduction</dt><dd>{{ preview.damage_deduction|inr }}</dd>
+        <dt>Deposit held</dt><dd>{{ preview.deposit_collected|inr }}</dd>
+        <dt>Deposit to return</dt><dd>{{ preview.refundable|inr }}</dd>
+        <dt>Farmer owes</dt><dd>{{ preview.outstanding|inr }}</dd>
+    </dl>
+    <p class="help" style="margin-top: 12px">Rent and late fees go on a bill when the tool comes back. Damage is taken from the deposit.</p>
+{% endif %}

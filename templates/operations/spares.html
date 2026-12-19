@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% load ks %}
+{% block title %}Spare parts | KhetSaathi{% endblock %}
+{% block content %}
+<header class="head">
+    <div>
+        <nav class="crumb" aria-label="Breadcrumb"><a href="{% url 'core:machines' %}">Machines</a><span aria-hidden="true">/</span><span>Spare parts</span></nav>
+        <h1 class="h1">Spare parts</h1>
+        <p class="head-sub">{% if low_count %}<span class="status"><span class="dot s-danger" aria-hidden="true"></span>{{ low_count }} running low</span>{% else %}<span>Every part is at or above its minimum.</span>{% endif %}</p>
+    </div>
+    <div class="head-actions"><a class="btn btn-primary" href="{% url 'operations:spare-new' %}">Add a spare part</a></div>
+</header>
+
+<section aria-labelledby="stock-h">
+    <div class="sec-head"><h2 id="stock-h" class="h2">Stock</h2></div>
+    {% if parts %}
+        <div class="tbox">
+            <table class="t stack">
+                <thead><tr><th scope="col">Part</th><th scope="col">Status</th><th scope="col" class="r">In stock</th><th scope="col" class="r">Warn below</th><th scope="col">Restock</th><th scope="col"></th></tr></thead>
+                <tbody>
+                    {% for part in parts %}
+                        <tr>
+                            <th scope="row" data-label="">{{ part.name }}</th>
+                            <td data-label="Status">{% if part.is_low %}<span class="status"><span class="dot s-danger" aria-hidden="true"></span>Low</span>{% else %}<span class="status"><span class="dot s-ok" aria-hidden="true"></span>OK</span>{% endif %}</td>
+                            <td data-label="In stock" class="r">{{ part.stock_qty }}</td>
+                            <td data-label="Warn below" class="r">{{ part.min_qty }}</td>
+                            <td data-label="Restock">
+                                <form class="actions-row" method="post" action="{% url 'operations:spare-restock' part.pk %}">
+                                    {% csrf_token %}
+                                    <input type="number" name="quantity" min="1" step="1" required style="width: 96px" aria-label="Quantity received for {{ part.name }}">
+                                    <button class="btn" type="submit">Add stock</button>
+                                </form>
+                            </td>
+                            <td data-label=""><a class="link" href="{% url 'operations:spare-edit' part.pk %}">Edit</a></td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <p class="empty">No spare parts yet. <a class="link" href="{% url 'operations:spare-new' %}">Add the first one.</a></p>
+    {% endif %}
+</section>
+
+<section aria-labelledby="used-h" style="margin-top: 32px">
+    <div class="sec-head"><h2 id="used-h" class="h2">Recently used</h2></div>
+    <ul class="rows">
+        {% for usage in usages %}
+            <li class="row"><span class="row-main">{{ usage.spare_part.name }} × {{ usage.quantity }}<span class="sub">{{ usage.machine }} · {% if usage.service_log_id %}service{% else %}breakdown repair{% endif %}</span></span><span>{{ usage.used_at|date:"j M Y" }}</span></li>
+        {% empty %}<li class="empty">No parts used yet.</li>{% endfor %}
+    </ul>
+</section>
+{% endblock %}
