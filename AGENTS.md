@@ -22,7 +22,7 @@ uv run python manage.py createsuperuser
 - Tests: `uv run pytest -q`. One test: `uv run pytest tests/test_bookings.py::test_active_assignments_cannot_overlap_on_same_machine`.
 - Tests need the Postgres container running. pytest-django creates its own test database, and the exclusion constraints and range fields are Postgres-only, so there is no SQLite fallback.
 - Migration check: `uv run python manage.py makemigrations --check --dry-run`
-- Settings are read from `.env` by django-environ (`config/settings.py`). Keys in `.env.example`: `DEBUG`, `SECRET_KEY` and `DATABASE_URL` are read by settings today. `TELEGRAM_BOT_TOKEN`, `GEMINI_API_KEY` and `GROQ_API_KEY` are not read yet; they are for the `bot` and `ai` apps.
+- Settings are read from `.env` by django-environ (`config/settings.py`). See `.env.example` for database, UPI and notification settings. `GEMINI_API_KEY` and `GROQ_API_KEY` are reserved for the AI app.
 
 ### Local credentials (development only)
 
@@ -35,7 +35,7 @@ uv run python manage.py createsuperuser
   | `office` | Admin (office manager) | `demo1234` | `/` (Today) |
 
 - **Superuser:** create your own with `createsuperuser`. It counts as Owner and has full Django admin.
-- These are for local development and demos only. On any deployed copy, set `DEMO_PASSWORD` to a strong value (seed_demo refuses the default when `DEBUG=False`). API keys (`TELEGRAM_BOT_TOKEN`, `GEMINI_API_KEY`, `GROQ_API_KEY`) go in `.env` only and are never committed.
+- These are for local development and demos only. On any deployed copy, set `DEMO_PASSWORD` to a strong value (seed_demo refuses the default when `DEBUG=False`). API keys (`TELEGRAM_BOT_TOKEN`, `WHATSAPP_TOKEN`, `GEMINI_API_KEY`, `GROQ_API_KEY`) go in `.env` only and are never committed.
 
 ## Architecture
 
@@ -79,7 +79,11 @@ Re-planning means setting the old assignment's `is_active=False` and creating a 
 
 ### Notifications
 
-Outgoing messages go through `notifications/channels.py`. `Channel` is an ABC with `name` and `send(chat_id_or_phone, text) -> bool`. `TelegramChannel` is a stub that raises `NotImplementedError` until the bot app implements it. Add WhatsApp or SMS as another `Channel` subclass. Log every message in `NotificationLog`.
+`NOTIFY_CHANNEL` selects Telegram by default or WhatsApp Cloud API in production. Telegram can reach farmers after they link their chats through the bot. Business-initiated WhatsApp messages outside the 24-hour window require an approved template. Map each message type to its approved name with `WHATSAPP_TEMPLATES` (see README).
+
+Every automatic attempt and manual WhatsApp handoff is recorded in `NotificationLog`. Assigning, saving a replacement assignment and cancelling send Hindi messages after commit. Staff can send individual bill reminders from Money or a bill, and can open a manual WhatsApp message when automatic delivery fails.
+
+`uv run python manage.py send_due_reminders` handles overdue or soon-due balances and tomorrow's assignments. Money's **Send due reminders now** uses the same rules. Use `--dry-run` to list candidates without sending or creating logs. The daily 08:00 IST cron entry is in README.
 
 ### Frontend
 
@@ -101,7 +105,7 @@ Both office roles use `/login/`. The `Owner` group and superusers land on `/busi
 - **(planned)** Check small tools out and in, with condition, late days and deposit refund.
 - **(planned)** Record diesel fills against a machine and job.
 - **(built)** See bills and record payments by cash, UPI or other method.
-- **(planned)** Send Hindi confirmations and reminders through the bot.
+- **(built)** Send Hindi confirmations and reminders through the bot.
 
 **Owner: everything Admin can do, plus**
 

@@ -27,6 +27,12 @@
         </dl>
         <div class="panel__note">{% include "bookings/estimate.html" %}</div>
         <div class="panel__actions">{% contact_actions booking.farmer booking assignment queue_position %}</div>
+        {% if message_fallback and booking.farmer.phone|valid_contact_phone %}
+            <form class="panel__actions" method="post" action="{% url 'core:message-whatsapp' booking.farmer_id message_fallback.pk %}">
+                {% csrf_token %}
+                <button class="btn btn--secondary" type="submit">Send on WhatsApp instead</button>
+            </form>
+        {% endif %}
         {% if booking.requires_rain %}<p class="panel__note">This machine waits for 100 mm of rain in the village.</p>{% endif %}
     </section>
 

@@ -6,12 +6,17 @@ from django.db.models import DecimalField, OuterRef, Q, Subquery, Sum
 from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
-from django.views.decorators.http import require_http_methods, require_safe
+from django.utils import timezone
+from django.views.decorators.http import require_http_methods, require_POST, require_safe
 
 from billing.models import Bill
 from billing.queries import UNPAID, with_balances
 from config.page_views import list_page
 from core.roles import staff_required
+from notifications.messages import normalize_phone, whatsapp_url
+from notifications.models import NotificationLog
+from notifications.presentation import HANDOFF_PREFIX
+from notifications.service import message_label
 from .forms import FarmerFilters, FarmerForm, MachineFilters, MachineForm
 from .machine_status import machine_row
 from .models import Farmer, Machine, MachineType
@@ -115,9 +120,49 @@ def farmer_edit(request, pk=None):
 def farmer_detail(request, pk):
     farmer = get_object_or_404(Farmer.objects.select_related("village__district"), pk=pk)
     bills = list(with_balances(farmer.bill_set.all()))
+    history = farmer.notificationlog_set.all()[:10]
+    fallback_log = None
+    if normalize_phone(farmer.phone):
+        fallback_log = next(
+            (log for log in history if log.status in (NotificationLog.Status.NO_CHANNEL, NotificationLog.Status.FAILED)),
+            None,
+        )
+    for log in history:
+        log.label = message_label(log.template_key.removeprefix(HANDOFF_PREFIX))
+    if fallback_log:
+        key = fallback_log.template_key
+        if key.startswith("bill_reminder:"):
+            bill = next(
+                (bill for bill in bills if key == f"bill_reminder:{bill.pk}" and bill.status in UNPAID and bill.outstanding > 0),
+                None,
+            )
+            if bill:
+                fallback_log.whatsapp_action = reverse("billing:remind-whatsapp", args=[bill.pk])
+        elif key != "bill_reminder":
+            fallback_log.whatsapp_action = reverse("core:message-whatsapp", args=[farmer.pk, fallback_log.pk])
     return render(request, "core/farmer_detail.html", {
         "farmer": farmer, "bills": bills,
         "owed": sum((bill.outstanding for bill in bills if bill.status in UNPAID and bill.outstanding > 0), Decimal(0)),
         "bookings": farmer.booking_set.select_related("machine_type").order_by("-created_at", "-pk"),
         "checkouts": farmer.toolcheckout_set.select_related("tool"),
+        "message_history": history,
     })
+
+
+@staff_required
+@require_POST
+def message_whatsapp(request, pk, log_pk):
+    log = get_object_or_404(
+        NotificationLog.objects.select_related("farmer").exclude(template_key__startswith="bill_reminder:"),
+        pk=log_pk, farmer_id=pk, status__in=(NotificationLog.Status.NO_CHANNEL, NotificationLog.Status.FAILED),
+    )
+    url = whatsapp_url(log.farmer.phone, log.text)
+    if not url:
+        messages.warning(request, "Add a valid Indian mobile number before opening WhatsApp.")
+        return redirect("core:farmer-detail", pk=pk)
+    NotificationLog.objects.create(
+        farmer=log.farmer, channel=NotificationLog.Channel.WHATSAPP,
+        template_key=f"{HANDOFF_PREFIX}{log.template_key}", text=log.text,
+        status=NotificationLog.Status.SENT, sent_at=timezone.now(),
+    )
+    return redirect(url)

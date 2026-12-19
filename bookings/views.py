@@ -1,4 +1,5 @@
 from datetime import timedelta
+from functools import partial
 
 from django.contrib import messages
 from django.db import IntegrityError, transaction
@@ -12,6 +13,10 @@ from billing.models import Bill
 from config.page_views import list_page
 from core.models import Farmer
 from core.roles import staff_required
+from notifications.messages import booking_cancelled, booking_changed, booking_message
+from notifications.models import NotificationLog
+from notifications.presentation import HANDOFF_PREFIX
+from notifications.service import notify
 from operations.models import Job
 from .estimates import estimate_price
 from .forms import AcresPreview, AssignmentForm, AssignmentPrefill, BookingFilters, BookingForm, calculate_acres
@@ -152,8 +157,16 @@ def detail_response(request, booking, form=None, suggestions=()):
         form = AssignmentForm(booking=booking, initial={
             name: value for name, value in prefill.cleaned_data.items() if value is not None
         })
+    notice_keys = []
+    if booking.status == Booking.Status.CANCELLED:
+        notice_keys = [f"booking_cancelled:{booking.pk}"]
+    elif assignment:
+        notice_keys = [f"booking_confirmed:{assignment.pk}", f"booking_changed:{assignment.pk}"]
+    notice_keys += [f"{HANDOFF_PREFIX}{key}" for key in notice_keys]
+    notice = NotificationLog.objects.filter(farmer_id=booking.farmer_id, template_key__in=notice_keys).first()
+    fallback = notice if notice and notice.status in (NotificationLog.Status.NO_CHANNEL, NotificationLog.Status.FAILED) else None
     return render(request, "bookings/detail.html", {
-        "booking": booking, "assignment": assignment, "job": job, "bills": bills, "form": form,
+        "booking": booking, "message_fallback": fallback, "assignment": assignment, "job": job, "bills": bills, "form": form,
         "estimate": booking_estimate(booking), "suggestions": suggestions,
         "queue_position": None if assignment else queue_position(booking),
     })
@@ -237,15 +250,23 @@ def assign(request, pk):
             if form.errors:
                 suggestions = assignment_suggestions(booking, form, data)
             else:
+                replacing = booking.assignments.exists()
                 try:
                     with transaction.atomic():
-                        form.save()
+                        assignment = form.save()
                 except IntegrityError as error:
                     if handle_assignment_integrity_error(form, error):
                         suggestions = assignment_suggestions(booking, form, data)
                 else:
                     booking.status = Booking.Status.SCHEDULED
                     booking.save(update_fields=["status", "updated_at"])
+                    kind, build_message = (
+                        ("booking_changed", booking_changed) if replacing else ("booking_confirmed", booking_message)
+                    )
+                    transaction.on_commit(partial(
+                        notify, farmer=booking.farmer, template_key=f"{kind}:{assignment.pk}",
+                        text=build_message(booking, assignment),
+                    ))
                     messages.success(request, f"Machine and operator assigned for {booking.farmer}.")
                     return redirect("bookings:detail", pk=pk)
     return detail_response(request, booking, form, suggestions)
@@ -275,6 +296,10 @@ def cancel(request, pk):
                 booking.assignments.filter(is_active=True).update(is_active=False)
                 booking.status = Booking.Status.CANCELLED
                 booking.save(update_fields=["status", "updated_at"])
+                transaction.on_commit(partial(
+                    notify, farmer=booking.farmer, template_key=f"booking_cancelled:{booking.pk}",
+                    text=booking_cancelled(booking),
+                ))
                 messages.success(request, f"Booking cancelled for {booking.farmer}.")
         return redirect("bookings:detail", pk=pk)
     return render(request, "bookings/cancel.html", {"booking": get_object_or_404(Booking, pk=pk)})

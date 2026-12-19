@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import environ
+from django.core.exceptions import ImproperlyConfigured
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -12,6 +13,15 @@ SECRET_KEY = env("SECRET_KEY")
 DEBUG = env("DEBUG")
 UPI_VPA = env("UPI_VPA", default="").strip()
 UPI_PAYEE_NAME = env("UPI_PAYEE_NAME", default="Dharti Agri Rentals")
+
+NOTIFY_CHANNEL = env("NOTIFY_CHANNEL", default="telegram")
+if NOTIFY_CHANNEL not in {"telegram", "whatsapp"}:
+    raise ImproperlyConfigured("NOTIFY_CHANNEL must be telegram or whatsapp")
+
+TELEGRAM_BOT_TOKEN = env("TELEGRAM_BOT_TOKEN", default="").strip()
+WHATSAPP_TOKEN = env("WHATSAPP_TOKEN", default="").strip()
+WHATSAPP_PHONE_NUMBER_ID = env("WHATSAPP_PHONE_NUMBER_ID", default="").strip()
+WHATSAPP_TEMPLATES = env.dict("WHATSAPP_TEMPLATES", default={})
 
 ALLOWED_HOSTS = []
 

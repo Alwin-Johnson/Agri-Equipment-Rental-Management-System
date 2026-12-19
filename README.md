@@ -20,6 +20,30 @@ uv run python manage.py runserver
 
 PostgreSQL listens on port 5433. The dashboard is at `/` and Django admin is at `/admin/`. Run the test suite with `uv run pytest -q` while PostgreSQL is running.
 
+## Farmer notifications
+
+Set these in `.env`.
+
+| Variable | Value |
+| --- | --- |
+| `NOTIFY_CHANNEL` | `telegram` by default. Set to `whatsapp` for Meta WhatsApp Cloud API. |
+| `TELEGRAM_BOT_TOKEN` | Token for the Telegram bot farmers link their chats with. |
+| `WHATSAPP_TOKEN` | Meta Cloud API bearer token. |
+| `WHATSAPP_PHONE_NUMBER_ID` | Meta phone number ID. |
+| `WHATSAPP_TEMPLATES` | Comma-separated mappings, for example `bill_reminder=dharti_bill_reminder,job_tomorrow=dharti_job_tomorrow`. |
+| `UPI_VPA` | Optional UPI ID to include in the bill reminder. |
+
+For WhatsApp business-initiated messages outside the 24-hour window, approve Hindi (`hi`) templates with one positional body parameter for the complete rendered message. Include fixed text before and after the parameter in the approved body. Map the template names to `booking_confirmed`, `booking_changed`, `booking_cancelled`, `bill_reminder` and `job_tomorrow`. An unmapped message uses the Cloud API text format.
+
+Preview due reminders with `uv run python manage.py send_due_reminders --dry-run`. Run the command without `--dry-run` to send, or use **Send due reminders now** on Money. It selects unpaid balances due within two days or overdue when there has been no reminder attempt or WhatsApp handoff in three days, and active assignments starting tomorrow in IST when there has been no reminder attempt for that assignment.
+
+For daily runs at 08:00 IST, use an IST cron schedule and replace the path with the checkout on the server.
+
+```cron
+CRON_TZ=Asia/Kolkata
+0 8 * * * cd /path/to/KhetSaathi && uv run python manage.py send_due_reminders
+```
+
 ## Pages
 
 Today is at `/`, with Bookings at `/bookings/`, Machines at `/machines/`, Farmers at `/farmers/` and Money at `/money/`. Owners also have Business at `/business/` and can open Django admin through **All records** when their account has staff status.
