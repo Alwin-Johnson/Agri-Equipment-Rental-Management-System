@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h1 class="text-3xl font-semibold">Dashboard coming soon</h1>
+<dl class="mt-8 grid gap-6 sm:grid-cols-3">
+    <div><dt>Machines</dt><dd class="text-2xl font-semibold">{{ machine_count }}</dd></div>
+    <div><dt>Farmers</dt><dd class="text-2xl font-semibold">{{ farmer_count }}</dd></div>
+    <div><dt>Open bookings</dt><dd class="text-2xl font-semibold">{{ open_booking_count }}</dd></div>
+</dl>
+{% endblock %}
