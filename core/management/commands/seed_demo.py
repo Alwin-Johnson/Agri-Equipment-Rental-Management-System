@@ -119,7 +119,8 @@ class Command(BaseCommand):
         seed_base_villages()
         seed_financing(today)
         seed_logins(self, password, options["reset_passwords"])
-        self.stdout.write(f"Demo logins: owner (Owner), office (Admin). Password: {password}")
+        seed_operator_login(self, password, options["reset_passwords"], today)
+        self.stdout.write(f"Demo logins: owner (Owner), office (Admin), operator (Operator). Password: {password}")
 
 
 def seed_group_terms():
@@ -167,6 +168,30 @@ def seed_logins(command, password, reset_passwords):
         if created or reset_passwords:
             user.set_password(password)
             user.save(update_fields=["password"])
+
+
+def seed_operator_login(command, password, reset_passwords, today):
+    """The `operator` login for the web portal, linked to an operator who has jobs today."""
+    user_model = get_user_model()
+    user, created = user_model.objects.get_or_create(username="operator", defaults={"is_staff": False})
+    if user.is_superuser or user.is_staff:
+        command.stdout.write("Skipped operator: it is a staff login.")
+        return
+    operator = Operator.objects.filter(user=user).first()
+    if operator is None:
+        midnight = datetime.combine(today, time.min, tzinfo=timezone.get_default_timezone())
+        day = (midnight, midnight + timedelta(days=1))
+        busy = Assignment.objects.filter(is_active=True, slot__overlap=day, operator__user__isnull=True).order_by("slot", "pk").values_list("operator", flat=True)
+        operator = Operator.objects.filter(pk__in=list(busy)[:1]).first() or Operator.objects.filter(user__isnull=True, is_active=True).first()
+        if operator is None:
+            command.stdout.write("Skipped operator login: there is no operator to link it to.")
+            return
+        operator.user = user
+        operator.save(update_fields=["user"])
+    user.groups.set([Group.objects.get_or_create(name="Operator")[0]])
+    if created or reset_passwords:
+        user.set_password(password)
+        user.save(update_fields=["password"])
 
 
 def seed_financing(today):
