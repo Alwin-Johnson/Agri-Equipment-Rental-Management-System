@@ -56,6 +56,7 @@
     {% elif form %}
         <section class="panel panel--flat" id="assignment">
             <h2 class="panel__title">Assign machine and operator</h2>
+            {% if travel_line %}<p class="panel__note">{{ travel_line }}</p>{% endif %}
             <form method="post" action="{% url 'bookings:assign' booking.pk %}#assignment">
                 {% csrf_token %}
                 {% include "includes/fields.html" with assignment_suggestions=suggestions %}

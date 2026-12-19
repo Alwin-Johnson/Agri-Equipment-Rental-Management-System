@@ -3,6 +3,7 @@ from functools import partial
 
 from django.contrib import messages
 from django.db import IntegrityError, transaction
+from django.db.backends.postgresql.psycopg_any import DateTimeTZRange
 from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -11,7 +12,7 @@ from django.views.decorators.http import require_http_methods, require_POST, req
 
 from billing.models import Bill
 from config.page_views import list_page
-from core.models import Farmer
+from core.models import Farmer, Machine
 from core.roles import staff_required
 from notifications.messages import booking_cancelled, booking_changed, booking_message
 from notifications.models import NotificationLog
@@ -27,6 +28,7 @@ from .scheduling import day_label, short_time, time_label
 from .schedule_views import assignment_url, assignments_in_window
 from .scheduling import clash_suggestions, day_window
 from .status import InvalidTransition, can_transition, transition, transition_error
+from .travel import travel_for, travel_note
 
 
 PREVIEW_FIELDS = ("area_value", "area_unit", "village", "machine_type", "group", "preferred_from", "preferred_to")
@@ -164,12 +166,17 @@ def detail_response(request, booking, form=None, suggestions=()):
     can_replan = bool(assignment) and can_transition(booking, Booking.Status.QUEUED)
     can_cancel = can_transition(booking, Booking.Status.CANCELLED)
     rain = rain_status(booking) if booking.requires_rain else None
+    travel = getattr(form, "travel_info", None)
     if form is None and can_assign:
         prefill = AssignmentPrefill(request.GET)
         prefill.is_valid()
+        values = prefill.cleaned_data
         form = AssignmentForm(booking=booking, rain_waiting=bool(rain and rain["waiting"]), initial={
-            name: value for name, value in prefill.cleaned_data.items() if value is not None
+            name: value for name, value in values.items() if value is not None
         })
+        machine = Machine.objects.filter(pk=values["machine"]).first() if values.get("machine") else None
+        if machine and values.get("start"):
+            travel = travel_for(machine, booking, values["start"])
     notice_keys = []
     if booking.status == Booking.Status.CANCELLED:
         notice_keys = [f"booking_cancelled:{booking.pk}"]
@@ -182,6 +189,7 @@ def detail_response(request, booking, form=None, suggestions=()):
         "booking": booking, "message_fallback": fallback, "assignment": assignment, "job": job, "bills": bills, "form": form,
         "can_replan": can_replan, "can_cancel": can_cancel,
         "estimate": booking_estimate(booking), "suggestions": suggestions,
+        "travel_line": travel_note(*travel) if travel and form is not None and not assignment else "",
         "queue_position": None if assignment else queue_position(booking),
         "rain": rain, "rain_line": rain_line(rain) if rain else "",
     })
@@ -266,9 +274,12 @@ def assign(request, pk):
             if rain_blocked:
                 form.add_error(None, waiting_message(booking, rain))
             else:
-                overlaps = Assignment.objects.filter(is_active=True, slot__overlap=form.instance.slot)
                 for field in ("machine", "operator"):
-                    clash = overlaps.filter(**{field: data[field]}).first()
+                    window = form.instance.slot
+                    if field == "machine" and form.travel_auto and data["travel_minutes"]:
+                        # The machine is busy on the way out too, so the travel counts as occupied time.
+                        window = DateTimeTZRange(data["start"] - timedelta(minutes=data["travel_minutes"]), data["end"])
+                    clash = Assignment.objects.filter(is_active=True, slot__overlap=window, **{field: data[field]}).first()
                     if clash:
                         add_clash_error(form, field, clash)
             if form.errors:
