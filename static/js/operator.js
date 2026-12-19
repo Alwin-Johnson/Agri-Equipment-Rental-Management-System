@@ -31,6 +31,9 @@
             typeStart: "Start job", typeComplete: "Complete job", typeDiesel: "Diesel fill", typeBreakdown: "Breakdown", typeLocation: "Location",
             needReading: "Enter the hour-meter reading.", needAcres: "Enter the acres covered.", needLitres: "Enter litres and amount.", needMachine: "Choose a machine.", needFault: "Describe the fault.",
             lowerReading: "The ending reading is lower than the starting reading ({v}).", discardAll: "{n} actions have not synced and will be lost. Log out anyway?",
+            install: "Install app", installTitle: "Install KhetSaathi", installIosSteps: "In Safari, tap the Share button (square with an arrow), then choose \"Add to Home Screen\".",
+            installDone: "Installed. Open KhetSaathi from your home screen.",
+            installWhy: "Install KhetSaathi on this phone to open it from the home screen and use it without internet.", notNow: "Not now",
         },
         hi: {
             logout: "लॉग आउट", syncNow: "अभी सिंक करें", tabToday: "आज", tabUpcoming: "आने वाले", tabActive: "चालू", tabCompleted: "पूरे हुए",
@@ -56,6 +59,9 @@
             typeStart: "काम शुरू", typeComplete: "काम पूरा", typeDiesel: "डीज़ल", typeBreakdown: "खराबी", typeLocation: "लोकेशन",
             needReading: "आवर-मीटर रीडिंग लिखें।", needAcres: "जोते गए एकड़ लिखें।", needLitres: "लीटर और रकम लिखें।", needMachine: "मशीन चुनें।", needFault: "खराबी बताएँ।",
             lowerReading: "आख़िरी रीडिंग शुरुआती रीडिंग ({v}) से कम है।", discardAll: "{n} काम सिंक नहीं हुए और मिट जाएँगे। फिर भी लॉग आउट करें?",
+            install: "ऐप इंस्टॉल करें", installTitle: "KhetSaathi इंस्टॉल करें", installIosSteps: "Safari में शेयर बटन (तीर वाला चौकोर) दबाएँ, फिर \"Add to Home Screen\" चुनें।",
+            installDone: "इंस्टॉल हो गया। होम स्क्रीन से KhetSaathi खोलें।",
+            installWhy: "KhetSaathi को इस फ़ोन पर इंस्टॉल करें, ताकि होम स्क्रीन से खुले और बिना इंटरनेट भी चले।", notNow: "अभी नहीं",
         },
     };
 
@@ -555,6 +561,64 @@
         form.submit();
     }
 
+    /* ---------- install (home screen) ---------- */
+
+    function installDismissed() {
+        try { return sessionStorage.getItem("ks.installDismissed") === "1"; } catch (e) { return false; }
+    }
+    function dismissInstall() {
+        try { sessionStorage.setItem("ks.installDismissed", "1"); } catch (e) { /* storage blocked */ }
+    }
+
+    function setupInstall() {
+        var button = $("#op-install");
+        if (!button) return;
+        var standalone = (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
+        if (standalone) return;
+        var isIos = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+        var autoShown = false;
+
+        function installable() { return isIos || !!window.ksInstallPrompt; }
+        function showInstall() { button.hidden = false; }
+        function hideInstall() { button.hidden = true; }
+
+        // Sheet with the install choice. Only a tap may call prompt(), so the Install button calls it directly.
+        function openInstallSheet() {
+            var body = "<p>" + esc(t("installWhy")) + "</p>";
+            if (isIos) body += "<p>" + esc(t("installIosSteps")) + "</p>";
+            body += '<div class="dialog-foot"><button class="btn" type="button" data-install-later>' + esc(t("notNow")) + "</button>";
+            if (!isIos) body += '<button class="btn btn-primary" type="button" data-install-now>' + esc(t("install")) + "</button>";
+            body += "</div>";
+            openSheet(t("installTitle"), body);
+            $("[data-install-later]", el.sheet).addEventListener("click", function () { dismissInstall(); closeSheet(); });
+            var now = $("[data-install-now]", el.sheet);
+            if (now) now.addEventListener("click", function () {
+                var prompt = window.ksInstallPrompt;
+                closeSheet();
+                if (!prompt) return;
+                prompt.prompt();
+                prompt.userChoice.then(function () { window.ksInstallPrompt = null; hideInstall(); }, function () { /* ignore */ });
+            });
+        }
+
+        // Open the sheet once per browser session, when nothing else is open.
+        function autoOpen() {
+            if (autoShown || !installable() || installDismissed() || el.sheet.open) return;
+            autoShown = true;
+            openInstallSheet();
+        }
+
+        if (installable()) showInstall();
+        button.addEventListener("click", function () { if (installable()) openInstallSheet(); });
+        window.addEventListener("ks-installable", function () { showInstall(); autoOpen(); });
+        window.addEventListener("appinstalled", function () {
+            hideInstall();
+            window.ksInstallPrompt = null;
+            toast(t("installDone"));
+        });
+        autoOpen();
+    }
+
     function init() {
         el = { jobs: $("#op-jobs"), banner: $("#op-banner"), bannerText: $("#op-banner-text"), sync: $("#op-sync"), stale: $("#op-stale"),
             attention: $("#op-attention"), sheet: $("#op-sheet"), toasts: $("#op-toasts"), lang: $("#op-lang") };
@@ -603,6 +667,7 @@
         setInterval(function () { if (state.queue.some(function (a) { return a.status === "pending"; }) && navigator.onLine !== false) sync(); }, 30000);
 
         if ("serviceWorker" in navigator) navigator.serviceWorker.register("/operator/sw.js", { scope: "/operator/" }).catch(function () { /* needs https or localhost */ });
+        setupInstall();
 
         el.jobs.innerHTML = '<p class="op-empty">' + esc(t("loading")) + "</p>";
         refreshQueue().then(function () { render(); return loadJobs(); }).then(loadMachines).then(function () { return sync(true); });

@@ -13,6 +13,7 @@
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <script>try { var t = localStorage.getItem("theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
+    <script>window.addEventListener("beforeinstallprompt", function (e) { e.preventDefault(); window.ksInstallPrompt = e; window.dispatchEvent(new Event("ks-installable")); });</script>
     <link rel="stylesheet" href="{% static 'css/app.css' %}">
     <link rel="stylesheet" href="{% static 'css/operator.css' %}">
 </head>
@@ -20,6 +21,7 @@
 <header class="op-top">
     <div class="brand"><a href="{% url 'operator:portal' %}" aria-label="KhetSaathi Operator"><span class="brand-dot" aria-hidden="true"></span><span class="brand-name"><strong>KhetSaathi</strong><span>{{ operator.name|default:user.get_username }}</span></span></a></div>
     <div class="op-top-actions">
+        <button class="btn" type="button" id="op-install" data-i18n="install" hidden>Install app</button>
         <button class="btn" type="button" id="op-lang" aria-label="Language">हिन्दी</button>
         <form action="{% url 'logout' %}" method="post" id="op-logout">{% csrf_token %}<button class="btn btn-ghost" type="submit" data-i18n="logout">Log out</button></form>
     </div>
