@@ -109,7 +109,7 @@ def test_greeting_mid_booking_behaves_like_start_and_is_not_saved_as_an_answer(f
             await feed(updates.text(111, "wheat", language_code="en"))
             await tap("book:crop:skip")
             await tap("menu:book")
-            assert "Which equipment" in fake.sent_messages(111)[-1]["text"]
+            assert "Which equipment" in fake.screens(111)[-1]["text"]
 
         async_to_sync(_drive_app)(fake, scenario)
         assert not Booking.objects.exists()
