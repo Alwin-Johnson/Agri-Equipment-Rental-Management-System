@@ -1,3 +1,4 @@
+from decimal import Decimal
 from pathlib import Path
 
 import environ
@@ -49,6 +50,9 @@ WHATSAPP_TEMPLATES = env.dict("WHATSAPP_TEMPLATES", default={})
 MISSED_CALL_TOKEN = env("MISSED_CALL_TOKEN", default="").strip()
 
 OSRM_URL = env("OSRM_URL", default="https://router.project-osrm.org").strip()
+
+# Diesel-loss check: litres allowed for work = norm x engine hours x this factor (1.30 = 30% headroom).
+DIESEL_TOLERANCE = Decimal(env("DIESEL_TOLERANCE", default="1.30").strip())
 
 # Extra host names (e.g. a tunnel or the deployed domain). Empty keeps Django's DEBUG default of localhost only.
 ALLOWED_HOSTS = env.list("ALLOWED_HOSTS", default=[])
