@@ -45,7 +45,6 @@ def build_application(token: str, request=None) -> Application:
     application.add_handler(
         CommandHandler("start", start, filters=filters.ChatType.PRIVATE)
     )
-    application.add_handler(MessageHandler(GREETING_FILTER, start))
     application.add_handler(
         CommandHandler("help", help_command, filters=filters.ChatType.PRIVATE)
     )
@@ -67,6 +66,9 @@ def build_application(token: str, request=None) -> Application:
     # 4. Generic menu callbacks.
     application.add_handler(CallbackQueryHandler(menu_action, pattern=r"^menu:"))
     application.add_handler(CallbackQueryHandler(operator_portal_action, pattern=r"^(?:op:|dsl:|tool:|loc:)"))
+
+    # Greetings run /start (inside the booking conversation they are its /start fallback).
+    application.add_handler(MessageHandler(GREETING_FILTER, start))
 
     # 5. Contact sharing and onboarding language reply-keyboard buttons.
     application.add_handler(
