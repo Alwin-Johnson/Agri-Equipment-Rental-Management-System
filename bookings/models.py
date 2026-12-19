@@ -12,6 +12,11 @@ class BookingGroup(models.Model):
         "core.Farmer", on_delete=models.PROTECT, limit_choices_to={"is_sarpanch": True},
     )
     village = models.ForeignKey("core.Village", on_delete=models.PROTECT)
+    name = models.CharField(max_length=120, blank=True)
+    machine_type = models.ForeignKey(
+        "core.MachineType", on_delete=models.PROTECT, null=True, blank=True,
+        help_text="Default machine type for member bookings.",
+    )
     agreed_rate = models.DecimalField(
         max_digits=10, decimal_places=2, null=True, blank=True, validators=[MinValueValidator(0)],
     )
@@ -22,6 +27,10 @@ class BookingGroup(models.Model):
         ordering = ("-created_at", "-pk")
 
     def __str__(self):
+        if self.name:
+            return self.name
+        if self.village_id:
+            return f"{self.village} group"
         return f"Booking group {self.pk or '(new)'}"
 
 

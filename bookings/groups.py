@@ -1,0 +1,171 @@
+"""Group bookings: member requests, a per-group summary and scheduling a whole group at once."""
+
+from collections import Counter
+from datetime import timedelta
+from decimal import ROUND_CEILING, Decimal
+from functools import partial
+
+from django.core.exceptions import ValidationError
+from django.db import IntegrityError, transaction
+from django.db.backends.postgresql.psycopg_any import DateTimeTZRange
+from django.db.models import Q
+from django.utils import timezone
+
+from notifications.messages import booking_message
+from notifications.service import notify
+from .estimates import estimate_price
+from .models import Assignment, Booking
+from .scheduling import CLOSE_HOUR, OPEN_HOUR, day_label, day_window, time_label
+from .status import transition
+
+OPEN_BOOKING_STATUSES = (Booking.Status.REQUESTED, Booking.Status.QUEUED)
+SLOT_STEP_MINUTES = 15
+WORKING_DAY = timedelta(hours=CLOSE_HOUR - OPEN_HOUR)
+
+
+def group_bookings(group):
+    return (
+        Booking.objects.filter(group=group)
+        .select_related("farmer", "village", "machine_type", "group")
+        .order_by("village__name", "pk")
+    )
+
+
+def group_summary(group):
+    """Totals, estimates and status counts for a group. Cancelled bookings are left out of the totals."""
+    bookings = list(group_bookings(group))
+    active = {
+        assignment.booking_id: assignment
+        for assignment in Assignment.objects.filter(is_active=True, booking__group=group)
+        .select_related("machine", "operator")
+    }
+    live = [booking for booking in bookings if booking.status != Booking.Status.CANCELLED]
+    agreed_total = Decimal("0.00")
+    normal_total = Decimal("0.00")
+    for booking in live:
+        window = (booking.machine_type, booking.area_acres, booking.preferred_from, booking.preferred_to)
+        agreed = estimate_price(*window, group=group)
+        normal = estimate_price(*window)
+        agreed_total += agreed["total"] or Decimal("0.00")
+        normal_total += normal["total"] or Decimal("0.00")
+    counts = Counter(booking.status for booking in bookings)
+    return {
+        "members": [(booking, active.get(booking.pk)) for booking in bookings],
+        "member_count": len(live),
+        "total_acres": sum((booking.area_acres for booking in live), Decimal("0.00")),
+        "agreed_total": agreed_total,
+        "normal_total": normal_total,
+        "savings": normal_total - agreed_total,
+        "status_counts": [(label, counts.get(key, 0)) for key, label in Booking.Status.choices],
+    }
+
+
+def add_member_booking(
+    group, *, farmer, area_value, area_unit, preferred_from, preferred_to,
+    village=None, machine_type=None, notes="", source=Booking.Source.WALK_IN,
+):
+    """Create a REQUESTED booking for a farmer in this group. Village and machine type default from the group."""
+    village = village or group.village
+    machine_type = machine_type or group.machine_type
+    if machine_type is None:
+        raise ValidationError("Choose a machine type for this field, or set a default machine type on the group.")
+    booking = Booking(
+        group=group, farmer=farmer, village=village, machine_type=machine_type,
+        area_value=area_value, area_unit=area_unit, preferred_from=preferred_from, preferred_to=preferred_to,
+        notes=notes, source=source, status=Booking.Status.REQUESTED,
+    )
+    booking.full_clean(exclude=["area_acres"])
+    booking.save()
+    return booking
+
+
+def slot_length(booking, hours_per_acre=None):
+    """Default slot: one hour or the acre count in hours, whichever is longer, rounded up to 15 minutes.
+
+    The single-booking assign form has no default slot of its own, so this rule is the fallback the brief sets.
+    """
+    per_acre = Decimal(hours_per_acre) if hours_per_acre is not None else Decimal("1")
+    hours = max(Decimal("1"), Decimal(booking.area_acres) * per_acre)
+    steps = (hours * 60 / SLOT_STEP_MINUTES).to_integral_value(rounding=ROUND_CEILING)
+    return timedelta(minutes=int(steps) * SLOT_STEP_MINUTES)
+
+
+def working_slot(candidate, duration):
+    """Place a slot of ``duration`` at or after ``candidate``, inside working hours (OPEN_HOUR to CLOSE_HOUR).
+
+    A start before opening moves to opening time that day. A slot that would end after closing moves to
+    the next day's opening time. Slots are never split.
+    """
+    day = timezone.localtime(candidate).date()
+    open_at, close_at = day_window(day)
+    start = max(candidate, open_at)
+    if start + duration > close_at:
+        start = day_window(day + timedelta(days=1))[0]
+    return start, start + duration
+
+
+def clash_message(booking, machine, operator, start, end):
+    resource, clash = machine, Assignment.objects.filter(is_active=True, machine=machine, slot__overlap=DateTimeTZRange(start, end)).select_related("booking__farmer").first()
+    if clash is None:
+        resource = operator
+        clash = Assignment.objects.filter(is_active=True, operator=operator, slot__overlap=DateTimeTZRange(start, end)).select_related("booking__farmer").first()
+    other = f" for {clash.booking.farmer}" if clash else ""
+    return (
+        f"Booking {booking.pk} for {booking.farmer} can't be scheduled from {time_label(start)} on "
+        f"{day_label(timezone.localtime(start))} to {time_label(end)} on {day_label(timezone.localtime(end))}: "
+        f"{resource} is already booked then{other}. Nothing was scheduled."
+    )
+
+
+def assign_group(group, *, machine, operator, start, travel_minutes=0, hours_per_acre=None):
+    """Schedule every open member booking back to back on one machine and operator.
+
+    Slots stay inside working hours (OPEN_HOUR to CLOSE_HOUR, local time): a start before opening moves to
+    opening time, and a slot that would run past closing moves to the next day's opening time. A booking
+    longer than one working day raises ValidationError rather than being split.
+
+    All or nothing: if any slot clashes, the whole call is rolled back and ValidationError is raised.
+    """
+    assignments = []
+    notifications = []
+    cursor = start
+    with transaction.atomic():
+        open_bookings = list(
+            group_bookings(group).select_for_update(of=("self",))
+            .filter(status__in=OPEN_BOOKING_STATUSES)
+            .filter(~Q(assignments__is_active=True))
+        )
+        if not open_bookings:
+            raise ValidationError("There are no open bookings in this group to schedule.")
+        for booking in open_bookings:
+            duration = slot_length(booking, hours_per_acre)
+            if duration > WORKING_DAY:
+                raise ValidationError(
+                    f"Booking {booking.pk} for {booking.farmer} needs {duration.total_seconds() / 3600:g} hours, "
+                    f"which is longer than one working day ({OPEN_HOUR}:00 to {CLOSE_HOUR}:00). "
+                    "Schedule it by hand instead."
+                )
+            slot_start, end = working_slot(cursor, duration)
+            cursor = slot_start
+            try:
+                with transaction.atomic():
+                    assignment = Assignment.objects.create(
+                        booking=booking, machine=machine, operator=operator,
+                        slot=DateTimeTZRange(cursor, end), travel_minutes=travel_minutes,
+                    )
+            except IntegrityError as error:
+                if getattr(getattr(error.__cause__, "diag", None), "constraint_name", None) not in (
+                    "no_machine_double_booking", "no_operator_double_booking",
+                ):
+                    raise
+                raise ValidationError(clash_message(booking, machine, operator, cursor, end)) from error
+            transition(booking, Booking.Status.SCHEDULED)
+            notifications.append(partial(
+                notify, farmer=booking.farmer, template_key=f"booking_confirmed:{assignment.pk}",
+                text=booking_message(booking, assignment),
+            ))
+            assignments.append(assignment)
+            cursor = end + timedelta(minutes=travel_minutes)
+        for callback in notifications:
+            transaction.on_commit(callback)
+    return assignments

@@ -27,7 +27,7 @@ class AssignmentInline(admin.StackedInline):
 
 @admin.register(BookingGroup)
 class BookingGroupAdmin(admin.ModelAdmin):
-    list_display = ("id", "sarpanch", "village", "agreed_rate", "created_at")
+    list_display = ("id", "name", "sarpanch", "village", "machine_type", "agreed_rate", "created_at")
     list_filter = ("village", "created_at")
     search_fields = ("sarpanch__name", "sarpanch__phone", "village__name")
 

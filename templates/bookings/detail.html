@@ -22,7 +22,7 @@
             <div><dt>Preferred dates</dt><dd>{{ booking.preferred_from|date:"j M Y" }} – {{ booking.preferred_to|date:"j M Y" }}</dd></div>
             <div><dt>Status</dt><dd>{% include "includes/booking_status.html" %}</dd></div>
             <div><dt>Source</dt><dd>{{ booking.get_source_display }}</dd></div>
-            {% if booking.group %}<div><dt>Booking group</dt><dd>{{ booking.group }}</dd></div>{% endif %}
+            {% if booking.group %}<div><dt>Booking group</dt><dd><a href="{% url 'bookings:group-detail' booking.group_id %}">{{ booking.group }}</a></dd></div>{% endif %}
             {% if booking.notes %}<div><dt>Notes</dt><dd>{{ booking.notes|linebreaksbr }}</dd></div>{% endif %}
         </dl>
         <div class="panel__note">{% include "bookings/estimate.html" %}</div>
