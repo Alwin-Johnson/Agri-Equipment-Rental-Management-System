@@ -360,6 +360,7 @@ def test_e2e_text_mid_flow_then_my_bookings_and_repeated_cancel(farmer, machine_
         await feed(updates.text(111, "hello before picking machine", language_code="en"))
         await feed(updates.callback(111, f"book:mt:{machine_type.pk}", language_code="en"))
         await feed(updates.callback(111, f"book:vil:{farmer.village_id}", language_code="en"))
+        assert set(_inline_labels(fake.sent_messages(111)[-1])) == {"Bigha", "Acre", "Cancel"}
         await feed(updates.callback(111, "book:unit:ACRE", language_code="en"))
         # Type invalid text mid-flow while AREA_VALUE is waiting
         await feed(updates.text(111, "random text mid flow", language_code="en"))
@@ -371,6 +372,7 @@ def test_e2e_text_mid_flow_then_my_bookings_and_repeated_cancel(farmer, machine_
         assert f"bk:cancel:{booking.pk}" in _inline_callbacks(list_msg)
 
         await feed(updates.callback(111, f"bk:cancel:{booking.pk}", language_code="en"))
+        assert set(_inline_labels(fake.sent_messages(111)[-1])) == {"Yes", "No"}
         await feed(updates.callback(111, f"bk:cancel_yes:{booking.pk}", language_code="en"))
 
         await sync_to_async(booking.refresh_from_db)()
@@ -463,7 +465,8 @@ def test_e2e_operator_jobs_start_complete_and_single_farmer_notification(
     monkeypatch, settings, farmer, machine_type
 ):
     farmer.telegram_chat_id = 111
-    farmer.save(update_fields=["telegram_chat_id"])
+    farmer.preferred_language = Farmer.Language.ENGLISH
+    farmer.save(update_fields=["telegram_chat_id", "preferred_language"])
 
     operator = Operator.objects.create(
         name="Ravi", phone="9111111111", hourly_pay=Decimal("250"), telegram_chat_id=222
@@ -502,6 +505,7 @@ def test_e2e_operator_jobs_start_complete_and_single_farmer_notification(
     monkeypatch.setattr(operator_handlers, "read_hour_meter", lambda _photo: Decimal("100.0"))
 
     async def scenario(feed):
+        await feed(updates.callback(222, "lang:en"))
         await feed(updates.callback(222, "menu:jobs"))
         jobs_msg = fake.sent_messages(222)[-1]
         assert machine.name in jobs_msg["text"]
@@ -520,8 +524,11 @@ def test_e2e_operator_jobs_start_complete_and_single_farmer_notification(
 
         await feed(updates.callback(222, "menu:complete_job"))
         await feed(updates.callback(222, f"op:comp:{job.pk}"))
+        assert _inline_labels(fake.sent_messages(222)[-1]) == ["Cancel"]
         await feed(updates.text(222, "103.5"))
+        assert _inline_labels(fake.sent_messages(222)[-1]) == ["Same as booked (4 acres)", "Cancel"]
         await feed(updates.callback(222, "op:comp_acres:booked"))
+        assert _inline_labels(fake.sent_messages(222)[-1]) == ["Yes, complete", "Cancel"]
         await feed(updates.callback(222, "op:comp_confirm"))
 
         await sync_to_async(booking.refresh_from_db)()
@@ -535,6 +542,8 @@ def test_e2e_operator_jobs_start_complete_and_single_farmer_notification(
         farmer_msgs_after = fake.sent_messages(111)[farmer_msgs_before:]
         assert len(farmer_msgs_after) == 1
         assert _inline_callbacks(farmer_msgs_after[0]) == [f"job:ok:{job.pk}", f"job:bad:{job.pk}"]
+        assert _inline_labels(farmer_msgs_after[0]) == ["Confirm", "Dispute"]
+        assert "Please confirm." in farmer_msgs_after[0]["text"]
 
     async_to_sync(_drive_app)(fake, scenario)
 

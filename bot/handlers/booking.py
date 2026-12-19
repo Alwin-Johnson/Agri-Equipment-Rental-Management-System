@@ -42,8 +42,8 @@ from bot.handlers.start import (
     start,
 )
 from bot.keyboards import (
-    CANCEL_BUTTON,
     area_unit_keyboard,
+    cancel_button,
     cancel_only_keyboard,
     confirm_booking_keyboard,
     crop_keyboard,
@@ -65,9 +65,8 @@ CROP_PROMPT_HI = "यह काम किस फसल के लिए है?"
 CROP_PROMPT_EN = "Which crop is this job for?"
 CROP_ERROR_HI = "कृपया फसल का नाम दर्ज करें (अधिकतम 100 अक्षर)।"
 CROP_ERROR_EN = "Please enter a crop name (up to 100 characters)."
-VOICE_FALLBACK_MSG = (
-    "आवाज़ समझ नहीं आई। बटन से बुक करें। / Couldn't understand the voice note. Book with the buttons."
-)
+VOICE_FALLBACK_HI = "आवाज़ समझ नहीं आई। बटन से बुक करें।"
+VOICE_FALLBACK_EN = "Couldn't understand the voice note. Book with the buttons."
 
 _MACHINE_HINTS = (
     (("tractor", "rotavator", "jutai", "ट्रैक्टर", "रोटावेटर", "जुताई", "हल"), ("tractor", "rotavator")),
@@ -408,22 +407,27 @@ def _unpaid_bills_for_farmer(farmer_id: int) -> list[Bill]:
     )
 
 
-def _machine_type_keyboard(machine_types: list[MachineType]) -> InlineKeyboardMarkup:
+def _machine_type_keyboard(machine_types: list[MachineType], lang: str) -> InlineKeyboardMarkup:
     rows = []
+    units_hi = {
+        MachineType.BillingUnit.HOUR: "घंटा",
+        MachineType.BillingUnit.ACRE: "एकड़",
+        MachineType.BillingUnit.DAY: "दिन",
+    }
     for mt in machine_types:
-        unit = mt.get_billing_unit_display().removeprefix("per ")
+        unit = pick(lang, units_hi[mt.billing_unit], mt.get_billing_unit_display().removeprefix("per "))
         rows.append([
             InlineKeyboardButton(f"{mt.name}: {inr(mt.rate)}/{unit}", callback_data=f"book:mt:{mt.pk}")
         ])
-    rows.append([CANCEL_BUTTON])
+    rows.append([cancel_button(lang)])
     return InlineKeyboardMarkup(rows)
 
 
-def _village_keyboard(villages: list[Village], show_change_district: bool) -> InlineKeyboardMarkup:
+def _village_keyboard(villages: list[Village], show_change_district: bool, lang: str) -> InlineKeyboardMarkup:
     rows = [[InlineKeyboardButton(v.name, callback_data=f"book:vil:{v.pk}")] for v in villages]
     if show_change_district:
-        rows.append([InlineKeyboardButton("जिला बदलें / Change district", callback_data="book:districts")])
-    rows.append([CANCEL_BUTTON])
+        rows.append([InlineKeyboardButton(pick(lang, "जिला बदलें", "Change district"), callback_data="book:districts")])
+    rows.append([cancel_button(lang)])
     return InlineKeyboardMarkup(rows)
 
 
@@ -468,7 +472,7 @@ async def _prompt_machine_type(chat_id: int, context: ContextTypes.DEFAULT_TYPE,
     await context.bot.send_message(
         chat_id=chat_id,
         text=pick(lang, "कौन-सी मशीन चाहिए?", "Which equipment do you need?"),
-        reply_markup=_machine_type_keyboard(machine_types),
+        reply_markup=_machine_type_keyboard(machine_types, lang),
     )
     return MACHINE_TYPE
 
@@ -493,7 +497,7 @@ async def _prompt_village(
     await context.bot.send_message(
         chat_id=chat_id,
         text=pick(lang, "किस गाँव में काम करवाना है?", "Which village is the field in?"),
-        reply_markup=_village_keyboard(villages, has_other_districts),
+        reply_markup=_village_keyboard(villages, has_other_districts, lang),
     )
     return VILLAGE
 
@@ -502,7 +506,7 @@ async def _prompt_area_unit(chat_id: int, context: ContextTypes.DEFAULT_TYPE, la
     await context.bot.send_message(
         chat_id=chat_id,
         text=pick(lang, "क्षेत्रफल की इकाई चुनें:", "Choose the area unit:"),
-        reply_markup=area_unit_keyboard(),
+        reply_markup=area_unit_keyboard(lang),
     )
     return AREA_UNIT
 
@@ -515,7 +519,7 @@ async def _prompt_area_value(chat_id: int, context: ContextTypes.DEFAULT_TYPE, l
             "खेत का क्षेत्रफल लिखें (जैसे 2.5 या २.५):",
             "Type the field area (for example 2.5):",
         ),
-        reply_markup=cancel_only_keyboard(),
+        reply_markup=cancel_only_keyboard(lang),
     )
     return AREA_VALUE
 
@@ -524,7 +528,7 @@ async def _prompt_crop(chat_id: int, context: ContextTypes.DEFAULT_TYPE, lang: s
     await context.bot.send_message(
         chat_id=chat_id,
         text=pick(lang, CROP_PROMPT_HI, CROP_PROMPT_EN),
-        reply_markup=crop_keyboard(),
+        reply_markup=crop_keyboard(lang),
     )
     return CROP
 
@@ -533,7 +537,7 @@ async def _prompt_when(chat_id: int, context: ContextTypes.DEFAULT_TYPE, lang: s
     await context.bot.send_message(
         chat_id=chat_id,
         text=pick(lang, "मशीन कब चाहिए?", "When do you need the equipment?"),
-        reply_markup=when_keyboard(),
+        reply_markup=when_keyboard(lang),
     )
     return WHEN
 
@@ -589,7 +593,7 @@ async def prompt_voice_booking(update: Update, context: ContextTypes.DEFAULT_TYP
             "अपनी बुकिंग के लिए वॉइस नोट भेजें।",
             "Send a voice note for your booking.",
         ),
-        reply_markup=cancel_only_keyboard(),
+        reply_markup=cancel_only_keyboard(lang),
     )
     return VOICE
 
@@ -654,7 +658,7 @@ async def start_voice_booking(update: Update, context: ContextTypes.DEFAULT_TYPE
 
     if not has_match:
         context.user_data["booking"] = {"farmer_id": farmer.pk}
-        await context.bot.send_message(chat_id=chat_id, text=VOICE_FALLBACK_MSG)
+        await context.bot.send_message(chat_id=chat_id, text=pick(lang, VOICE_FALLBACK_HI, VOICE_FALLBACK_EN))
         return await _prompt_machine_type(chat_id, context, lang)
 
     context.user_data["booking"] = draft
@@ -684,7 +688,7 @@ async def show_districts(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     lang = _farmer_lang(context)
     districts = await sync_to_async(_all_districts, thread_sensitive=True)()
     rows = [[InlineKeyboardButton(d.name, callback_data=f"book:dist:{d.pk}")] for d in districts]
-    rows.append([CANCEL_BUTTON])
+    rows.append([cancel_button(lang)])
     await context.bot.send_message(
         chat_id=update.effective_chat.id,
         text=pick(lang, "जिला चुनें:", "Choose a district:"),
@@ -708,7 +712,7 @@ async def choose_district(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     await context.bot.send_message(
         chat_id=update.effective_chat.id,
         text=pick(lang, "गाँव चुनें:", "Choose a village:"),
-        reply_markup=_village_keyboard(villages, has_other_districts),
+        reply_markup=_village_keyboard(villages, has_other_districts, lang),
     )
     return VILLAGE
 
@@ -767,7 +771,7 @@ async def receive_area_value(update: Update, context: ContextTypes.DEFAULT_TYPE)
                 "कृपया 0 से बड़ा सही नंबर लिखें (जैसे 2.5 या २.५):",
                 "Please enter a valid number greater than 0 (for example 2.5):",
             ),
-            reply_markup=cancel_only_keyboard(),
+            reply_markup=cancel_only_keyboard(lang),
         )
         return AREA_VALUE
 
@@ -782,7 +786,7 @@ async def receive_area_value(update: Update, context: ContextTypes.DEFAULT_TYPE)
                 "क्षेत्रफल 200 एकड़ से अधिक नहीं हो सकता। कृपया छोटा नंबर लिखें:",
                 "Area cannot be more than 200 acres. Please enter a smaller number:",
             ),
-            reply_markup=cancel_only_keyboard(),
+            reply_markup=cancel_only_keyboard(lang),
         )
         return AREA_VALUE
 
@@ -801,7 +805,7 @@ async def receive_crop(update: Update, context: ContextTypes.DEFAULT_TYPE) -> in
         await context.bot.send_message(
             chat_id=update.effective_chat.id,
             text=pick(lang, CROP_ERROR_HI, CROP_ERROR_EN),
-            reply_markup=crop_keyboard(),
+            reply_markup=crop_keyboard(lang),
         )
         return CROP
 
@@ -901,7 +905,7 @@ async def _send_confirmation_summary(
     await context.bot.send_message(
         chat_id=chat_id,
         text=pick(lang, summary_hi, summary_en),
-        reply_markup=confirm_booking_keyboard(),
+        reply_markup=confirm_booking_keyboard(lang),
     )
     return CONFIRM
 
@@ -922,7 +926,7 @@ async def choose_when(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int
                 "तारीख DD-MM या DD/MM में लिखें (जैसे 25-12):",
                 "Type a date as DD-MM or DD/MM (for example 25-12):",
             ),
-            reply_markup=cancel_only_keyboard(),
+            reply_markup=cancel_only_keyboard(lang),
         )
         return CUSTOM_DATE
 
@@ -947,7 +951,7 @@ async def receive_custom_date(update: Update, context: ContextTypes.DEFAULT_TYPE
                 "कृपया आज से 60 दिन के अंदर की सही तारीख DD-MM या DD/MM में लिखें:",
                 "Please enter a valid date within 60 days as DD-MM or DD/MM:",
             ),
-            reply_markup=cancel_only_keyboard(),
+            reply_markup=cancel_only_keyboard(lang),
         )
         return CUSTOM_DATE
 
@@ -976,9 +980,10 @@ async def confirm_booking(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     context.user_data.pop("booking", None)
     await context.bot.send_message(
         chat_id=update.effective_chat.id,
-        text=(
-            f"बुकिंग मिल गई! नंबर #{booking.pk}। ऑफिस मशीन तय करके आपको संदेश भेजेगा।\n"
-            f"Booking received! Number #{booking.pk}. The office will assign a machine and send you a message."
+        text=pick(
+            lang,
+            f"बुकिंग मिल गई! नंबर #{booking.pk}। ऑफिस मशीन तय करके आपको संदेश भेजेगा।",
+            f"Booking received! Number #{booking.pk}. The office will assign a machine and send you a message.",
         ),
     )
     await context.bot.send_message(
@@ -1112,7 +1117,7 @@ async def show_my_bookings(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         if booking.status in (Booking.Status.REQUESTED, Booking.Status.QUEUED):
             buttons.append([
                 InlineKeyboardButton(
-                    f"रद्द करें / Cancel #{booking.pk}",
+                    pick(lang, f"रद्द करें #{booking.pk}", f"Cancel #{booking.pk}"),
                     callback_data=f"bk:cancel:{booking.pk}",
                 )
             ])
@@ -1154,8 +1159,8 @@ async def booking_cancel_action(update: Update, context: ContextTypes.DEFAULT_TY
             ),
             reply_markup=InlineKeyboardMarkup([
                 [
-                    InlineKeyboardButton("हाँ / Yes", callback_data=f"bk:cancel_yes:{booking.pk}"),
-                    InlineKeyboardButton("नहीं / No", callback_data=f"bk:cancel_no:{booking.pk}"),
+                    InlineKeyboardButton(pick(lang, "हाँ", "Yes"), callback_data=f"bk:cancel_yes:{booking.pk}"),
+                    InlineKeyboardButton(pick(lang, "नहीं", "No"), callback_data=f"bk:cancel_no:{booking.pk}"),
                 ]
             ]),
         )

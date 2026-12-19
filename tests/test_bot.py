@@ -460,7 +460,7 @@ def test_booking_conversation_full_flow_with_devanagari_and_invalid_area(monkeyp
     async_to_sync(dispatch_update)(application, make_callback_update("menu:book", 1), context)
     mt_reply = context.bot.send_message.call_args.kwargs
     mt_labels = [btn.text for row in mt_reply["reply_markup"].inline_keyboard for btn in row]
-    assert any("Tractor + Rotavator: ₹1,000/hour" in label for label in mt_labels)
+    assert any("Tractor + Rotavator: ₹1,000/घंटा" in label for label in mt_labels)
 
     # Step 2: pick machine type -> farmer's own village appears first + Change district button
     async_to_sync(dispatch_update)(application, make_callback_update(f"book:mt:{machine_type.pk}", 2), context)
@@ -468,12 +468,12 @@ def test_booking_conversation_full_flow_with_devanagari_and_invalid_area(monkeyp
     vil_labels = [btn.text for row in vil_reply["reply_markup"].inline_keyboard for btn in row]
     assert vil_labels[0] == farmer.village.name
     assert other_village.name in vil_labels
-    assert any("Change district" in label for label in vil_labels)
+    assert "जिला बदलें" in vil_labels
 
     # Step 3: pick village -> area unit -> enter invalid areas -> Devanagari २,५
     async_to_sync(dispatch_update)(application, make_callback_update(f"book:vil:{farmer.village_id}", 3), context)
     unit_labels = [btn.text for row in context.bot.send_message.call_args.kwargs["reply_markup"].inline_keyboard for btn in row]
-    assert "बीघा / Bigha" in unit_labels and "एकड़ / Acre" in unit_labels
+    assert set(unit_labels) == {"बीघा", "एकड़", "रद्द करें"}
 
     async_to_sync(dispatch_update)(application, make_callback_update("book:unit:BIGHA", 4), context)
     for bad in ("0", "-3", "abc"):
@@ -488,7 +488,7 @@ def test_booking_conversation_full_flow_with_devanagari_and_invalid_area(monkeyp
 
     async_to_sync(dispatch_update)(application, make_update(text="गेहूँ"), context)
     when_labels = [btn.text for row in context.bot.send_message.call_args.kwargs["reply_markup"].inline_keyboard for btn in row]
-    assert "आज / Today" in when_labels and "तारीख लिखें / Type a date" in when_labels
+    assert "आज" in when_labels and "तारीख लिखें" in when_labels
 
     # Step 4: choose Tomorrow -> summary with acres + rate
     async_to_sync(dispatch_update)(application, make_callback_update("book:when:tomorrow", 5), context)
@@ -497,7 +497,7 @@ def test_booking_conversation_full_flow_with_devanagari_and_invalid_area(monkeyp
     assert "₹1,000" in summary_call["text"]
     assert "गेहूँ" in summary_call["text"]
 
-    # Step 5: confirm -> booking created + Hindi & English confirmation + farmer menu shown
+    # Step 5: confirm -> booking created + Hindi confirmation + farmer menu shown
     context.bot.send_message.reset_mock()
     async_to_sync(dispatch_update)(application, make_callback_update("book:confirm", 6), context)
 
@@ -512,8 +512,7 @@ def test_booking_conversation_full_flow_with_devanagari_and_invalid_area(monkeyp
 
     assert context.bot.send_message.call_count == 2
     confirm_text = context.bot.send_message.call_args_list[0].kwargs["text"]
-    assert f"बुकिंग मिल गई! नंबर #{booking.pk}। ऑफिस मशीन तय करके आपको संदेश भेजेगा।" in confirm_text
-    assert f"Booking received! Number #{booking.pk}." in confirm_text
+    assert confirm_text == f"बुकिंग मिल गई! नंबर #{booking.pk}। ऑफिस मशीन तय करके आपको संदेश भेजेगा।"
     menu_call = context.bot.send_message.call_args_list[1].kwargs
     assert menu_call["reply_markup"].inline_keyboard
 

@@ -7,7 +7,7 @@ from telegram import (
     ReplyKeyboardMarkup,
 )
 
-from bot.language import is_hindi
+from bot.language import is_hindi, pick
 
 FARMER_BUTTONS = (
     ("उपकरण बुक करें", "Book Equipment", "menu:book"),
@@ -27,7 +27,9 @@ OPERATOR_BUTTONS = (
     ("मदद", "Help", "menu:help"),
 )
 
-CANCEL_BUTTON = InlineKeyboardButton("रद्द करें / Cancel", callback_data="book:cancel")
+
+def cancel_button(language_code: str | None, callback_data: str = "book:cancel") -> InlineKeyboardButton:
+    return InlineKeyboardButton(pick(language_code, "रद्द करें", "Cancel"), callback_data=callback_data)
 
 
 def share_contact_keyboard(language_code: str | None) -> ReplyKeyboardMarkup:
@@ -70,56 +72,56 @@ def operator_menu(language_code: str | None) -> InlineKeyboardMarkup:
     return _inline_menu(OPERATOR_BUTTONS, is_hindi(language_code))
 
 
-def cancel_only_keyboard() -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup([[CANCEL_BUTTON]])
+def cancel_only_keyboard(language_code: str | None) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup([[cancel_button(language_code)]])
 
 
-def area_unit_keyboard() -> InlineKeyboardMarkup:
+def area_unit_keyboard(language_code: str | None) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup([
         [
-            InlineKeyboardButton("बीघा / Bigha", callback_data="book:unit:BIGHA"),
-            InlineKeyboardButton("एकड़ / Acre", callback_data="book:unit:ACRE"),
+            InlineKeyboardButton(pick(language_code, "बीघा", "Bigha"), callback_data="book:unit:BIGHA"),
+            InlineKeyboardButton(pick(language_code, "एकड़", "Acre"), callback_data="book:unit:ACRE"),
         ],
-        [CANCEL_BUTTON],
+        [cancel_button(language_code)],
     ])
 
 
-def when_keyboard() -> InlineKeyboardMarkup:
+def when_keyboard(language_code: str | None) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup([
         [
-            InlineKeyboardButton("आज / Today", callback_data="book:when:today"),
-            InlineKeyboardButton("कल / Tomorrow", callback_data="book:when:tomorrow"),
+            InlineKeyboardButton(pick(language_code, "आज", "Today"), callback_data="book:when:today"),
+            InlineKeyboardButton(pick(language_code, "कल", "Tomorrow"), callback_data="book:when:tomorrow"),
         ],
         [
-            InlineKeyboardButton("इस हफ्ते / This week", callback_data="book:when:this_week"),
-            InlineKeyboardButton("अगले हफ्ते / Next week", callback_data="book:when:next_week"),
+            InlineKeyboardButton(pick(language_code, "इस हफ्ते", "This week"), callback_data="book:when:this_week"),
+            InlineKeyboardButton(pick(language_code, "अगले हफ्ते", "Next week"), callback_data="book:when:next_week"),
         ],
-        [InlineKeyboardButton("तारीख लिखें / Type a date", callback_data="book:when:custom")],
-        [CANCEL_BUTTON],
+        [InlineKeyboardButton(pick(language_code, "तारीख लिखें", "Type a date"), callback_data="book:when:custom")],
+        [cancel_button(language_code)],
     ])
 
 
-def confirm_booking_keyboard() -> InlineKeyboardMarkup:
+def confirm_booking_keyboard(language_code: str | None) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup([
         [
-            InlineKeyboardButton("हाँ, बुक करें / Yes, book", callback_data="book:confirm"),
-            InlineKeyboardButton("बदलें / Change", callback_data="book:change"),
+            InlineKeyboardButton(pick(language_code, "हाँ, बुक करें", "Yes, book"), callback_data="book:confirm"),
+            InlineKeyboardButton(pick(language_code, "बदलें", "Change"), callback_data="book:change"),
         ],
-        [CANCEL_BUTTON],
+        [cancel_button(language_code)],
     ])
 
 
-def crop_keyboard() -> InlineKeyboardMarkup:
+def crop_keyboard(language_code: str | None) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton("छोड़ें / Skip", callback_data="book:crop:skip")],
-        [CANCEL_BUTTON],
+        [InlineKeyboardButton(pick(language_code, "छोड़ें", "Skip"), callback_data="book:crop:skip")],
+        [cancel_button(language_code)],
     ])
 
 
-def job_confirmation_keyboard(job_id: int) -> InlineKeyboardMarkup:
+def job_confirmation_keyboard(job_id: int, language_code: str | None) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup([
         [
-            InlineKeyboardButton("सही है / Confirm", callback_data=f"job:ok:{job_id}"),
-            InlineKeyboardButton("गलत है / Dispute", callback_data=f"job:bad:{job_id}"),
+            InlineKeyboardButton(pick(language_code, "सही है", "Confirm"), callback_data=f"job:ok:{job_id}"),
+            InlineKeyboardButton(pick(language_code, "गलत है", "Dispute"), callback_data=f"job:bad:{job_id}"),
         ],
     ])

@@ -82,6 +82,14 @@ def job_completed(job, bill, vpa=""):
     booking = job.assignment.booking
     hours = _fmt_number(job.hours_worked) if job.hours_worked is not None else "0"
     acres = _fmt_number(job.acres_covered) if job.acres_covered is not None else "0"
+    if booking.farmer.preferred_language == "en":
+        text = (
+            f"Hello {booking.farmer.name}, your {booking.machine_type} job is complete. "
+            f"Hours: {hours}, area: {acres} acres, bill {bill.number}: ₹{bill.total:.2f}."
+        )
+        if vpa:
+            text += f" Pay using UPI: {vpa}."
+        return text + " Please confirm. – Dharti Agri Rentals"
     text = (
         f"नमस्ते {booking.farmer.name} जी, आपका {booking.machine_type} का काम पूरा हो गया है। "
         f"घंटे: {hours}, क्षेत्रफल: {acres} एकड़, बिल {bill.number}: ₹{bill.total:.2f}।"
