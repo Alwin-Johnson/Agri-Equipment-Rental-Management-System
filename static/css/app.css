@@ -567,3 +567,13 @@ dialog.dialog::backdrop { background: rgb(0 0 0 / 45%); }
 .rows > li > .meter-row { flex: 0 1 340px; }
 .rows > li > .meter-row > span:last-child { min-width: 48px; text-align: right; }
 .rows > li > .meter-row + .num { min-width: 80px; text-align: right; }
+
+/* 23. Public queue and maps */
+.app--guest .main:has(.pq) { justify-content: flex-start; align-items: stretch; }
+.pq { width: min(1040px, 100%); margin-inline: auto; display: flex; flex-direction: column; gap: 24px; }
+.ks-map { height: 320px; border-radius: 10px; border: 1px solid var(--line); overflow: hidden; background: var(--track); z-index: 0; }
+.ks-map .map-fallback { margin: 0; padding: 16px; }
+.ks-map.leaflet-container .map-fallback { position: absolute; z-index: 400; background: var(--bg); border-radius: 8px; margin: 8px; padding: 8px 12px; font-size: 13px; }
+.map-block { display: flex; flex-direction: column; gap: 8px; }
+.share-row { display: flex; flex-wrap: wrap; gap: 20px; align-items: center; }
+.share-qr svg { width: 132px; height: 132px; background: #fff; padding: 6px; border-radius: 8px; }

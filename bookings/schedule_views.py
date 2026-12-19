@@ -15,6 +15,7 @@ from core.models import Machine, MachineType, Operator
 from core.roles import staff_required
 from operations.models import Breakdown
 from .models import Assignment
+from .public_queue import schedule_map_points
 from .queue import unassigned_bookings
 from .scheduling import (
     CLOSE_HOUR, HOUR, OPEN_HOUR, UNAVAILABLE, day_window,
@@ -222,6 +223,7 @@ def board(request):
         "filters": filters, "pills": filter_pills(request, filters), 
         "previous": link(view=view, date=previous), "next": link(view=view, date=following),
         "today_url": link(view=view), "month_url": link(date=selected), "day_url": link(view="day", date=selected),
+        "map_points": schedule_map_points(),
         "weekdays": ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
     })
 

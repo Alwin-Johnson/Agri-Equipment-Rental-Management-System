@@ -7,6 +7,7 @@ from django.urls import include, path
 from config.page_views import StaffLoginView
 from core.roles import all_records_allowed
 
+from bookings.public_queue import public_queue
 from dashboard.views import business, home
 
 admin.site.site_header = "Dharti Agri Rentals"
@@ -19,6 +20,7 @@ admin.site.login_template = "admin/khetsaathi_login.html"
 urlpatterns = [
     path("", home, name="home"),
     path("business/", business, name="business"),
+    path("queue/", public_queue, name="public-queue"),
     path("login/", StaffLoginView.as_view(), name="login"),
     path("logout/", LogoutView.as_view(), name="logout"),
     path("bookings/", include("bookings.urls")),

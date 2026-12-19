@@ -1,0 +1,45 @@
+<div id="queue-results" hx-get="{% url 'public-queue' %}{% if filter_query %}?{{ filter_query }}{% endif %}" hx-trigger="every 60s" hx-swap="outerHTML" hx-target="this">
+    {% if rain_progress %}
+        <section aria-labelledby="rain-h" class="stack-sm">
+            <h2 id="rain-h" class="h2">Rain so far (since {{ season_start }})</h2>
+            <ul class="rows">
+                {% for name, rain in rain_progress %}
+                    <li class="row">
+                        <span class="row-main">{{ name }}<span class="sub">{% if rain.ready %}Open for sowing{% else %}Waiting for {{ threshold }} mm{% endif %}</span></span>
+                        <div class="meter-row">
+                            <span class="meter{% if not rain.ready %} soon{% endif %}" aria-hidden="true"><span style="--used: {{ rain.pct }}%"></span></span>
+                            <span>{{ rain.mm_label }} of {{ threshold }} mm</span>
+                        </div>
+                    </li>
+                {% endfor %}
+            </ul>
+        </section>
+    {% endif %}
+    <section aria-labelledby="queue-h" aria-live="polite">
+        <h2 id="queue-h" class="h2">{{ rows|length }} booking{{ rows|length|pluralize }} in the queue</h2>
+        {% if rows %}
+            <div class="tbox">
+                <table class="t stack">
+                    <thead><tr>
+                        <th scope="col">Place</th><th scope="col">Farmer</th><th scope="col">Machine</th>
+                        <th scope="col">Village</th><th scope="col" class="r">Area</th><th scope="col">Expected</th><th scope="col">Status</th>
+                    </tr></thead>
+                    <tbody>
+                        {% for row in rows %}
+                            <tr>
+                                <th scope="row" data-label="Place">{% if row.position %}{{ row.position }}{% else %}<span class="muted">—</span>{% endif %}<span class="sub">{{ row.reference }}</span></th>
+                                <td data-label="Farmer">{{ row.name }}</td>
+                                <td data-label="Machine">{{ row.machine_type }}</td>
+                                <td data-label="Village">{{ row.village }}</td>
+                                <td data-label="Area" class="r">{{ row.acres|floatformat:"-2" }} ac</td>
+                                <td data-label="Expected">{{ row.window }}<span class="sub">{% if row.window_kind == "slot" %}Booked slot{% else %}Requested dates{% endif %}</span></td>
+                                <td data-label="Status"><span class="status"><span class="dot s-{{ row.status|lower }}" aria-hidden="true"></span>{{ row.status_label }}</span>{% if row.rain and not row.rain.ready %}<span class="sub">Waiting for rain · {{ row.rain.mm_label }}/{{ threshold }} mm</span>{% endif %}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}<p class="empty">No bookings are waiting{% if filtered %} for this filter{% endif %}.</p>{% endif %}
+        <p class="help">Updated {{ updated_at|time:"H:i" }}</p>
+    </section>
+</div>

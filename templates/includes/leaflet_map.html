@@ -1,0 +1,13 @@
+{% load static %}
+<link rel="stylesheet" href="{% static 'vendor/leaflet/leaflet.css' %}">
+<section class="map-block" aria-label="Map of villages">
+    <div id="ks-map" class="ks-map"><p class="map-fallback muted">The map needs an internet connection to load. The list below has the same information.</p></div>
+    <ul class="legend" aria-label="Map legend">
+        <li><span class="swatch" style="background: #2F6B3A" aria-hidden="true"></span> Rain target reached</li>
+        <li><span class="swatch" style="background: #C27803" aria-hidden="true"></span> Waiting for rain</li>
+        <li><span class="swatch" style="background: #6B7280" aria-hidden="true"></span> No rain rule</li>
+    </ul>
+</section>
+{{ map_points|json_script:"map-points" }}
+<script src="{% static 'vendor/leaflet/leaflet.js' %}"></script>
+<script src="{% static 'js/ks-map.js' %}"></script>

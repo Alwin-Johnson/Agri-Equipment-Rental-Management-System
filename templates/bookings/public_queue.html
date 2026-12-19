@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Equipment queue | Dharti Agri Rentals{% endblock %}
+{% block description %}The live equipment booking queue and rain progress for Dharti Agri Rentals.{% endblock %}
+{% block content %}
+<div class="pq">
+    <header class="head">
+        <div>
+            <span class="eyebrow">Dharti Agri Rentals</span>
+            <h1 class="h1">Equipment queue</h1>
+            <p class="head-sub">Oldest request first. Updates every minute. Names are shortened and no phone numbers are shown.</p>
+        </div>
+    </header>
+
+    <form class="toolbar" method="get" action="{% url 'public-queue' %}" aria-label="Filter the queue">
+        {% for field in filters %}<div class="f">{{ field.label_tag }}{{ field }}</div>{% endfor %}
+        <button class="btn" type="submit">Show</button>
+        {% if filtered %}<a class="link-muted" href="{% url 'public-queue' %}">Clear</a>{% endif %}
+    </form>
+
+    {% include "includes/leaflet_map.html" %}
+
+    {% include "bookings/public_queue_results.html" %}
+
+    <section class="share no-print" aria-labelledby="share-h">
+        <h2 id="share-h" class="h2">Share this page</h2>
+        <div class="share-row">
+            <div class="share-qr">{{ share_qr }}</div>
+            <div class="stack-sm">
+                <p><a href="{{ share_url }}">{{ share_url }}</a></p>
+                <p><a class="btn" href="{{ whatsapp_url }}" target="_blank" rel="noopener">Share on WhatsApp</a></p>
+            </div>
+        </div>
+    </section>
+</div>
+{% endblock %}
