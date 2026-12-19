@@ -59,6 +59,10 @@ class Booking(models.Model):
     machine_type = models.ForeignKey("core.MachineType", on_delete=models.PROTECT)
     village = models.ForeignKey("core.Village", on_delete=models.PROTECT)
     group = models.ForeignKey(BookingGroup, on_delete=models.PROTECT, null=True, blank=True)
+    follow_up_of = models.ForeignKey(
+        "self", on_delete=models.PROTECT, null=True, blank=True, related_name="follow_up_bookings",
+        help_text="The completed booking whose job led to this follow-up offer (for example straw reaper after a combine).",
+    )
     area_value = models.DecimalField(max_digits=8, decimal_places=2, validators=[MinValueValidator(0)])
     area_unit = models.CharField(max_length=5, choices=AreaUnit)
     area_acres = models.DecimalField(
@@ -80,6 +84,11 @@ class Booking(models.Model):
     class Meta:
         ordering = ("created_at", "pk")
         indexes = [models.Index(fields=("status", "created_at"), name="booking_status_created_idx")]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["follow_up_of"], condition=models.Q(follow_up_of__isnull=False), name="one_follow_up_per_booking",
+            ),
+        ]
 
     def __str__(self):
         return f"Booking {self.pk or '(new)'}"

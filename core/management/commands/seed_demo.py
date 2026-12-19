@@ -285,6 +285,8 @@ def seed_fleet():
             ("straw-reaper", "Straw reaper", MachineType.BillingUnit.ACRE, 1200, False),
         ]
     ]
+    # After a combine harvest the farmer is offered a straw reaper (instead of burning the stubble).
+    MachineType.objects.filter(pk=kinds[2].pk).update(follow_up_type=kinds[3])
     machines = [
         Machine.objects.create(
             name=name, machine_type=kinds[kind], engine_hours=hours, last_service_engine_hours=last,
