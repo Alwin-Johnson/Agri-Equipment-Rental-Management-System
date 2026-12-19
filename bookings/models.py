@@ -1,11 +1,13 @@
 from decimal import Decimal, ROUND_HALF_UP
 
+from django.conf import settings
 from django.contrib.postgres.constraints import ExclusionConstraint
 from django.contrib.postgres.fields import DateTimeRangeField, RangeOperators
 from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
 from django.db import models
-from django.db.models import F, Func
+from django.db.models import F, Func, Q
+from django.utils import timezone
 
 
 class BookingGroup(models.Model):
@@ -212,3 +214,40 @@ class VillageTravel(models.Model):
 
     def __str__(self):
         return f"{self.from_village} to {self.to_village}"
+
+
+class MissedCall(models.Model):
+    """A phone number that rang and hung up. Repeat calls from an open record fold into it."""
+
+    class Status(models.TextChoices):
+        OPEN = "OPEN", "Open"
+        NO_ANSWER = "NO_ANSWER", "No answer"
+        BOOKED = "BOOKED", "Booked"
+        CLOSED = "CLOSED", "Closed"
+
+    phone = models.CharField(max_length=15, help_text="Normalised 10-digit Indian mobile number.")
+    farmer = models.ForeignKey("core.Farmer", on_delete=models.SET_NULL, null=True, blank=True)
+    first_at = models.DateTimeField(default=timezone.now)
+    last_at = models.DateTimeField(default=timezone.now)
+    count = models.PositiveIntegerField(default=1)
+    status = models.CharField(max_length=10, choices=Status, default=Status.OPEN)
+    attempts = models.PositiveIntegerField(default=0, help_text="Call-back attempts that got no answer.")
+    booking = models.ForeignKey(Booking, on_delete=models.SET_NULL, null=True, blank=True, related_name="missed_calls")
+    handled_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    notes = models.TextField(blank=True)
+    provider = models.CharField(max_length=40, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("first_at", "pk")
+        indexes = [models.Index(fields=("phone", "status"), name="missed_call_phone_status_idx")]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["phone"], condition=Q(status__in=["OPEN", "NO_ANSWER"]), name="one_open_missed_call_per_phone",
+            ),
+        ]
+
+    def __str__(self):
+        return f"Missed call from {self.phone}"
+

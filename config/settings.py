@@ -45,6 +45,9 @@ WHATSAPP_TOKEN = env("WHATSAPP_TOKEN", default="").strip()
 WHATSAPP_PHONE_NUMBER_ID = env("WHATSAPP_PHONE_NUMBER_ID", default="").strip()
 WHATSAPP_TEMPLATES = env.dict("WHATSAPP_TEMPLATES", default={})
 # Road travel times for the assign page. Empty disables OSRM and keeps the straight-line estimate.
+# Shared secret for the missed-call webhook (/calls/missed/). Empty means the endpoint answers 503.
+MISSED_CALL_TOKEN = env("MISSED_CALL_TOKEN", default="").strip()
+
 OSRM_URL = env("OSRM_URL", default="https://router.project-osrm.org").strip()
 
 # Extra host names (e.g. a tunnel or the deployed domain). Empty keeps Django's DEBUG default of localhost only.
