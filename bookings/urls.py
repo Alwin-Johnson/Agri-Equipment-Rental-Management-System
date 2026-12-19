@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views
+from . import group_views, views
 
 app_name = "bookings"
 
@@ -9,6 +9,12 @@ urlpatterns = [
     path("new/", views.booking_edit, name="new"),
     path("acres-preview/", views.acres_preview, name="acres-preview"),
     path("farmer-options/", views.farmer_options, name="farmer-options"),
+    path("groups/", group_views.group_list, name="group-list"),
+    path("groups/new/", group_views.group_edit, name="group-new"),
+    path("groups/<int:pk>/", group_views.group_detail, name="group-detail"),
+    path("groups/<int:pk>/edit/", group_views.group_edit, name="group-edit"),
+    path("groups/<int:pk>/members/", group_views.group_add_member, name="group-add-member"),
+    path("groups/<int:pk>/assign/", group_views.group_assign, name="group-assign"),
     path("<int:pk>/", views.booking_detail, name="detail"),
     path("<int:pk>/edit/", views.booking_edit, name="edit"),
     path("<int:pk>/assign/", views.assign, name="assign"),

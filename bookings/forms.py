@@ -6,7 +6,7 @@ from django.db.backends.postgresql.psycopg_any import DateTimeTZRange
 from django.db.models import F
 from django.urls import reverse
 
-from core.models import Machine, MachineType, Operator, Village
+from core.models import Farmer, Machine, MachineType, Operator, Village
 from .models import Assignment, Booking, BookingGroup
 
 
@@ -88,6 +88,65 @@ class AssignmentPrefill(forms.Form):
     travel_minutes = forms.IntegerField(required=False, min_value=0, max_value=2**31 - 1)
 
 
+def ready_machines(machine_type):
+    """Machines of this type that are available and not overdue for service."""
+    return Machine.objects.filter(
+        machine_type=machine_type, status=Machine.Status.AVAILABLE,
+        engine_hours__lt=F("last_service_engine_hours") + F("machine_type__service_interval_hours"),
+    )
+
+
+class GroupForm(forms.ModelForm):
+    class Meta:
+        model = BookingGroup
+        fields = ["name", "sarpanch", "village", "machine_type", "agreed_rate", "notes"]
+        labels = {"machine_type": "Default machine type", "agreed_rate": "Agreed rate"}
+        widgets = {"notes": forms.Textarea(attrs={"rows": 3})}
+
+    def __init__(self, *args, can_set_rate=False, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["sarpanch"].queryset = Farmer.objects.filter(is_sarpanch=True).order_by("name")
+        self.can_set_rate = can_set_rate
+        if not can_set_rate:
+            # Disabled fields ignore posted values and keep the stored rate.
+            self.fields["agreed_rate"].disabled = True
+            self.fields["agreed_rate"].help_text = "Only an owner can set or change the agreed rate."
+
+
+class AddMemberForm(forms.Form):
+    farmer = forms.ModelChoiceField(queryset=Farmer.objects.select_related("village").order_by("name"))
+    area_value = forms.DecimalField(label="Field area", max_digits=8, decimal_places=2, min_value=Decimal("0.01"))
+    area_unit = forms.ChoiceField(label="Area unit", choices=Booking.AreaUnit.choices, widget=forms.RadioSelect,
+                                  initial=Booking.AreaUnit.ACRE)
+    village = forms.ModelChoiceField(queryset=Village.objects.all(), required=False)
+    machine_type = forms.ModelChoiceField(queryset=MachineType.objects.all(), required=False)
+    preferred_from = forms.DateField(widget=forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"}))
+    preferred_to = forms.DateField(widget=forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"}))
+    notes = forms.CharField(required=False, widget=forms.Textarea(attrs={"rows": 2}))
+
+    def clean(self):
+        data = super().clean()
+        if data.get("preferred_from") and data.get("preferred_to") and data["preferred_to"] < data["preferred_from"]:
+            self.add_error("preferred_to", "The end date must be on or after the start date.")
+        return data
+
+
+class AssignGroupForm(forms.Form):
+    machine = forms.ModelChoiceField(queryset=Machine.objects.none(), help_text="Only ready machines of the group's machine type are listed.")
+    operator = forms.ModelChoiceField(queryset=Operator.objects.none(), help_text="Only active operators who can operate this type are listed.")
+    start = forms.DateTimeField(label="Start date and time", widget=forms.DateTimeInput(format="%Y-%m-%dT%H:%M", attrs={"type": "datetime-local"}))
+    travel_minutes = forms.IntegerField(label="Travel minutes", min_value=0, max_value=2**31 - 1, initial=0, required=False)
+
+    def __init__(self, *args, group, **kwargs):
+        super().__init__(*args, **kwargs)
+        if group.machine_type_id:
+            self.fields["machine"].queryset = ready_machines(group.machine_type)
+            self.fields["operator"].queryset = Operator.objects.filter(is_active=True, can_operate=group.machine_type)
+
+    def clean_travel_minutes(self):
+        return self.cleaned_data["travel_minutes"] or 0
+
+
 def calculate_acres(data):
     area = data["area_value"]
     if data["area_unit"] == Booking.AreaUnit.BIGHA:
@@ -109,10 +168,7 @@ class AssignmentForm(forms.ModelForm):
 
     def __init__(self, *args, booking, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["machine"].queryset = Machine.objects.filter(
-            machine_type=booking.machine_type, status=Machine.Status.AVAILABLE,
-            engine_hours__lt=F("last_service_engine_hours") + F("machine_type__service_interval_hours"),
-        )
+        self.fields["machine"].queryset = ready_machines(booking.machine_type)
         self.fields["operator"].queryset = Operator.objects.filter(is_active=True, can_operate=booking.machine_type)
 
     def clean(self):
