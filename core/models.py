@@ -96,6 +96,10 @@ class Machine(models.Model):
     last_service_engine_hours = models.DecimalField(
         max_digits=8, decimal_places=2, default=Decimal("0"), validators=[MinValueValidator(0)],
     )
+    base_village = models.ForeignKey(
+        "Village", on_delete=models.PROTECT, null=True, blank=True, related_name="+",
+        help_text="Where the machine is kept overnight; travel to the first job of the day starts here.",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

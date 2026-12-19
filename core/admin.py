@@ -33,7 +33,7 @@ class MachineTypeAdmin(admin.ModelAdmin):
 
 @admin.register(Machine)
 class MachineAdmin(admin.ModelAdmin):
-    list_display = ("name", "registration_no", "machine_type", "status", "engine_hours", "is_service_overdue")
+    list_display = ("name", "registration_no", "machine_type", "status", "engine_hours", "base_village", "is_service_overdue")
     list_filter = ("status", "machine_type")
     search_fields = ("name", "registration_no", "machine_type__name")
     readonly_fields = ("is_service_overdue",)
