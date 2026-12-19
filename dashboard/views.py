@@ -11,7 +11,8 @@ from django.utils import timezone
 
 from billing.models import Bill
 from bookings.models import Assignment
-from core.models import District, Farmer, Machine, MachineType, Operator, Village
+from core.machine_status import machine_row
+from core.models import Farmer, Machine, Operator, Village
 from dashboard.templatetags.ks import inr
 from operations.models import Breakdown, ToolCheckout
 
@@ -22,17 +23,15 @@ def setup_steps(has_machines):
     if has_machines and has_operators and has_farmers:
         return []
 
-    has_districts = District.objects.exists()
-    has_machine_types = MachineType.objects.exists()
     return [
         (Village.objects.exists(), "Add your districts and villages",
-         "Add a village" if has_districts else "Add a district",
-         reverse("admin:core_village_add" if has_districts else "admin:core_district_add")),
+         "All records",
+         reverse("admin:index")),
         (has_machines, "Add your machines and their rates",
-         "Add a machine" if has_machine_types else "Add a machine type",
-         reverse("admin:core_machine_add" if has_machine_types else "admin:core_machinetype_add")),
-        (has_operators, "Add your operators", "Add an operator", reverse("admin:core_operator_add")),
-        (has_farmers, "Add the farmers you work with", "Add a farmer", reverse("admin:core_farmer_add")),
+         "Add a machine",
+         reverse("core:machine-new")),
+        (has_operators, "Add your operators", "All records", reverse("admin:index")),
+        (has_farmers, "Add the farmers you work with", "Add a farmer", reverse("core:farmer-new")),
     ]
 
 
@@ -62,10 +61,7 @@ def money_to_collect(today):
         "farmer_count": len(farmers),
         "overdue_farmer_count": len(overdue_farmers),
         "villages": sorted(villages.items(), key=lambda row: (-row[1], row[0].name, row[0].pk))[:5],
-        "overdue_url": reverse("admin:billing_bill_changelist", query={
-            "status__in": ",".join(statuses),
-            "due_date__lt": today.isoformat(),
-        }),
+        "overdue_url": reverse("billing:list", query={"overdue": "on"}),
     }
 
 
@@ -77,28 +73,12 @@ def machine_rows_and_alerts(machines):
         if machine.status == Machine.Status.RETIRED:
             continue
         remaining = machine.service_due_in_hours
-        interval = machine.machine_type.service_interval_hours
-        used_pct = max(0, min(100, (interval - remaining) * 100 / interval)) if interval else 100
-        if machine.status == Machine.Status.BROKEN:
-            status, status_class = "Broken", "pill--broken"
-        elif machine.status == Machine.Status.IN_SERVICE:
-            status, status_class = "In service", "pill--scheduled"
-        elif machine.is_service_overdue:
-            status, status_class = "Service overdue", "pill--overdue"
-        elif remaining <= 20:
-            status, status_class = "Service soon", "pill--soon"
-        else:
-            status, status_class = "Ready", "pill--ready"
-
-        rows.append({
-            "status": status, "status_class": status_class,
-            "machine": machine, "remaining": remaining, "hours": abs(remaining), "used_pct": used_pct,
-        })
+        rows.append(machine_row(machine))
 
         if machine.status == Machine.Status.BROKEN:
             urgent.append((
                 f"{machine} is broken.", "Open machine",
-                reverse("admin:core_machine_change", args=[machine.pk]),
+                reverse("core:machine-detail", args=[machine.pk]),
             ))
             attention_ids.add(machine.pk)
         if remaining <= 20:
@@ -113,7 +93,7 @@ def machine_rows_and_alerts(machines):
                 alerts = soon
             alerts.append((
                 message, "Record service",
-                reverse("admin:operations_servicelog_add", query={"machine": machine.pk}),
+                reverse("core:machine-detail", args=[machine.pk], fragment="service"),
             ))
             attention_ids.add(machine.pk)
 
@@ -138,7 +118,7 @@ def home(request):
     for breakdown in Breakdown.objects.filter(resolved_at__isnull=True).select_related("machine"):
         urgent.append((
             f"{breakdown.machine} has a breakdown that still needs fixing.", "Open breakdown",
-            reverse("admin:operations_breakdown_change", args=[breakdown.pk]),
+            reverse("core:machine-detail", args=[breakdown.machine_id], fragment="breakdowns"),
         ))
         attention_ids.add(breakdown.machine_id)
 
@@ -155,7 +135,7 @@ def home(request):
         duration = f"{days} day" if days == 1 else f"{days} days"
         urgent.append((
             f"{checkout.tool} is {duration} late with {checkout.farmer}.", "Open",
-            reverse("admin:operations_toolcheckout_change", args=[checkout.pk]),
+            reverse("core:farmer-detail", args=[checkout.farmer_id], fragment="tools"),
         ))
 
     return render(request, "dashboard/home.html", {
