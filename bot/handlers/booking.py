@@ -1,4 +1,4 @@
-"""Farmer booking conversation, My Bookings, and Bills handlers."""
+"""Farmer booking conversation (buttons + voice), My Bookings, and Bills handlers."""
 
 import re
 from datetime import date, timedelta
@@ -19,6 +19,7 @@ from telegram.ext import (
     filters,
 )
 
+from ai.ai import AIUnavailable, voice_to_booking
 from billing.models import Bill
 from billing.queries import UNPAID, with_balances
 from bookings.estimates import estimate_price
@@ -26,6 +27,7 @@ from bookings.models import Booking
 from bookings.services import (
     MAX_ADVANCE_DAYS,
     MAX_AREA_ACRES,
+    MAX_RANGE_DAYS,
     booking_summary_text,
     create_booking_from_bot,
     farmer_bookings,
@@ -37,12 +39,14 @@ from bot.handlers.start import (
     CONTACT_REQUEST_HI,
     MENU_PROMPT_EN,
     MENU_PROMPT_HI,
+    start,
 )
 from bot.keyboards import (
     CANCEL_BUTTON,
     area_unit_keyboard,
     cancel_only_keyboard,
     confirm_booking_keyboard,
+    crop_keyboard,
     farmer_menu,
     share_contact_keyboard,
     when_keyboard,
@@ -52,14 +56,76 @@ from bot.services import identity
 from core.models import District, Farmer, Machine, MachineType, Village
 from dashboard.templatetags.ks import inr
 
-MACHINE_TYPE, VILLAGE, AREA_UNIT, AREA_VALUE, WHEN, CUSTOM_DATE, CONFIRM = range(7)
+MACHINE_TYPE, VILLAGE, AREA_UNIT, AREA_VALUE, CROP, WHEN, CUSTOM_DATE, CONFIRM = range(8)
 
 CONVERSATION_TIMEOUT = timedelta(minutes=10)
 _DEVANAGARI_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
 
+CROP_PROMPT_HI = "यह काम किस फसल के लिए है?"
+CROP_PROMPT_EN = "Which crop is this job for?"
+CROP_ERROR_HI = "कृपया फसल का नाम दर्ज करें (अधिकतम 100 अक्षर)।"
+CROP_ERROR_EN = "Please enter a crop name (up to 100 characters)."
+VOICE_FALLBACK_MSG = (
+    "आवाज़ समझ नहीं आई। बटन से बुक करें। / Couldn't understand the voice note. Book with the buttons."
+)
+
+_MACHINE_HINTS = (
+    (("tractor", "rotavator", "jutai", "ट्रैक्टर", "रोटावेटर", "जुताई", "हल"), ("tractor", "rotavator")),
+    (("seed", "bowai", "buvai", "बोवाई", "बुवाई", "बोनी", "सीड"), ("seed-drill", "seed")),
+    (("combine", "harvester", "katai", "कंबाइन", "हार्वेस्टर", "कटाई"), ("combine", "harvester")),
+    (("straw", "reaper", "bhusa", "स्ट्रॉ", "रीपर", "भूसा"), ("straw-reaper", "reaper")),
+)
+
+_VILLAGE_ALIASES = {
+    "सिमरोल": "simrol",
+    "तिल्लोर": "tillore",
+    "तिल्लोर खुर्द": "tillore khurd",
+    "दुधिया": "dudhiya",
+    "बरोठा": "barotha",
+    "कम्पेल": "kampel",
+    "कंपेल": "kampel",
+    "हसलपुर": "hasalpur",
+    "महू": "mhow",
+    "सांवेर": "sanwer",
+    "देपालपुर": "depalpur",
+    "बेटमा": "betma",
+    "हातोद": "hatod",
+    "मानपुर": "manpur",
+    "राऊ": "rau",
+    "सोनकच्छ": "sonkatch",
+}
+
+_DEVA_CONSONANTS = {
+    "क": "k", "ख": "kh", "ग": "g", "घ": "gh", "ङ": "n",
+    "च": "ch", "छ": "chh", "ज": "j", "झ": "jh", "ञ": "n",
+    "ट": "t", "ठ": "th", "ड": "d", "ढ": "dh", "ण": "n",
+    "त": "t", "थ": "th", "द": "d", "ध": "dh", "न": "n",
+    "प": "p", "फ": "ph", "ब": "b", "भ": "bh", "म": "m",
+    "य": "y", "र": "r", "ल": "l", "व": "v", "श": "sh",
+    "ष": "sh", "स": "s", "ह": "h", "ड़": "d", "ढ़": "dh",
+}
+_DEVA_VOWELS = {
+    "अ": "a", "आ": "a", "इ": "i", "ई": "i", "उ": "u", "ऊ": "u",
+    "ए": "e", "ऐ": "ai", "ओ": "o", "औ": "au",
+    "ा": "a", "ि": "i", "ी": "i", "ु": "u", "ू": "u",
+    "े": "e", "ै": "ai", "ो": "o", "ौ": "au", "ं": "n", "ँ": "n", "्": "",
+}
+
 
 def _ist_today() -> date:
     return timezone.localdate(timezone.now(), timezone.get_default_timezone())
+
+
+def _transliterate_hindi(text: str) -> str:
+    out = []
+    for ch in text.strip().lower():
+        if ch in _DEVA_CONSONANTS:
+            out.append(_DEVA_CONSONANTS[ch])
+        elif ch in _DEVA_VOWELS:
+            out.append(_DEVA_VOWELS[ch])
+        elif ch.isalnum() or ch.isspace():
+            out.append(ch)
+    return re.sub(r"\s+", " ", "".join(out)).strip()
 
 
 def parse_area_number(raw: str | None) -> Decimal | None:
@@ -110,6 +176,154 @@ def _is_active_machine_type(machine_type_id: int) -> MachineType | None:
     return MachineType.objects.filter(pk=machine_type_id, pk__in=active_ids).first()
 
 
+def _match_machine_type(raw: str | None, active_types: list[MachineType]) -> MachineType | None:
+    if not raw:
+        return None
+    needle = raw.strip().lower()
+    if not needle:
+        return None
+
+    for mt in active_types:
+        if mt.code.lower() == needle or mt.name.lower() == needle:
+            return mt
+
+    for mt in active_types:
+        if needle in mt.code.lower() or needle in mt.name.lower() or mt.code.lower() in needle:
+            return mt
+
+    for keywords, targets in _MACHINE_HINTS:
+        if any(kw in needle for kw in keywords):
+            for mt in active_types:
+                haystack = f"{mt.code.lower()} {mt.name.lower()}"
+                if any(t in haystack for t in targets):
+                    return mt
+    return None
+
+
+def _match_village(raw: str | None, farmer: Farmer) -> Village | None:
+    if not raw:
+        return None
+    cleaned = raw.strip()
+    if not cleaned:
+        return None
+
+    lowered = cleaned.lower()
+    alias = _VILLAGE_ALIASES.get(cleaned) or _VILLAGE_ALIASES.get(lowered)
+    translit = _transliterate_hindi(cleaned)
+    candidates = [c for c in (lowered, alias, translit) if c]
+
+    # Search farmer's district first, then other districts.
+    farmer_district_id = farmer.village.district_id if farmer.village_id else None
+    all_villages = list(Village.objects.select_related("district").order_by("name", "pk"))
+    ordered = sorted(
+        all_villages,
+        key=lambda v: (v.district_id != farmer_district_id, v.name, v.pk),
+    )
+
+    for cand in candidates:
+        for village in ordered:
+            if village.name.lower() == cand:
+                return village
+
+    for cand in candidates:
+        if len(cand) < 3:
+            continue
+        for village in ordered:
+            v_lower = village.name.lower()
+            if cand in v_lower or v_lower in cand:
+                return village
+
+    # Consonant-skeleton fallback for minor Hindi transliteration differences (e.g. सिमरोल -> smrl).
+    if translit and len(translit) >= 3:
+        sk_needle = re.sub(r"[aeiou\s]+", "", translit)
+        if len(sk_needle) >= 3:
+            for village in ordered:
+                sk_village = re.sub(r"[aeiou\s]+", "", village.name.lower())
+                if sk_village and (sk_needle in sk_village or sk_village in sk_needle):
+                    return village
+    return None
+
+
+def _parse_voice_unit(raw: str | None) -> str | None:
+    if not raw:
+        return None
+    text = raw.strip().upper()
+    if text in Booking.AreaUnit.values:
+        return text
+    lower = raw.strip().lower()
+    if any(tok in lower for tok in ("bigha", "बीघ", "बीग", "भीख")):
+        return Booking.AreaUnit.BIGHA
+    if any(tok in lower for tok in ("acre", "एकड़", "एकर", "एकड", "हेकड")):
+        return Booking.AreaUnit.ACRE
+    return None
+
+
+def _parse_voice_date(raw) -> date | None:
+    if isinstance(raw, date):
+        return raw
+    if isinstance(raw, str):
+        try:
+            return date.fromisoformat(raw.strip())
+        except ValueError:
+            return None
+    return None
+
+
+def _match_voice_draft_sync(farmer_id: int, ai_draft: dict) -> tuple[dict, bool]:
+    """Match voice_to_booking output against real database records."""
+    farmer = Farmer.objects.select_related("village__district").get(pk=farmer_id)
+    active_types = _active_machine_types()
+    today = _ist_today()
+
+    draft: dict = {
+        "farmer_id": farmer.pk,
+        "raw_message": (ai_draft.get("raw_message") or "").strip(),
+    }
+
+    mt = _match_machine_type(ai_draft.get("machine_type_code"), active_types)
+    if mt is not None:
+        draft["machine_type_id"] = mt.pk
+
+    village = _match_village(ai_draft.get("village_name"), farmer)
+    if village is not None:
+        draft["village_id"] = village.pk
+
+    unit = _parse_voice_unit(ai_draft.get("area_unit"))
+    if unit is not None:
+        draft["area_unit"] = unit
+
+    raw_area = ai_draft.get("area_value")
+    area = parse_area_number(str(raw_area)) if raw_area is not None else None
+    if area is not None:
+        if village is not None and unit is not None:
+            if not _area_exceeds_limit(village.pk, area, unit):
+                draft["area_value"] = str(area)
+        elif unit == Booking.AreaUnit.ACRE:
+            if area <= MAX_AREA_ACRES:
+                draft["area_value"] = str(area)
+        else:
+            draft["area_value"] = str(area)
+
+    p_from = _parse_voice_date(ai_draft.get("preferred_from"))
+    p_to = _parse_voice_date(ai_draft.get("preferred_to")) or p_from
+    if (
+        p_from is not None
+        and p_to is not None
+        and today <= p_from <= today + timedelta(days=MAX_ADVANCE_DAYS)
+        and p_from <= p_to
+        and (p_to - p_from).days <= MAX_RANGE_DAYS
+    ):
+        draft["preferred_from"] = p_from.isoformat()
+        draft["preferred_to"] = p_to.isoformat()
+
+    matched_keys = ("machine_type_id", "village_id", "area_unit", "area_value", "preferred_from")
+    has_match = any(k in draft for k in matched_keys)
+    if has_match:
+        draft["from_voice"] = True
+        draft["source"] = Booking.Source.TELEGRAM_VOICE
+    return draft, has_match
+
+
 def _village_choices(farmer_id: int, district_id: int | None = None) -> tuple[list[Village], bool]:
     farmer = Farmer.objects.select_related("village__district").get(pk=farmer_id)
     if district_id is None:
@@ -151,6 +365,7 @@ def _create_booking_sync(draft: dict) -> Booking:
     farmer = Farmer.objects.get(pk=draft["farmer_id"])
     machine_type = MachineType.objects.get(pk=draft["machine_type_id"])
     village = Village.objects.select_related("district").get(pk=draft["village_id"])
+    notes = f"फसल / Crop: {draft['crop']}" if draft.get("crop") else ""
     return create_booking_from_bot(
         farmer=farmer,
         machine_type=machine_type,
@@ -159,6 +374,9 @@ def _create_booking_sync(draft: dict) -> Booking:
         area_unit=draft["area_unit"],
         preferred_from=date.fromisoformat(draft["preferred_from"]),
         preferred_to=date.fromisoformat(draft["preferred_to"]),
+        raw_message=draft.get("raw_message", ""),
+        notes=notes,
+        source=draft.get("source", Booking.Source.TELEGRAM_BUTTONS),
     )
 
 
@@ -222,7 +440,11 @@ async def _require_linked_farmer(update: Update, context: ContextTypes.DEFAULT_T
         )
         return None
     _, farmer = account
-    context.user_data["lang"] = farmer.preferred_language or Farmer.Language.HINDI
+    context.user_data["lang"] = (
+        context.user_data.get("lang_explicit")
+        or farmer.preferred_language
+        or Farmer.Language.HINDI
+    )
     return farmer
 
 
@@ -251,6 +473,96 @@ async def _prompt_machine_type(chat_id: int, context: ContextTypes.DEFAULT_TYPE,
     return MACHINE_TYPE
 
 
+async def _prompt_village(
+    chat_id: int, context: ContextTypes.DEFAULT_TYPE, draft: dict, lang: str
+) -> int:
+    villages, has_other_districts = await sync_to_async(_village_choices, thread_sensitive=True)(
+        draft["farmer_id"]
+    )
+    if not villages:
+        context.user_data.pop("booking", None)
+        await context.bot.send_message(
+            chat_id=chat_id,
+            text=pick(
+                lang,
+                "कोई गाँव उपलब्ध नहीं है। कृपया ऑफिस से संपर्क करें।",
+                "No villages found. Please contact the office.",
+            ),
+        )
+        return ConversationHandler.END
+    await context.bot.send_message(
+        chat_id=chat_id,
+        text=pick(lang, "किस गाँव में काम करवाना है?", "Which village is the field in?"),
+        reply_markup=_village_keyboard(villages, has_other_districts),
+    )
+    return VILLAGE
+
+
+async def _prompt_area_unit(chat_id: int, context: ContextTypes.DEFAULT_TYPE, lang: str) -> int:
+    await context.bot.send_message(
+        chat_id=chat_id,
+        text=pick(lang, "क्षेत्रफल की इकाई चुनें:", "Choose the area unit:"),
+        reply_markup=area_unit_keyboard(),
+    )
+    return AREA_UNIT
+
+
+async def _prompt_area_value(chat_id: int, context: ContextTypes.DEFAULT_TYPE, lang: str) -> int:
+    await context.bot.send_message(
+        chat_id=chat_id,
+        text=pick(
+            lang,
+            "खेत का क्षेत्रफल लिखें (जैसे 2.5 या २.५):",
+            "Type the field area (for example 2.5):",
+        ),
+        reply_markup=cancel_only_keyboard(),
+    )
+    return AREA_VALUE
+
+
+async def _prompt_crop(chat_id: int, context: ContextTypes.DEFAULT_TYPE, lang: str) -> int:
+    await context.bot.send_message(
+        chat_id=chat_id,
+        text=pick(lang, CROP_PROMPT_HI, CROP_PROMPT_EN),
+        reply_markup=crop_keyboard(),
+    )
+    return CROP
+
+
+async def _prompt_when(chat_id: int, context: ContextTypes.DEFAULT_TYPE, lang: str) -> int:
+    await context.bot.send_message(
+        chat_id=chat_id,
+        text=pick(lang, "मशीन कब चाहिए?", "When do you need the equipment?"),
+        reply_markup=when_keyboard(),
+    )
+    return WHEN
+
+
+async def _advance_booking(
+    chat_id: int, context: ContextTypes.DEFAULT_TYPE, draft: dict
+) -> int:
+    """Move to the first missing step of the booking conversation."""
+    lang = _farmer_lang(context)
+    if "machine_type_id" not in draft:
+        return await _prompt_machine_type(chat_id, context, lang)
+    if "village_id" not in draft:
+        return await _prompt_village(chat_id, context, draft, lang)
+    if "area_unit" not in draft:
+        return await _prompt_area_unit(chat_id, context, lang)
+    if "area_value" not in draft:
+        return await _prompt_area_value(chat_id, context, lang)
+    if not draft.get("from_voice") and not draft.get("crop_done"):
+        return await _prompt_crop(chat_id, context, lang)
+    if "preferred_from" not in draft or "preferred_to" not in draft:
+        return await _prompt_when(chat_id, context, lang)
+    return await _send_confirmation_summary(
+        chat_id,
+        context,
+        date.fromisoformat(draft["preferred_from"]),
+        date.fromisoformat(draft["preferred_to"]),
+    )
+
+
 async def start_booking(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     query = update.callback_query
     await query.answer()
@@ -262,6 +574,73 @@ async def start_booking(update: Update, context: ContextTypes.DEFAULT_TYPE) -> i
     lang = _farmer_lang(context)
     context.user_data["booking"] = {"farmer_id": farmer.pk}
     return await _prompt_machine_type(update.effective_chat.id, context, lang)
+
+
+async def start_voice_booking(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    """Entry point for farmer voice notes: transcribe/extract with AI, then continue in flow."""
+    chat_id = update.effective_chat.id
+    user = update.effective_user
+    telegram_language = user.language_code if user else None
+
+    account = await identity.get_linked_account(chat_id)
+    if account is None:
+        await context.bot.send_message(
+            chat_id=chat_id,
+            text=pick(telegram_language, CONTACT_REQUEST_HI, CONTACT_REQUEST_EN),
+            reply_markup=share_contact_keyboard(telegram_language),
+        )
+        return ConversationHandler.END
+    if account[0] != "farmer":
+        lang = context.user_data.get("lang") or telegram_language or "hi"
+        await context.bot.send_message(
+            chat_id=chat_id,
+            text=pick(
+                lang,
+                "आवाज़ से बुकिंग केवल किसानों के लिए है।",
+                "Voice booking is only for farmers.",
+            ),
+        )
+        return ConversationHandler.END
+
+    _, farmer = account
+    lang = (
+        context.user_data.get("lang_explicit")
+        or farmer.preferred_language
+        or Farmer.Language.HINDI
+    )
+    context.user_data["lang"] = lang
+
+    active_types = await sync_to_async(_active_machine_types, thread_sensitive=True)()
+    if not active_types:
+        await context.bot.send_message(
+            chat_id=chat_id,
+            text=pick(
+                lang,
+                "अभी कोई सक्रिय मशीन उपलब्ध नहीं है। कृपया ऑफिस से संपर्क करें।",
+                "No active equipment is available right now. Please contact the office.",
+            ),
+        )
+        return ConversationHandler.END
+
+    try:
+        voice = update.effective_message.voice
+        tg_file = await voice.get_file()
+        audio_bytes = bytes(await tg_file.download_as_bytearray())
+        ai_draft = await sync_to_async(voice_to_booking, thread_sensitive=True)(audio_bytes)
+        draft, has_match = await sync_to_async(_match_voice_draft_sync, thread_sensitive=True)(
+            farmer.pk, ai_draft
+        )
+    except (AIUnavailable, Exception):
+        has_match = False
+        draft = {"farmer_id": farmer.pk}
+
+    if not has_match:
+        context.user_data["booking"] = {"farmer_id": farmer.pk}
+        await context.bot.send_message(chat_id=chat_id, text=VOICE_FALLBACK_MSG)
+        return await _prompt_machine_type(chat_id, context, lang)
+
+    context.user_data["booking"] = draft
+    return await _advance_booking(chat_id, context, draft)
 
 
 async def choose_machine_type(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
@@ -278,22 +657,7 @@ async def choose_machine_type(update: Update, context: ContextTypes.DEFAULT_TYPE
         return await _prompt_machine_type(update.effective_chat.id, context, lang)
 
     draft["machine_type_id"] = mt.pk
-    villages, has_other_districts = await sync_to_async(_village_choices, thread_sensitive=True)(
-        draft["farmer_id"]
-    )
-    if not villages:
-        context.user_data.pop("booking", None)
-        await context.bot.send_message(
-            chat_id=update.effective_chat.id,
-            text=pick(lang, "कोई गाँव उपलब्ध नहीं है। कृपया ऑफिस से संपर्क करें।", "No villages found. Please contact the office."),
-        )
-        return ConversationHandler.END
-    await context.bot.send_message(
-        chat_id=update.effective_chat.id,
-        text=pick(lang, "किस गाँव में काम करवाना है?", "Which village is the field in?"),
-        reply_markup=_village_keyboard(villages, has_other_districts),
-    )
-    return VILLAGE
+    return await _advance_booking(update.effective_chat.id, context, draft)
 
 
 async def show_districts(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
@@ -334,7 +698,6 @@ async def choose_district(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
 async def choose_village(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     query = update.callback_query
     await query.answer()
-    lang = _farmer_lang(context)
     draft = context.user_data.get("booking")
     if not draft:
         return ConversationHandler.END
@@ -345,33 +708,30 @@ async def choose_village(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         return VILLAGE
 
     draft["village_id"] = village.pk
-    await context.bot.send_message(
-        chat_id=update.effective_chat.id,
-        text=pick(lang, "क्षेत्रफल की इकाई चुनें:", "Choose the area unit:"),
-        reply_markup=area_unit_keyboard(),
-    )
-    return AREA_UNIT
+    if "area_value" in draft and "area_unit" in draft:
+        too_large = await sync_to_async(_area_exceeds_limit, thread_sensitive=True)(
+            village.pk, Decimal(draft["area_value"]), draft["area_unit"]
+        )
+        if too_large:
+            draft.pop("area_value", None)
+    return await _advance_booking(update.effective_chat.id, context, draft)
 
 
 async def choose_area_unit(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     query = update.callback_query
     await query.answer()
-    lang = _farmer_lang(context)
     draft = context.user_data.get("booking")
     if not draft:
         return ConversationHandler.END
 
     draft["area_unit"] = query.data.split(":")[2]
-    await context.bot.send_message(
-        chat_id=update.effective_chat.id,
-        text=pick(
-            lang,
-            "खेत का क्षेत्रफल लिखें (जैसे 2.5 या २.५):",
-            "Type the field area (for example 2.5):",
-        ),
-        reply_markup=cancel_only_keyboard(),
-    )
-    return AREA_VALUE
+    if "area_value" in draft and "village_id" in draft:
+        too_large = await sync_to_async(_area_exceeds_limit, thread_sensitive=True)(
+            draft["village_id"], Decimal(draft["area_value"]), draft["area_unit"]
+        )
+        if too_large:
+            draft.pop("area_value", None)
+    return await _advance_booking(update.effective_chat.id, context, draft)
 
 
 async def receive_area_value(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
@@ -409,12 +769,39 @@ async def receive_area_value(update: Update, context: ContextTypes.DEFAULT_TYPE)
         return AREA_VALUE
 
     draft["area_value"] = str(area)
-    await context.bot.send_message(
-        chat_id=update.effective_chat.id,
-        text=pick(lang, "मशीन कब चाहिए?", "When do you need the equipment?"),
-        reply_markup=when_keyboard(),
-    )
-    return WHEN
+    return await _advance_booking(update.effective_chat.id, context, draft)
+
+
+async def receive_crop(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    lang = _farmer_lang(context)
+    draft = context.user_data.get("booking")
+    if not draft:
+        return ConversationHandler.END
+
+    crop = (update.effective_message.text or "").strip()
+    if not crop or len(crop) > 100:
+        await context.bot.send_message(
+            chat_id=update.effective_chat.id,
+            text=pick(lang, CROP_ERROR_HI, CROP_ERROR_EN),
+            reply_markup=crop_keyboard(),
+        )
+        return CROP
+
+    draft["crop"] = crop
+    draft["crop_done"] = True
+    return await _advance_booking(update.effective_chat.id, context, draft)
+
+
+async def skip_crop(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    query = update.callback_query
+    await query.answer()
+    draft = context.user_data.get("booking")
+    if not draft:
+        return ConversationHandler.END
+
+    draft.pop("crop", None)
+    draft["crop_done"] = True
+    return await _advance_booking(update.effective_chat.id, context, draft)
 
 
 def _when_dates(choice: str, today: date) -> tuple[date, date]:
@@ -458,6 +845,10 @@ async def _send_confirmation_summary(
     unit_hi = "बीघा" if area_unit == Booking.AreaUnit.BIGHA else "एकड़"
     unit_en = "Bigha" if area_unit == Booking.AreaUnit.BIGHA else "Acre"
 
+    crop = draft.get("crop")
+    crop_line_hi = f"\nफसल: {crop}" if crop else ""
+    crop_line_en = f"\nCrop: {crop}" if crop else ""
+
     est_line_hi = est_line_en = ""
     if estimate:
         rate_str = inr(estimate["rate"])
@@ -475,7 +866,8 @@ async def _send_confirmation_summary(
         f"कृपया बुकिंग जांचें:\n"
         f"मशीन: {machine_type.name}\n"
         f"गाँव: {village.name}\n"
-        f"क्षेत्रफल: {area_num} {unit_hi} ({acres_num} एकड़)\n"
+        f"क्षेत्रफल: {area_num} {unit_hi} ({acres_num} एकड़)"
+        f"{crop_line_hi}\n"
         f"तारीख: {date_text}"
         f"{est_line_hi}"
     )
@@ -483,7 +875,8 @@ async def _send_confirmation_summary(
         f"Please confirm your booking:\n"
         f"Equipment: {machine_type.name}\n"
         f"Village: {village.name}\n"
-        f"Area: {area_num} {unit_en} ({acres_num} acres)\n"
+        f"Area: {area_num} {unit_en} ({acres_num} acres)"
+        f"{crop_line_en}\n"
         f"Dates: {date_text}"
         f"{est_line_en}"
     )
@@ -602,6 +995,12 @@ async def cancel_booking(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     return ConversationHandler.END
 
 
+async def escape_to_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    context.user_data.pop("booking", None)
+    await start(update, context)
+    return ConversationHandler.END
+
+
 async def timeout_booking(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     lang = _farmer_lang(context)
     context.user_data.pop("booking", None)
@@ -618,10 +1017,13 @@ async def timeout_booking(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
 
 
 def booking_conversation_handler() -> ConversationHandler:
-    """Build the ConversationHandler for the farmer 'Book Equipment' flow."""
+    """Build the ConversationHandler for the farmer 'Book Equipment' (buttons + voice) flow."""
     private_text = filters.TEXT & ~filters.COMMAND & filters.ChatType.PRIVATE
     return ConversationHandler(
-        entry_points=[CallbackQueryHandler(start_booking, pattern=r"^menu:book$")],
+        entry_points=[
+            CallbackQueryHandler(start_booking, pattern=r"^(?:menu:book|book:start)$"),
+            MessageHandler(filters.VOICE & filters.ChatType.PRIVATE, start_voice_booking),
+        ],
         states={
             MACHINE_TYPE: [
                 CallbackQueryHandler(choose_machine_type, pattern=r"^book:mt:\d+$"),
@@ -636,6 +1038,10 @@ def booking_conversation_handler() -> ConversationHandler:
             ],
             AREA_VALUE: [
                 MessageHandler(private_text, receive_area_value),
+            ],
+            CROP: [
+                CallbackQueryHandler(skip_crop, pattern=r"^book:crop:skip$"),
+                MessageHandler(private_text, receive_crop),
             ],
             WHEN: [
                 CallbackQueryHandler(
@@ -654,6 +1060,7 @@ def booking_conversation_handler() -> ConversationHandler:
             ],
         },
         fallbacks=[
+            CommandHandler(["start", "help"], escape_to_menu, filters=filters.ChatType.PRIVATE),
             CommandHandler("cancel", cancel_booking, filters=filters.ChatType.PRIVATE),
             CallbackQueryHandler(cancel_booking, pattern=r"^book:cancel$"),
         ],

@@ -52,10 +52,15 @@ def create_booking_from_bot(
     preferred_from,
     preferred_to,
     raw_message="",
+    notes="",
+    source=Booking.Source.TELEGRAM_BUTTONS,
 ) -> Booking:
-    """Validate and create a farmer booking originating from Telegram buttons."""
+    """Validate and create a farmer booking originating from Telegram."""
     errors = {}
     today = _ist_today()
+
+    if source not in Booking.Source.values:
+        source = Booking.Source.TELEGRAM_BUTTONS
 
     try:
         area = area_value if isinstance(area_value, Decimal) else Decimal(str(area_value))
@@ -106,8 +111,9 @@ def create_booking_from_bot(
         preferred_from=preferred_from,
         preferred_to=preferred_to,
         status=Booking.Status.REQUESTED,
-        source=Booking.Source.TELEGRAM_BUTTONS,
+        source=source,
         raw_message=raw_message,
+        notes=notes,
     )
     booking.full_clean()
     booking.save()
