@@ -1,0 +1,120 @@
+{% load ks %}<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<title>{{ bill.number }}</title>
+<style>
+@font-face { font-family: MuktaDev; font-weight: 400; src: url("{{ fonts_dir }}/mukta-devanagari-400-normal.woff2") format("woff2"); }
+@font-face { font-family: MuktaDev; font-weight: 600; src: url("{{ fonts_dir }}/mukta-devanagari-600-normal.woff2") format("woff2"); }
+@font-face { font-family: MuktaDev; font-weight: 800; src: url("{{ fonts_dir }}/mukta-devanagari-800-normal.woff2") format("woff2"); }
+@font-face { font-family: MuktaLat; font-weight: 400; src: url("{{ fonts_dir }}/mukta-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: MuktaLat; font-weight: 600; src: url("{{ fonts_dir }}/mukta-latin-600-normal.woff2") format("woff2"); }
+@font-face { font-family: MuktaLat; font-weight: 800; src: url("{{ fonts_dir }}/mukta-latin-800-normal.woff2") format("woff2"); }
+@page { size: A4; margin: 16mm 15mm; }
+* { box-sizing: border-box; }
+body { font-family: MuktaLat, MuktaDev, sans-serif; font-size: 10.5pt; line-height: 1.4; color: #000; background: #fff; margin: 0; }
+h1, h2, p { margin: 0; }
+.top { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #000; padding-bottom: 8px; }
+.brand { font-size: 20pt; font-weight: 800; line-height: 1.1; }
+.sub { font-size: 9.5pt; }
+.doc { text-align: right; font-size: 18pt; font-weight: 800; }
+.meta { display: flex; gap: 12mm; margin-top: 12px; }
+.meta > div { flex: 1; }
+h2 { font-size: 9pt; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; border-bottom: 1px solid #000; padding-bottom: 2px; margin-bottom: 5px; }
+.kv { display: flex; justify-content: space-between; gap: 8px; }
+.kv span:first-child { color: #333; }
+.strong { font-weight: 600; }
+table { width: 100%; border-collapse: collapse; margin-top: 14px; }
+th { text-align: left; font-size: 9pt; font-weight: 600; border-bottom: 1.5px solid #000; padding: 4px 4px; }
+td { padding: 5px 4px; border-bottom: .5px solid #999; vertical-align: top; }
+.r { text-align: right; }
+tr { break-inside: avoid; }
+.empty { color: #333; }
+.bottom { display: flex; justify-content: space-between; gap: 12mm; margin-top: 14px; break-inside: avoid; }
+.bottom > div { flex: 1; }
+.totals .kv { padding: 2px 0; }
+.totals .due { border-top: 1.5px solid #000; margin-top: 3px; padding-top: 4px; font-size: 13pt; font-weight: 800; }
+.pay-table { margin-top: 0; }
+.qr { display: flex; gap: 10px; align-items: center; }
+.qr svg { width: 34mm; height: 34mm; }
+.note { margin-top: 14px; border: 1px solid #000; padding: 5px 8px; }
+.foot { margin-top: 18px; border-top: 1px solid #000; padding-top: 5px; font-size: 9pt; }
+</style>
+</head>
+<body>
+<div class="top">
+    <div><div class="brand">{{ business }}</div><div class="sub">KhetSaathi</div></div>
+    <div class="doc">बिल / Bill</div>
+</div>
+
+<div class="meta">
+    <div>
+        <h2>बिल विवरण / Bill details</h2>
+        <div class="kv"><span>बिल नंबर / Bill no.</span><span class="strong">{{ bill.number }}</span></div>
+        <div class="kv"><span>जारी तिथि / Issued</span><span>{{ bill.issued_on|date:"j M Y" }}</span></div>
+        <div class="kv"><span>देय तिथि / Due</span><span>{{ bill.due_date|date:"j M Y" }}</span></div>
+        <div class="kv"><span>स्थिति / Status</span><span class="strong">{{ status }}</span></div>
+    </div>
+    <div>
+        <h2>किसान / Farmer</h2>
+        <div class="strong">{{ farmer.name }}</div>
+        <div>{{ farmer.phone }}</div>
+        <div>{{ farmer.village.name }}, {{ farmer.village.district.name }}</div>
+    </div>
+</div>
+
+<table>
+    <thead><tr>
+        <th>विवरण / Description</th><th class="r">मात्रा / Quantity</th><th class="r">दर / Rate</th><th class="r">राशि / Amount</th>
+    </tr></thead>
+    <tbody>
+        {% for row in lines %}
+            <tr>
+                <td>{{ row.line.description }}{% if row.job_date %}<br><span class="sub">{{ row.job_date|date:"j M Y" }}</span>{% endif %}</td>
+                <td class="r">{{ row.line.quantity|floatformat:"-2" }} {{ row.unit }}</td>
+                <td class="r">{{ row.line.rate|inr }}</td>
+                <td class="r">{{ row.line.amount|inr }}</td>
+            </tr>
+        {% empty %}<tr><td colspan="4" class="empty">कोई शुल्क नहीं / No charges</td></tr>{% endfor %}
+    </tbody>
+</table>
+
+<div class="bottom">
+    <div>
+        <h2>भुगतान प्राप्त / Payments received</h2>
+        {% if payments %}
+            <table class="pay-table"><tbody>
+                {% for row in payments %}
+                    <tr><td>{{ row.payment.paid_at|date:"j M Y" }}</td><td>{{ row.method }}</td><td class="r">{{ row.payment.amount|inr }}</td></tr>
+                {% endfor %}
+            </tbody></table>
+        {% else %}<p class="empty">अभी कोई भुगतान नहीं / None yet</p>{% endif %}
+    </div>
+    <div class="totals">
+        <h2>कुल / Total</h2>
+        <div class="kv"><span>कुल / Total</span><span class="strong">{{ total|inr }}</span></div>
+        <div class="kv"><span>भुगतान / Paid</span><span>{{ paid|inr }}</span></div>
+        <div class="kv due"><span>बकाया / Balance due</span><span>{{ balance|inr }}</span></div>
+    </div>
+</div>
+
+{% if upi_vpa %}
+    <div class="note qr">
+        <div>{{ qr }}</div>
+        <div>
+            <div class="strong">UPI से भुगतान करें / Pay by UPI</div>
+            <div>{{ upi_vpa }}</div>
+            <div class="sub">{{ balance|inr }} · {{ bill.number }}</div>
+        </div>
+    </div>
+{% endif %}
+
+{% if disputed %}
+    <p class="note">विवाद में है: किसान ने इस काम पर आपत्ति की है, दफ़्तर जाँच रहा है। / Under dispute: the farmer questioned this job and the office is checking it.</p>
+{% elif dispute_resolved %}
+    <p class="note">विवाद सुलझ गया ({{ bill.dispute_resolved_at|date:"j M Y" }}){% if bill.dispute_note %}: {{ bill.dispute_note }}{% endif %}. / Dispute resolved.</p>
+{% endif %}
+
+<p class="foot">GST नहीं: कृषि मशीनरी किराया GST से मुक्त है। / No GST: hire of farm machinery is exempt.</p>
+</body>
+</html>
