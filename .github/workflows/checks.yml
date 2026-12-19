@@ -1,0 +1,34 @@
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  windows-safe-dates:
+    name: No Linux-only date formats
+    runs-on: ubuntu-latest
+    steps:
+      # actions/checkout starts with a SHA-1 `git init`, which can't fetch this SHA-256 repo,
+      # so clone it ourselves; `git clone` picks up the object format from the server.
+      - name: Get the code
+        run: |
+          git clone --quiet --no-checkout "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" repo
+          cd repo
+          git fetch --quiet origin "${{ github.ref }}"
+          git checkout --quiet FETCH_HEAD
+
+      # strftime's "%-d", "%-I" and the like (no leading zero) work on Linux and Mac
+      # but raise "Invalid format string" on Windows, where part of the team runs the app.
+      - name: Fail on strftime codes like %-d or %-I
+        working-directory: repo
+        run: |
+          if git grep -nE '%-[A-Za-z]' -- '*.py' '*.html'; then
+            echo "::error::%-d, %-I and similar crash on Windows. Use day_label, short_time or time_label from bookings/scheduling.py."
+            exit 1
+          fi
+          echo "No Linux-only date formats."
