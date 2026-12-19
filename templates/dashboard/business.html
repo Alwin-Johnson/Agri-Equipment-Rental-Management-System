@@ -16,6 +16,7 @@
                 <a href="?period={{ key }}&amp;tab={{ tab }}"{% if key == period %} aria-current="page"{% endif %}>{{ label }}</a>
             {% endfor %}
         </nav>
+        <a class="btn" href="{% url 'business-export' %}?period={{ period }}">Export CSV</a>
         <button class="btn" type="button" onclick="window.print()">Print</button>
     </div>
 </header>
@@ -206,7 +207,7 @@
             <table class="t stack">
                 <thead><tr>
                     <th scope="col">Lender</th><th scope="col">Machine</th><th scope="col" class="r">EMI</th>
-                    <th scope="col">Next due</th><th scope="col">This month</th>
+                    <th scope="col">Next due</th><th scope="col">This month</th><th scope="col" class="no-print"><span class="visually-hidden">Actions</span></th>
                 </tr></thead>
                 <tbody>
                 {% for row in loans %}
@@ -215,9 +216,10 @@
                         <td data-label="EMI" class="r">{{ row.loan.emi_amount|inr }}</td>
                         <td data-label="Next due">{{ row.next_due|date:"j M Y"|default:"—" }}</td>
                         <td data-label="This month">{{ row.status }}</td>
+                        <td data-label="" class="r no-print"><button type="button" class="btn" onclick="document.getElementById('loan-pay-{{ row.loan.pk }}').showModal()">Record payment</button></td>
                     </tr>
                 {% empty %}
-                    <tr><td colspan="5" class="muted">No loans recorded.</td></tr>
+                    <tr><td colspan="6" class="muted">No loans recorded.</td></tr>
                 {% endfor %}
                 </tbody>
             </table>
@@ -227,21 +229,32 @@
             <table class="t stack">
                 <thead><tr>
                     <th scope="col">Machine</th><th scope="col">Scheme</th>
-                    <th scope="col" class="r">Amount</th><th scope="col">Status</th>
+                    <th scope="col" class="r">Amount</th><th scope="col">Status</th><th scope="col" class="no-print"><span class="visually-hidden">Actions</span></th>
                 </tr></thead>
                 <tbody>
-                {% for claim in claims %}
+                {% for claim, steps in claims %}
                     <tr>
                         <th scope="row" data-label="">{{ claim.machine }}</th><td data-label="Scheme">{{ claim.scheme }}</td>
                         <td data-label="Amount" class="r">{{ claim.amount_claimed|inr }}</td>
                         <td data-label="Status"><span class="status"><span class="dot s-{{ claim.status|lower }}" aria-hidden="true"></span>{{ claim.get_status_display }}</span></td>
+                        <td data-label="" class="r no-print">
+                            {% for value, label in steps %}
+                                <form method="post" action="{% url 'claim-status' claim.pk %}" class="inline-form">{% csrf_token %}<input type="hidden" name="status" value="{{ value }}"><input type="hidden" name="period" value="{{ period }}"><button class="btn" type="submit">{{ label }}</button></form>
+                            {% endfor %}
+                        </td>
                     </tr>
                 {% empty %}
-                    <tr><td colspan="4" class="muted">No subsidy claims recorded.</td></tr>
+                    <tr><td colspan="5" class="muted">No subsidy claims recorded.</td></tr>
                 {% endfor %}
                 </tbody>
             </table>
         </div>
     </section>
 </div>
+{% for row in loans %}
+    {% with pk_text=row.loan.pk|stringformat:"s" %}
+        {% url 'loan-payment' row.loan.pk as pay_url %}
+        {% include "includes/form_dialog.html" with id="loan-pay-"|add:pk_text action=pay_url|add:"?period="|add:period title="Record loan payment" text=row.loan.lender dialog_form=row.form save_label="Save payment" %}
+    {% endwith %}
+{% endfor %}
 {% endblock %}

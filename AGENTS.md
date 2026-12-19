@@ -185,11 +185,12 @@ Both office roles use `/login/`. The `Owner` group and superusers land on `/busi
   - **(built)** how busy each machine is (booked hours)
   - **(built)** money owed by village
 - **(built)** Tractor loan EMIs: what is due this month and what has been paid.
-- **(built)** The 40% subsidy claim status for each machine.
+- **(built)** The 40% subsidy claim status for each machine, moved forward from Business → Loans and subsidy (`DRAFT → SUBMITTED → APPROVED → RECEIVED`, or `SUBMITTED → REJECTED`; never back or skipping).
+- **(built)** Record a loan EMI payment from a dialog on Business → Loans and subsidy (`dashboard/business_actions.py`).
 - **(built)** Operator pay for their hours in the period (hours × `hourly_pay`, from active assignments' jobs).
 - **(built)** Set rates and setup (machine types, rates, districts and bigha factors, villages, operators) in **Settings**, with Django admin at `/admin/` as the advanced fallback.
 - **(built)** Add staff logins and choose their role in **Settings → Staff logins**, with Django admin at `/admin/` as the advanced fallback.
-- **(built)** Share the numbers with a print-friendly business page using `@media print`. **(planned)** CSV export.
+- **(built)** Share the numbers with a print-friendly business page using `@media print`. **(built)** CSV export of the period's per-machine figures (**Export CSV** on Business, `/business/export.csv?period=`, formula-looking names are escaped).
 
 | Page / URL | Owner | Admin |
 | --- | --- | --- |
