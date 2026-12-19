@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}{{ heading }} · KhetSaathi{% endblock %}
+{% block content %}
+<div class="page-stack">
+    {% include "includes/page_header.html" %}
+    {% block overview %}{% endblock %}
+    <form class="panel filter-bar" method="get" action="{{ request.path }}"
+          hx-get="{{ request.path }}" hx-trigger="input delay:300ms, submit"
+          hx-target="#results" hx-swap="outerHTML" hx-push-url="true"
+          hx-sync="this:replace" hx-indicator="this">
+        {% for field in filters %}
+            <div class="form-field">
+                {{ field.label_tag }}{{ field }}
+                {% for error in field.errors %}<p class="form-field__errors">{{ error }}</p>{% endfor %}
+            </div>
+        {% endfor %}
+        <div class="filter-bar__actions">
+            <button class="btn btn--secondary" type="submit">Apply filters</button>
+            {% include "includes/clear_filters.html" %}
+        </div>
+        <span class="htmx-indicator" role="status">Updating results…</span>
+    </form>
+    {% block results %}{% endblock %}
+    {% block related %}{% endblock %}
+</div>
+{% endblock %}

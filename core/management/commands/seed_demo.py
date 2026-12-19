@@ -1,0 +1,214 @@
+import random
+from datetime import datetime, time, timedelta
+from decimal import Decimal
+
+from django.core.management.base import BaseCommand
+from django.db import connection, transaction
+from django.utils import timezone
+
+from billing.models import Bill, BillLine, Loan, LoanPayment, Payment, SubsidyClaim
+from bookings.models import Assignment, Booking, BookingGroup, RainfallReading
+from core.models import District, Farmer, Machine, MachineType, Operator, Village
+from notifications.models import NotificationLog
+from operations.models import Breakdown, DieselFill, Job, ServiceLog, SparePart, Tool, ToolCheckout
+
+
+LEGACY_DEMO_FARMER_PHONE = "9008100000"
+FARMERS = (
+    "Savitri Bai Patidar", "Ramesh Patel", "Mahendra Singh Chouhan", "Meera Parmar",
+    "Suresh Verma", "Kamla Bai Solanki", "Dinesh Damitkar", "Rekha Bai Pawar",
+    "Jagdish Gurjar", "Nirmala Bai Patidar", "Mohan Baghel", "Rajendra Paliwal",
+    "Sunita Sisodia", "Bhagwan Singh Rathore", "Kailash Malviya", "Geeta Yadav",
+    "Babulal Kushwah", "Anita Bai Choudhary", "Prakash Dhakad", "Shanti Bai Barod",
+    "Harish Mandloi", "Radheshyam Porwal", "Urmila Bai Bhilala", "Vijay Sengar", "Poonam Lodhi",
+)
+
+OPERATOR_NAMES = ("Ravi Solanki", "Gopal Chouhan", "Mohan Parmar", "Narayan Pawar")
+DEMO_PHONES = tuple(map(str, random.Random(42).sample(
+    range(6_000_000_000, 10_000_000_000), len(FARMERS) + len(OPERATOR_NAMES),
+)))
+
+
+class Command(BaseCommand):
+    help = "Populate KhetSaathi with demo rentals. --reset clears all business app data first."
+
+    def add_arguments(self, parser):
+        parser.add_argument("--reset", action="store_true", help="Delete all business app records, then seed fresh demo data.")
+
+    @transaction.atomic
+    def handle(self, *args, **options):
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT pg_advisory_xact_lock(hashtext('khetsaathi.seed_demo'))")
+        if options["reset"]:
+            for model in (
+                NotificationLog, LoanPayment, Loan, SubsidyClaim, Payment, BillLine, Bill,
+                DieselFill, Job, Assignment, ServiceLog, Breakdown, SparePart, ToolCheckout, Tool,
+                Booking, BookingGroup, RainfallReading, Operator, Machine, MachineType, Farmer, Village, District,
+            ):
+                model.objects.all().delete()
+        elif Farmer.objects.filter(phone__in=(DEMO_PHONES[0], LEGACY_DEMO_FARMER_PHONE)).exists():
+            self.stdout.write("Demo data already exists.")
+            return
+
+        today = timezone.localdate()
+        villages, farmers, group = seed_farmers()
+        machines, operators = seed_fleet()
+        jobs = seed_bookings(today, farmers, group, machines, operators)
+        seed_bills(today, jobs)
+        seed_logs(today, villages, farmers, machines, jobs)
+        self.stdout.write(self.style.SUCCESS("Demo data ready: 25 farmers, 8 machines, 30 bookings and 12 bills."))
+
+
+def seed_farmers():
+    indore, _ = District.objects.get_or_create(name="Indore", defaults={"bigha_to_acre": Decimal("0.6198")})
+    dewas, _ = District.objects.get_or_create(name="Dewas", defaults={"bigha_to_acre": Decimal("0.6250")})
+    villages = [
+        Village.objects.get_or_create(name=name, district=district, defaults={"lat": lat, "lng": lng})[0]
+        for name, district, lat, lng in [
+            ("Simrol", indore, "22.5189", "75.9237"),
+            ("Tillore Khurd", indore, "22.6107", "75.9380"),
+            ("Dudhiya", indore, "22.6802", "75.9485"),
+            ("Barotha", dewas, "22.9272", "76.1754"),
+            ("Kampel", indore, "22.6100", "76.0590"),
+            ("Hasalpur", indore, "22.4992", "75.6844"),
+        ]
+    ]
+    farmers = [
+        Farmer.objects.create(
+            name=name, phone=DEMO_PHONES[index], village=villages[index % 6],
+            is_sarpanch=index in (0, 3), telegram_chat_id=800830000 + index if index % 3 == 0 else None,
+            preferred_language=Farmer.Language.ENGLISH if index in (7, 16) else Farmer.Language.HINDI,
+        )
+        for index, name in enumerate(FARMERS)
+    ]
+    group = BookingGroup.objects.create(sarpanch=farmers[0], village=villages[0], notes="Simrol sowing group")
+    return villages, farmers, group
+
+
+def seed_fleet():
+    kinds = [
+        MachineType.objects.get_or_create(code=code, defaults={
+            "name": name, "billing_unit": unit, "rate": rate, "needs_rain_to_open": rain,
+        })[0]
+        for code, name, unit, rate, rain in [
+            ("tractor", "Tractor + Rotavator", MachineType.BillingUnit.HOUR, 1000, False),
+            ("seed-drill", "Seed drill", MachineType.BillingUnit.ACRE, 900, True),
+            ("combine", "Combine", MachineType.BillingUnit.ACRE, 2000, False),
+            ("straw-reaper", "Straw reaper", MachineType.BillingUnit.ACRE, 1200, False),
+        ]
+    ]
+    machines = [
+        Machine.objects.create(
+            name=name, machine_type=kinds[kind], engine_hours=hours, last_service_engine_hours=last,
+            status=status, registration_no=f"MP 09 ZA {4210 + index}",
+        )
+        for index, (name, kind, hours, last, status) in enumerate([
+            ("Tractor 1", 0, 1285, 1150, Machine.Status.AVAILABLE),
+            ("Seed drill 1", 1, 843, 610, Machine.Status.AVAILABLE),
+            ("Combine 1", 2, 1210, 1070, Machine.Status.AVAILABLE),
+            ("Straw reaper 1", 3, 634, 530, Machine.Status.AVAILABLE),
+            ("Tractor 2", 0, 1582, 1300, Machine.Status.AVAILABLE),
+            ("Tractor 3", 0, 995, 905, Machine.Status.BROKEN),
+            ("Seed drill 2", 1, 492, 350, Machine.Status.IN_SERVICE),
+            ("Combine 2", 2, 990, 850, Machine.Status.AVAILABLE),
+        ])
+    ]
+    operators = []
+    for index, name in enumerate(OPERATOR_NAMES):
+        operator = Operator.objects.create(name=name, phone=DEMO_PHONES[len(FARMERS) + index], hourly_pay=240 + index * 20)
+        operator.can_operate.add(kinds[index], kinds[(index + 1) % len(kinds)])
+        operators.append(operator)
+    return machines, operators
+
+
+def seed_bookings(today, farmers, group, machines, operators):
+    jobs = []
+    for index in range(30):
+        farmer = farmers[index % 25]
+        kind = index % 4
+        machine = machines[kind]
+        if index < 12:
+            day = today - timedelta(days=7 - index // 2)
+            status = Booking.Status.COMPLETED
+        else:
+            day = today + timedelta(days=(index - 12) % 8)
+            status = (
+                Booking.Status.IN_PROGRESS, Booking.Status.SCHEDULED, Booking.Status.REQUESTED,
+                Booking.Status.QUEUED, Booking.Status.CANCELLED, Booking.Status.SCHEDULED,
+            )[(index - 12) % 6]
+            if status == Booking.Status.IN_PROGRESS and day != today:
+                status = Booking.Status.SCHEDULED
+        booking = Booking.objects.create(
+            farmer=farmer, village=farmer.village, machine_type=machine.machine_type,
+            preferred_from=day, preferred_to=day + timedelta(days=2),
+            area_value=Decimal("4.50") + index % 10,
+            area_unit=Booking.AreaUnit.BIGHA if index % 3 == 0 else Booking.AreaUnit.ACRE,
+            group=group if farmer.village_id == group.village_id and index % 2 == 0 else None,
+            source=Booking.Source.values[index % len(Booking.Source.values)], status=status,
+            notes="Call before leaving for the field." if index % 5 == 0 else "",
+        )
+        if status in (Booking.Status.REQUESTED, Booking.Status.QUEUED, Booking.Status.CANCELLED):
+            continue
+        start = datetime.combine(day, time(9 if index < 20 else 14), tzinfo=timezone.get_default_timezone())
+        end = start + timedelta(hours=2)
+        assignment = Assignment.objects.create(
+            booking=booking, machine=machine, operator=operators[kind], slot=(start, end), travel_minutes=15 + 5 * kind,
+        )
+        if status == Booking.Status.COMPLETED:
+            reading = Decimal(machine.engine_hours - 45 + index * 2)
+            jobs.append(Job.objects.create(
+                assignment=assignment, started_at=start, ended_at=end,
+                start_hour_meter=reading, end_hour_meter=reading + 2, acres_covered=booking.area_acres,
+                farmer_confirmation=Job.FarmerConfirmation.CONFIRMED, confirmed_at=end,
+            ))
+    return jobs
+
+
+def seed_bills(today, jobs):
+    for index, job in enumerate(jobs):
+        booking = job.assignment.booking
+        status = (Bill.Status.ISSUED, Bill.Status.PARTLY_PAID, Bill.Status.PAID, Bill.Status.ISSUED)[index % 4]
+        bill = Bill.objects.create(
+            farmer=booking.farmer, issued_on=timezone.localtime(job.ended_at).date(),
+            due_date=today + timedelta(days=-1 - index % 3 if index % 2 == 0 else 3 + index % 6),
+            status=status,
+        )
+        hourly = booking.machine_type.billing_unit == MachineType.BillingUnit.HOUR
+        line = BillLine.objects.create(
+            bill=bill, job=job, description=f"{booking.machine_type} hire",
+            quantity=job.hours_worked if hourly else job.acres_covered,
+            unit=BillLine.Unit.HOUR if hourly else BillLine.Unit.ACRE, rate=booking.machine_type.rate,
+        )
+        if status in (Bill.Status.PAID, Bill.Status.PARTLY_PAID):
+            Payment.objects.create(
+                bill=bill, amount=line.amount if status == Bill.Status.PAID else line.amount / 2,
+                method=Payment.Method.UPI if index % 2 else Payment.Method.CASH,
+                paid_at=job.ended_at + timedelta(hours=1), reference=f"DEMO-{index + 1:03}",
+            )
+
+
+def seed_logs(today, villages, farmers, machines, jobs):
+    for index, machine in enumerate(machines):
+        ServiceLog.objects.create(
+            machine=machine, done_on=today - timedelta(days=15 + index),
+            engine_hours_at_service=machine.last_service_engine_hours,
+            cost=2400 + index * 300, notes="Changed engine oil and checked the filters.",
+        )
+    Breakdown.objects.create(machine=machines[5], description="Hydraulic hose leaking near the rear lift.")
+    for job in jobs[:8]:
+        DieselFill.objects.create(
+            machine=job.assignment.machine, job=job, litres=18, cost=1620, filled_at=job.started_at,
+        )
+    sprayer = Tool.objects.create(name="Battery sprayer", kind=Tool.Kind.SPRAYER, status=Tool.Status.CHECKED_OUT)
+    Tool.objects.create(name="Water pump", kind=Tool.Kind.PUMP)
+    Tool.objects.create(name="Hand sprayer", kind=Tool.Kind.SPRAYER)
+    ToolCheckout.objects.create(
+        tool=sprayer, farmer=farmers[1], checked_out_at=timezone.now() - timedelta(days=5),
+        due_back=today - timedelta(days=3), deposit_collected=1000, condition_out="Tank and hose checked.",
+    )
+    for index, village in enumerate(villages):
+        for day in range(14):
+            RainfallReading.objects.get_or_create(
+                village=village, date=today - timedelta(days=day),
+                defaults={"mm": Decimal((index * 3 + day * 7) % 23), "source": RainfallReading.Source.SIMULATED},
+            )

@@ -1,0 +1,28 @@
+{% load ks %}
+<section id="results" class="panel" aria-label="Bill results" aria-live="polite">
+    {% if page.object_list %}
+        <table class="data-table">
+            <caption>Bills</caption>
+            <thead><tr>
+                <th scope="col">Bill number</th><th scope="col">Farmer</th><th scope="col">Issued</th><th scope="col">Due</th>
+                <th scope="col" class="data-table__number">Total</th><th scope="col" class="data-table__number">Paid</th>
+                <th scope="col" class="data-table__number">Balance</th><th scope="col">Status</th>
+            </tr></thead>
+            <tbody>
+                {% for bill in page %}
+                    <tr>
+                        <td data-label="Bill number"><a href="{% url 'billing:detail' bill.pk %}">{{ bill }}</a></td>
+                        <td data-label="Farmer">{{ bill.farmer }}<span class="panel__secondary">{{ bill.farmer.village.name }}</span></td>
+                        <td data-label="Issued">{{ bill.issued_on|date:"j M Y" }}</td>
+                        <td data-label="Due">{{ bill.due_date|date:"j M Y" }}{% if bill.overdue %}<span class="panel__secondary data-table__overdue">Overdue</span>{% endif %}</td>
+                        <td data-label="Total" class="data-table__number">{{ bill.total_amount|inr }}</td>
+                        <td data-label="Paid" class="data-table__number">{{ bill.paid_amount|inr }}</td>
+                        <td data-label="Balance" class="data-table__number"><strong>{{ bill.outstanding|inr }}</strong></td>
+                        <td data-label="Status">{% include "includes/bill_status.html" %}</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% include "includes/pagination.html" %}
+    {% else %}{% include "includes/empty_results.html" %}{% endif %}
+</section>

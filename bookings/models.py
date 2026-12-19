@@ -100,9 +100,13 @@ class Booking(models.Model):
             force_insert=force_insert, force_update=force_update, using=using, update_fields=update_fields,
         )
 
+    @property
+    def active_assignment(self):
+        return self.assignments.filter(is_active=True).first()
+
 
 class Assignment(models.Model):
-    booking = models.OneToOneField(Booking, on_delete=models.PROTECT)
+    booking = models.ForeignKey(Booking, on_delete=models.PROTECT, related_name="assignments")
     machine = models.ForeignKey("core.Machine", on_delete=models.PROTECT)
     operator = models.ForeignKey("core.Operator", on_delete=models.PROTECT)
     slot = DateTimeRangeField()
@@ -113,6 +117,10 @@ class Assignment(models.Model):
     class Meta:
         ordering = ("slot", "pk")
         constraints = [
+            models.UniqueConstraint(
+                fields=["booking"], condition=models.Q(is_active=True),
+                name="one_active_assignment_per_booking",
+            ),
             ExclusionConstraint(
                 name="no_machine_double_booking",
                 expressions=[("machine", RangeOperators.EQUAL), ("slot", RangeOperators.OVERLAPS)],

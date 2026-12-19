@@ -1,0 +1,113 @@
+import json
+from decimal import Decimal, ROUND_HALF_UP
+
+from django import forms
+from django.db.backends.postgresql.psycopg_any import DateTimeTZRange
+from django.db.models import F
+from django.urls import reverse
+
+from core.models import Machine, MachineType, Operator, Village
+from .models import Assignment, Booking
+
+
+class BookingFilters(forms.Form):
+    q = forms.CharField(label="Search", required=False, widget=forms.TextInput(attrs={"type": "search", "placeholder": "Name or phone"}))
+    status = forms.ChoiceField(choices=[("", "Open (default)"), ("all", "All statuses"), *Booking.Status.choices], required=False)
+    machine_type = forms.ModelChoiceField(queryset=MachineType.objects.all(), empty_label="All types", required=False)
+    village = forms.ModelChoiceField(queryset=Village.objects.all(), empty_label="All villages", required=False)
+    date_from = forms.DateField(label="From date", required=False, widget=forms.DateInput(attrs={"type": "date"}))
+    date_to = forms.DateField(label="To date", required=False, widget=forms.DateInput(attrs={"type": "date"}))
+
+
+class BookingForm(forms.ModelForm):
+    farmer_search = forms.CharField(label="Find a farmer", required=False, help_text="Type a name or phone number to narrow the farmer list.")
+
+    area_unit = forms.ChoiceField(
+        label="Area unit", choices=Booking.AreaUnit.choices, widget=forms.RadioSelect,
+    )
+
+    class Meta:
+        model = Booking
+        fields = ["farmer_search", "farmer", "machine_type", "village", "area_value", "area_unit",
+                  "preferred_from", "preferred_to", "source", "group", "notes"]
+        labels = {"group": "Booking group", "area_value": "Field area"}
+        widgets = {
+            "preferred_from": forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"}),
+            "preferred_to": forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"}),
+            "notes": forms.Textarea(attrs={"rows": 3}),
+        }
+
+    def __init__(self, *args, locked_type=False, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance._state.adding and self.initial.get("area_unit") in (None, ""):
+            self.initial["area_unit"] = Booking.AreaUnit.ACRE
+        self.fields["farmer_search"].widget.attrs.update({
+            "type": "search", "hx-get": reverse("bookings:farmer-options"),
+            "hx-trigger": "input changed delay:300ms", "hx-include": "#id_farmer",
+            "hx-target": "#id_farmer", "hx-sync": "this:replace",
+        })
+        self.fields["machine_type"].disabled = locked_type
+        if locked_type:
+            self.fields["machine_type"].help_text = "Re-plan the current assignment before changing the machine type."
+        attrs = {
+            "hx-get": reverse("bookings:acres-preview"),
+            "hx-include": "#id_area_value, #id_village, [name=area_unit], #id_machine_type",
+            "hx-target": "#booking-preview", "hx-sync": "closest form:replace",
+        }
+        if locked_type:
+            attrs["hx-vals"] = json.dumps({"machine_type": self.instance.machine_type_id})
+        for name in ("area_value", "village", "area_unit", "machine_type"):
+            widget = self.fields[name].widget
+            widget.attrs.update(attrs, **{"hx-trigger": "input changed delay:300ms" if name == "area_value" else "change"})
+
+    def clean(self):
+        data = super().clean()
+        if all(name in data for name in ("area_value", "area_unit", "village")):
+            acres = calculate_acres(data)
+            if acres >= Decimal("1000000"):
+                self.add_error("area_value", "Enter a smaller field area.")
+        return data
+
+
+class AcresPreview(forms.Form):
+    area_value = forms.DecimalField(max_digits=8, decimal_places=2, min_value=Decimal("0.01"), required=False)
+    area_unit = forms.ChoiceField(choices=Booking.AreaUnit.choices, required=False)
+    village = forms.ModelChoiceField(queryset=Village.objects.select_related("district"), required=False)
+    machine_type = forms.ModelChoiceField(queryset=MachineType.objects.all(), required=False)
+
+
+def calculate_acres(data):
+    area = data["area_value"]
+    if data["area_unit"] == Booking.AreaUnit.BIGHA:
+        area *= data["village"].district.bigha_to_acre
+    return area.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
+class AssignmentForm(forms.ModelForm):
+    start = forms.DateTimeField(label="Start date and time", widget=forms.DateTimeInput(attrs={"type": "datetime-local"}))
+    end = forms.DateTimeField(label="End date and time", widget=forms.DateTimeInput(attrs={"type": "datetime-local"}))
+
+    class Meta:
+        model = Assignment
+        fields = ["machine", "operator", "start", "end", "travel_minutes"]
+        help_texts = {
+            "machine": "Only ready machines of this type are listed. Machines that are broken, in service, retired or overdue for service are left out.",
+            "operator": "Only active operators who can operate this type are listed.",
+        }
+
+    def __init__(self, *args, booking, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["machine"].queryset = Machine.objects.filter(
+            machine_type=booking.machine_type, status=Machine.Status.AVAILABLE,
+            engine_hours__lt=F("last_service_engine_hours") + F("machine_type__service_interval_hours"),
+        )
+        self.fields["operator"].queryset = Operator.objects.filter(is_active=True, can_operate=booking.machine_type)
+
+    def clean(self):
+        data = super().clean()
+        if data.get("start") and data.get("end"):
+            if data["end"] <= data["start"]:
+                self.add_error("end", "Choose an end time after the start time.")
+            else:
+                self.instance.slot = DateTimeTZRange(data["start"], data["end"])
+        return data

@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% load ks %}
+{% block title %}{{ bill }} · KhetSaathi{% endblock %}
+{% block content %}
+<div class="page-stack">
+    {% if form %}{% include "includes/page_header.html" with heading=bill.number introduction="Review the charges and payments for this bill." action_url="#payment" action_label="Record payment" %}
+    {% else %}{% include "includes/page_header.html" with heading=bill.number introduction="Review the charges and payments for this bill." %}{% endif %}
+    <section class="panel">
+        <h2 class="panel__title">Bill summary</h2>
+        <dl class="detail-grid">
+            <div><dt>Farmer</dt><dd><a href="{% url 'core:farmer-detail' bill.farmer_id %}">{{ bill.farmer }}</a> · {{ bill.farmer.village.name }}</dd></div>
+            <div><dt>Status</dt><dd>{% include "includes/bill_status.html" %}</dd></div>
+            <div><dt>Issued</dt><dd>{{ bill.issued_on|date:"j M Y" }}</dd></div>
+            <div><dt>Due</dt><dd>{{ bill.due_date|date:"j M Y" }} {% if overdue %}<span class="pill pill--overdue">Overdue</span>{% endif %}</dd></div>
+        </dl>
+        <dl class="detail-grid detail-grid--totals num">
+            <div><dt>Total</dt><dd>{{ bill.total_amount|inr }}</dd></div>
+            <div><dt>Paid</dt><dd>{{ bill.paid_amount|inr }}</dd></div>
+            <div><dt>Balance</dt><dd><strong>{{ bill.outstanding|inr }}</strong></dd></div>
+        </dl>
+    </section>
+    <section class="panel">
+        <table class="data-table">
+            <caption>Bill lines</caption>
+            <thead><tr><th scope="col">Description</th><th scope="col" class="data-table__number">Quantity</th><th scope="col" class="data-table__number">Rate</th><th scope="col" class="data-table__number">Amount</th></tr></thead>
+            <tbody>
+                {% for line in lines %}
+                    <tr>
+                        <td data-label="Description">{% if line.job %}<a href="{% url 'bookings:detail' line.job.assignment.booking_id %}">{{ line.description }}</a>{% else %}{{ line.description }}{% endif %}</td>
+                        <td data-label="Quantity" class="data-table__number">{{ line.quantity|floatformat:"-2" }} {{ line.get_unit_display }}</td>
+                        <td data-label="Rate" class="data-table__number">{{ line.rate|inr }}</td>
+                        <td data-label="Amount" class="data-table__number">{{ line.amount|inr }}</td>
+                    </tr>
+                {% empty %}<tr><td colspan="4">No charges recorded yet.</td></tr>{% endfor %}
+            </tbody>
+        </table>
+    </section>
+    <section class="panel">
+        {% if payments %}
+            <table class="data-table">
+                <caption>Payments</caption>
+                <thead><tr><th scope="col">Date</th><th scope="col">Method</th><th scope="col">Reference</th><th scope="col" class="data-table__number">Amount</th></tr></thead>
+                <tbody>
+                    {% for payment in payments %}
+                        <tr>
+                            <td data-label="Date">{{ payment.paid_at|date:"j M Y, g:i A" }}</td>
+                            <td data-label="Method">{{ payment.get_method_display }}</td>
+                            <td data-label="Reference">{{ payment.reference|default:"—" }}</td>
+                            <td data-label="Amount" class="data-table__number">{{ payment.amount|inr }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        {% else %}<h2 class="panel__title">Payments</h2><p>No payments recorded yet.</p>{% endif %}
+    </section>
+    {% if form %}
+        <section class="panel" id="payment">
+            <h2 class="panel__title">Record payment</h2>
+            <form method="post" action="#payment">
+                {% csrf_token %}
+                {% include "includes/fields.html" %}
+                {% include "includes/form_actions.html" with save_label="Save payment" %}
+            </form>
+        </section>
+    {% endif %}
+</div>
+{% endblock %}

@@ -46,7 +46,9 @@ MIDDLEWARE = [
 ]
 
 ROOT_URLCONF = "config.urls"
-LOGIN_URL = "admin:login"
+LOGIN_URL = "login"
+LOGIN_REDIRECT_URL = "home"
+LOGOUT_REDIRECT_URL = "login"
 
 TEMPLATES = [
     {

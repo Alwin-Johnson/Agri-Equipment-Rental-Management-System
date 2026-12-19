@@ -1,7 +1,10 @@
 from django.conf import settings
 from django.conf.urls.static import static
 from django.contrib import admin
-from django.urls import path
+from django.contrib.auth.views import LoginView, LogoutView
+from django.urls import include, path
+
+from config.page_views import StaffLoginForm
 
 from dashboard.views import home
 
@@ -13,6 +16,12 @@ admin.site.login_template = "admin/khetsaathi_login.html"
 
 urlpatterns = [
     path("", home, name="home"),
+    path("login/", LoginView.as_view(authentication_form=StaffLoginForm), name="login"),
+    path("logout/", LogoutView.as_view(), name="logout"),
+    path("bookings/", include("bookings.urls")),
+    path("money/", include("billing.urls")),
+    path("machines/", include("operations.urls")),
+    path("", include("core.urls")),
     path("admin/", admin.site.urls),
 ]
 

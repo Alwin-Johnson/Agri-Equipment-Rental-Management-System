@@ -240,6 +240,89 @@ button {
     overflow-wrap: anywhere;
 }
 
+.topbar__menu {
+    display: none;
+}
+
+@media (width < 1024px) {
+    .topbar {
+        position: relative;
+        z-index: 20;
+        flex-wrap: nowrap;
+        gap: var(--space-2);
+    }
+
+    .topbar__brand {
+        flex-direction: column;
+        flex-wrap: nowrap;
+        align-items: flex-start;
+        justify-content: center;
+        margin-inline-end: auto;
+    }
+
+    .topbar__name {
+        font-size: 1rem;
+    }
+
+    .topbar .topbar__booking {
+        margin-inline-start: 0;
+    }
+
+    .topbar__booking .btn {
+        padding-inline: var(--space-2);
+        font-size: var(--type-small);
+        white-space: nowrap;
+    }
+
+    .topbar__booking time,
+    .topbar__booking--duplicate,
+    .topbar__account {
+        display: none;
+    }
+
+    .topbar__menu {
+        position: relative;
+        display: block;
+        font-size: var(--type-small);
+    }
+
+    .topbar__menu summary {
+        gap: var(--space-1);
+        list-style: none;
+    }
+
+    .topbar__menu summary::-webkit-details-marker {
+        display: none;
+    }
+
+    .topbar__menu summary span {
+        max-inline-size: clamp(3rem, 16vw, 8rem);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .topbar__menu summary::after {
+        content: "";
+        inline-size: 0.4rem;
+        block-size: 0.4rem;
+        border-inline-end: 1px solid;
+        border-block-end: 1px solid;
+        transform: translateY(-2px) rotate(45deg);
+    }
+
+    .topbar__menu-items {
+        position: absolute;
+        inset-block-start: calc(100% + var(--space-1));
+        inset-inline-end: 0;
+        min-inline-size: max-content;
+        padding: var(--space-1);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-button);
+        background: var(--white);
+    }
+}
+
 .sidebar {
     display: none;
 }
@@ -306,7 +389,6 @@ button {
         white-space: nowrap;
     }
 
-    .topbar .topbar__records,
     .bottom-nav {
         display: none;
     }
@@ -356,6 +438,16 @@ button {
 
 .btn--primary:hover {
     background: rgb(47 107 58 / 90%);
+}
+
+.btn--secondary {
+    border: 1px solid var(--leaf);
+    background: var(--white);
+    text-decoration: none;
+}
+
+.btn--secondary:hover {
+    background: var(--leaf-light);
 }
 
 .btn--action {
@@ -696,5 +788,431 @@ button {
 
     .work-row .pill {
         justify-self: end;
+    }
+}
+
+/* 5. Forms and tables */
+
+/* Page structure and feedback */
+.page-stack {
+    display: grid;
+    gap: var(--space-4);
+}
+
+.page-stack .panel,
+.sign-in {
+    padding: var(--space-4);
+}
+
+.page-stack :is(.panel__title, .panel__note, .panel__actions, .money-summary, .village-dues) {
+    padding-inline: 0;
+}
+
+.page-stack .panel__title {
+    padding-block-start: 0;
+}
+
+.page-stack .panel__actions {
+    padding-block-end: 0;
+}
+
+.page-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3) var(--space-6);
+}
+
+.page-header p {
+    margin-block-start: var(--space-1);
+    color: var(--muted);
+}
+
+.detail-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 195px), 1fr));
+    gap: var(--space-3) var(--space-6);
+    margin: var(--space-3) 0 var(--space-4);
+}
+
+.detail-grid dt {
+    color: var(--muted);
+    font-size: var(--type-small);
+}
+
+.detail-grid dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.detail-grid--totals {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    margin-block-end: 0;
+    padding: var(--space-3);
+    border-radius: var(--radius-button);
+    background: var(--field);
+}
+
+.detail-grid--totals strong {
+    color: var(--leaf);
+}
+
+.related-list {
+    list-style: none;
+}
+
+.related-list > li {
+    padding-block: var(--space-2);
+    overflow-wrap: anywhere;
+}
+
+.related-list > li + li {
+    border-block-start: 1px solid var(--border);
+}
+
+.related-list > li > strong + span,
+.related-list > li > a + span {
+    margin-inline-start: var(--space-2);
+}
+
+.toast {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    margin-block-end: var(--space-4);
+    padding: var(--space-2) var(--space-4);
+    border-inline-start: 4px solid var(--leaf);
+    border-radius: var(--radius-button);
+    background: var(--leaf-light);
+}
+
+.btn--danger {
+    border: 1px solid var(--brick);
+    color: var(--brick);
+    background: var(--white);
+}
+
+/* Field controls and filters */
+.form-grid {
+    display: grid;
+    gap: var(--space-4);
+}
+
+.form-field {
+    min-inline-size: 0;
+}
+
+.form-field:has(textarea) {
+    grid-column: 1 / -1;
+}
+
+.form-field > label,
+.form-field legend {
+    display: block;
+    margin-block-end: var(--space-1);
+    font-weight: var(--weight-semibold);
+}
+
+.form-field fieldset {
+    min-inline-size: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.form-field :is(input, select, textarea) {
+    font: inherit;
+    color: var(--soil);
+    accent-color: var(--leaf);
+}
+
+.form-field :is(input:not([type="checkbox"], [type="radio"]), select, textarea) {
+    inline-size: 100%;
+    min-inline-size: 0;
+    min-block-size: 44px;
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--muted);
+    border-radius: var(--radius-button);
+    background: var(--white);
+}
+
+.form-field [aria-invalid="true"] {
+    border-color: var(--brick);
+}
+
+.form-field :disabled {
+    background: var(--field);
+    opacity: 1;
+}
+
+.form-field textarea {
+    display: block;
+    resize: vertical;
+}
+
+.form-field :is(input[type="radio"], input[type="checkbox"]) {
+    inline-size: 1.1rem;
+    block-size: 1.1rem;
+    margin: 0;
+}
+
+.form-field fieldset > div {
+    display: flex;
+    gap: var(--space-4);
+}
+
+.form-field fieldset label,
+.form-field:has(> input[type="checkbox"]) {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-block-size: 44px;
+}
+
+.form-field:has(> input[type="checkbox"]) > label {
+    margin: 0;
+    cursor: pointer;
+}
+
+.form-field__required,
+.form-field__hint {
+    color: var(--muted);
+    font-size: var(--type-small);
+    font-weight: 400;
+}
+
+.form-field__required {
+    margin-inline-start: var(--space-1);
+}
+
+.form-field__hint,
+.form-field__errors {
+    margin-block-start: var(--space-1);
+}
+
+.form-errors,
+.form-field__errors,
+.data-table__overdue {
+    color: var(--brick);
+}
+
+.form-errors {
+    margin-block-end: var(--space-4);
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--brick);
+    border-radius: var(--radius-button);
+}
+
+.form-errors ul {
+    padding-inline-start: var(--space-6);
+}
+
+.form-errors a {
+    color: inherit;
+}
+
+.form-actions,
+.pagination nav {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.form-actions {
+    margin-block-start: var(--space-4);
+}
+
+.filter-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: var(--space-3);
+}
+
+.filter-bar .form-field {
+    flex: 1 1 120px;
+    min-inline-size: 0;
+}
+
+.filter-bar .form-field > label {
+    white-space: nowrap;
+}
+
+.filter-bar__actions {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.filter-bar__actions > :empty {
+    display: none;
+}
+
+.filter-bar .htmx-indicator {
+    display: none;
+}
+
+.filter-bar.htmx-request .htmx-indicator {
+    display: inline;
+}
+
+.booking-preview:has(> p) {
+    margin-block-start: var(--space-4);
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-button);
+    background: var(--leaf-light);
+}
+
+.booking-preview__acres {
+    color: var(--leaf);
+    font-weight: var(--weight-heading);
+}
+
+.app--guest {
+    display: block;
+}
+
+.app--guest .content {
+    margin-inline: auto;
+}
+
+.sign-in {
+    max-inline-size: 440px;
+    margin: clamp(var(--space-4), 7vh, 90px) auto 0;
+}
+
+.sign-in .page-header {
+    margin-block-end: var(--space-6);
+}
+
+.sign-in .form-actions .btn {
+    inline-size: 100%;
+}
+
+@media (min-width: 720px) {
+    .form-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .sign-in .form-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+/* Responsive data tables */
+.data-table {
+    inline-size: 100%;
+    border-collapse: collapse;
+    text-align: start;
+}
+
+.data-table caption {
+    margin-block-end: var(--space-3);
+    text-align: start;
+    font-size: var(--type-heading);
+    font-weight: var(--weight-heading);
+}
+
+.data-table th,
+.data-table td {
+    padding: var(--space-2);
+    vertical-align: top;
+    text-align: start;
+    overflow-wrap: anywhere;
+}
+
+.data-table th {
+    background: var(--field);
+    font-size: var(--type-small);
+}
+
+.data-table tbody tr {
+    border-block-end: 1px solid var(--border);
+}
+
+.data-table td a {
+    display: inline;
+    margin: 0;
+    padding: 0;
+    line-height: inherit;
+}
+
+.related-list a,
+.detail-grid a {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 44px;
+}
+
+.data-table .data-table__number {
+    text-align: end;
+    font-variant-numeric: tabular-nums;
+}
+
+.data-table .machine-row__service {
+    min-inline-size: 125px;
+}
+
+.pagination {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin-block-start: var(--space-3);
+    color: var(--muted);
+}
+
+@media (max-width: 850px) {
+    .data-table,
+    .data-table caption,
+    .data-table tbody,
+    .data-table tr {
+        display: block;
+    }
+
+    .data-table thead {
+        position: absolute;
+        inline-size: 1px;
+        block-size: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+
+    .data-table tbody tr {
+        padding: var(--space-2) 0;
+    }
+
+    .data-table td {
+        display: block;
+        padding: var(--space-1) 0;
+    }
+
+    .data-table td[data-label] {
+        display: grid;
+        grid-template-columns: minmax(95px, 35%) minmax(0, 1fr);
+        align-items: center;
+        gap: 0 var(--space-2);
+    }
+
+    .data-table td[data-label]::before {
+        grid-row: 1 / span 2;
+        align-self: start;
+        content: attr(data-label);
+        color: var(--muted);
+        font-size: var(--type-small);
+    }
+
+    .data-table td[data-label] > * {
+        grid-column: 2;
+        justify-self: start;
+    }
+
+    .data-table .data-table__number {
+        text-align: start;
     }
 }

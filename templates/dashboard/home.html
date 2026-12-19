@@ -66,7 +66,7 @@
                 {% for assignment in assignments %}
                     {% with booking=assignment.booking %}
                         <li>
-                            <a href="{% url 'admin:bookings_booking_change' booking.pk %}" class="work-row">
+                            <a href="{% url 'bookings:detail' booking.pk %}" class="work-row">
                                 {% with slot=assignment.slot %}
                                     <span class="work-row__time num">{% if slot.lower or slot.upper %}<time datetime="{{ slot.lower|default:slot.upper|date:'c' }}">{{ slot|compact_time_range }}</time>{% else %}{{ slot|compact_time_range }}{% endif %}</span>
                                 {% endwith %}
@@ -92,7 +92,7 @@
         {% else %}
             <div class="panel__actions">
                 <p>No work booked for today.</p>
-                <a class="btn btn--primary" href="{% url 'admin:bookings_booking_add' %}">New booking</a>
+                <a class="btn btn--primary" href="{% url 'bookings:new' %}">New booking</a>
             </div>
         {% endif %}
     </section>
@@ -125,7 +125,7 @@
             {% else %}
                 <div class="panel__actions">
                     <p>No machines yet.</p>
-                    <a class="btn btn--primary" href="{% url 'admin:core_machine_add' %}">Add a machine</a>
+                    <a class="btn btn--primary" href="{% url 'core:machine-new' %}">Add a machine</a>
                 </div>
             {% endif %}
         </section>

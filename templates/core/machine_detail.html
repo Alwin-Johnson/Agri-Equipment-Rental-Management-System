@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% load ks %}
+{% block title %}{{ machine }} · KhetSaathi{% endblock %}
+{% block content %}
+<div class="page-stack">
+    {% url 'core:machine-edit' machine.pk as edit_url %}
+    {% include "includes/page_header.html" with heading=machine.name introduction="Review machine readiness, recent work and maintenance." action_url=edit_url action_label="Edit machine" %}
+    <section class="panel" id="service">
+        <h2 class="panel__title">Machine summary</h2>
+        <dl class="detail-grid">
+            <div><dt>Type</dt><dd>{{ machine.machine_type }}</dd></div>
+            <div><dt>Registration number</dt><dd>{{ machine.registration_no|default:"Not recorded" }}</dd></div>
+            <div><dt>Status</dt><dd><span class="pill {{ row.status_class }}">{{ row.status }}</span></dd></div>
+            <div><dt>Engine hours</dt><dd class="num">{{ machine.engine_hours|floatformat:"-2" }} h</dd></div>
+            <div><dt>Hours at last service</dt><dd class="num">{{ machine.last_service_engine_hours|floatformat:"-2" }} h</dd></div>
+            <div><dt>Service meter</dt><dd>{% include "core/service_meter.html" %}</dd></div>
+        </dl>
+        <div class="form-actions">
+            <a href="{% url 'operations:service' machine.pk %}" class="btn btn--primary">Record service</a>
+            <a href="{% url 'operations:breakdown' machine.pk %}" class="btn btn--action">Report breakdown</a>
+            {% if can_fix %}
+                <form method="post" action="{% url 'operations:mark-fixed' machine.pk %}">
+                    {% csrf_token %}<button class="btn btn--action" type="submit">Mark fixed</button>
+                </form>
+            {% endif %}
+        </div>
+    </section>
+    <section class="panel">
+        <h2 class="panel__title">Recent assignments</h2>
+        <ul class="related-list">
+            {% for assignment in assignments %}
+                <li><a href="{% url 'bookings:detail' assignment.booking_id %}">{{ assignment.booking.farmer }}</a>
+                    <span>{{ assignment.slot.lower|date:"j M Y"|default:"Open start" }} · {{ assignment.slot|compact_time_range }} · {{ assignment.operator }}{% if not assignment.is_active %} · Previous assignment{% endif %}</span></li>
+            {% empty %}<li>No assignments for this machine yet.</li>{% endfor %}
+        </ul>
+    </section>
+    <section class="panel">
+        <h2 class="panel__title">Service history</h2>
+        <ul class="related-list">
+            {% for log in services %}
+                <li><strong>{{ log.done_on|date:"j M Y" }}</strong><span class="num">{{ log.engine_hours_at_service|floatformat:"-2" }} h · {{ log.cost|inr }}</span>{% if log.notes %}<p>{{ log.notes }}</p>{% endif %}</li>
+            {% empty %}<li>No service recorded yet.</li>{% endfor %}
+        </ul>
+    </section>
+    <section class="panel" id="breakdowns">
+        <h2 class="panel__title">Breakdowns</h2>
+        <ul class="related-list">
+            {% for breakdown in breakdowns %}
+                <li><strong>{{ breakdown.description }}</strong><span>{{ breakdown.reported_at|date:"j M Y, g:i A" }} · {% if breakdown.resolved_at %}Fixed {{ breakdown.resolved_at|date:"j M Y" }}{% else %}<span class="pill pill--broken">Open</span>{% endif %}</span></li>
+            {% empty %}<li>No breakdowns reported.</li>{% endfor %}
+        </ul>
+    </section>
+    <section class="panel">
+        <h2 class="panel__title">Diesel fills</h2>
+        <ul class="related-list">
+            {% for fill in diesel %}
+                <li><strong>{{ fill.filled_at|date:"j M Y, g:i A" }}</strong><span class="num">{{ fill.litres|floatformat:"-2" }} L · {{ fill.cost|inr }}</span></li>
+            {% empty %}<li>No diesel fills recorded yet.</li>{% endfor %}
+        </ul>
+    </section>
+</div>
+{% endblock %}

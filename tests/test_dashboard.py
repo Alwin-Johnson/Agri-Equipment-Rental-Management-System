@@ -29,7 +29,7 @@ def test_today_requires_login(client, django_user_model, db):
     user = django_user_model.objects.create_superuser(username="owner", password="test-password")
     response = client.get("/")
     assert response.status_code == 302
-    assert response.url == f"{reverse('admin:login')}?next=/"
+    assert response.url == f"{reverse('login')}?next=/"
     login = client.get(response.url)
     assert "Sign in to KhetSaathi" in login.content.decode()
     signed_in = client.post(response.url, {
@@ -105,11 +105,11 @@ def test_busy_today(staff_client, farmer, machine_type):
     assert "₹18,400 overdue from 1 farmer." in html
     assert "7:00 – 10:00 AM" in html
     assert farmer.name in html
-    assert reverse("admin:bookings_booking_change", args=[booking.pk]) in html
+    assert reverse("bookings:detail", args=[booking.pk]) in html
     assert escape(response.context["money"]["overdue_url"]) in html
     bills = staff_client.get(response.context["money"]["overdue_url"])
     assert bills.status_code == 200
-    assert bills.context["cl"].result_count == 1
+    assert bills.context["page"].paginator.count == 1
 
 
 def test_available_machine_overdue_for_service_shows_overdue_status(staff_client, farmer, machine_type):

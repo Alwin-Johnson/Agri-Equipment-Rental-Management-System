@@ -20,6 +20,12 @@ uv run python manage.py runserver
 
 PostgreSQL listens on port 5433. The dashboard is at `/` and Django admin is at `/admin/`. Run the test suite with `uv run pytest -q` while PostgreSQL is running.
 
+## Pages
+
+Staff sign in at `/login/`. Today is at `/`, with Bookings at `/bookings/`, Machines at `/machines/`, Farmers at `/farmers/` and Money at `/money/`. The **All records** link opens Django admin for configuration such as machine types, villages and operators.
+
+Run `uv run python manage.py seed_demo` to populate demo records. Running it again skips existing demo data. Use `--reset` only on a demo database. It deletes all business records in the app tables and reseeds them. User accounts and groups are preserved.
+
 ## Apps and ownership
 
 | App | Owner | Purpose |
@@ -150,7 +156,7 @@ erDiagram
     }
     Assignment {
         bigint id PK
-        bigint booking_id FK, UK
+        bigint booking_id FK
         bigint machine_id FK
         bigint operator_id FK
         tstzrange slot
@@ -320,7 +326,7 @@ erDiagram
     MachineType ||--o{ Booking : "requested as"
     Village ||--o{ Booking : "located in"
     BookingGroup |o--o{ Booking : "groups"
-    Booking ||--o| Assignment : "is assigned as"
+    Booking ||--o{ Assignment : "is assigned as"
     Machine ||--o{ Assignment : "runs"
     Operator ||--o{ Assignment : "works"
     Village ||--o{ RainfallReading : "records"
@@ -346,13 +352,15 @@ erDiagram
 
 ### Key constraints
 
+- `one_active_assignment_per_booking` allows a booking to retain assignment history with at most one active assignment.
+
 - `Assignment` has two exclusion constraints, both with `condition is_active = true` and a GiST index. They need the `btree_gist` extension, created by `bookings/migrations/0001_initial.py`:
   - `no_machine_double_booking` blocks two active assignments for the same `machine` whose `slot` ranges overlap.
   - `no_operator_double_booking` blocks two active assignments for the same `operator` whose `slot` ranges overlap.
 - Unique constraints:
   - `District.name`, `MachineType.code`, `SparePart.name` and `Bill.number` are unique on their own.
   - `Farmer.phone`, `Farmer.telegram_chat_id`, `Operator.phone` and `Operator.telegram_chat_id` are unique on their own.
-  - `Operator.user` and `Assignment.booking` are one-to-one, so each value is unique.
+  - `Operator.user` is one-to-one.
   - `Village` has `(name, district)` unique (`unique_village_in_district`).
   - `RainfallReading` has `(village, date)` unique (`unique_rainfall_per_village_date`).
 - Derived fields are filled in `save()`:
