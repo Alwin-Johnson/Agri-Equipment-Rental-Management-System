@@ -6,6 +6,17 @@ from .machine_status import MACHINE_STATUSES
 from .models import Farmer, Machine, MachineType, Village
 
 
+def clean_indian_phone(raw_phone, model_class, instance_pk, duplicate_message):
+    """Normalize an Indian 10-digit mobile number and verify uniqueness."""
+    phone = re.sub(r"\s+", "", raw_phone).removeprefix("+91")
+    if not re.fullmatch(r"[6-9][0-9]{9}", phone):
+        raise forms.ValidationError("Enter a valid 10-digit Indian mobile number.")
+    variants = (phone, f"+91{phone}")
+    if model_class.objects.filter(phone__in=variants).exclude(pk=instance_pk).exists():
+        raise forms.ValidationError(duplicate_message)
+    return phone
+
+
 class MachineFilters(forms.Form):
     machine_type = forms.ModelChoiceField(queryset=MachineType.objects.all(), empty_label="All types", required=False)
     status = forms.ChoiceField(choices=[("", "All statuses"), *((status, status) for status, _ in MACHINE_STATUSES)], required=False)
@@ -41,10 +52,6 @@ class FarmerForm(forms.ModelForm):
         labels = {"is_sarpanch": "Sarpanch"}
 
     def clean_phone(self):
-        phone = re.sub(r"\s+", "", self.cleaned_data["phone"]).removeprefix("+91")
-        if not re.fullmatch(r"[6-9][0-9]{9}", phone):
-            raise forms.ValidationError("Enter a valid 10-digit Indian mobile number.")
-        variants = (phone, f"+91{phone}")
-        if Farmer.objects.filter(phone__in=variants).exclude(pk=self.instance.pk).exists():
-            raise forms.ValidationError("A farmer already uses this phone number.")
-        return phone
+        return clean_indian_phone(
+            self.cleaned_data["phone"], Farmer, self.instance.pk, "A farmer already uses this phone number.",
+        )

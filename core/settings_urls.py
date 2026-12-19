@@ -1,0 +1,23 @@
+from django.urls import path
+
+from . import settings_views
+
+app_name = "settings"
+
+urlpatterns = [
+    path("", settings_views.settings_home, name="home"),
+    path("machine-types/", settings_views.machine_types, name="machine-types"),
+    path("machine-types/new/", settings_views.machine_type_edit, name="machine-type-new"),
+    path("machine-types/<int:pk>/edit/", settings_views.machine_type_edit, name="machine-type-edit"),
+    path("places/", settings_views.places, name="places"),
+    path("places/districts/new/", settings_views.district_edit, name="district-new"),
+    path("places/districts/<int:pk>/edit/", settings_views.district_edit, name="district-edit"),
+    path("places/villages/new/", settings_views.village_edit, name="village-new"),
+    path("places/villages/<int:pk>/edit/", settings_views.village_edit, name="village-edit"),
+    path("operators/", settings_views.operators, name="operators"),
+    path("operators/new/", settings_views.operator_edit, name="operator-new"),
+    path("operators/<int:pk>/edit/", settings_views.operator_edit, name="operator-edit"),
+    path("staff/", settings_views.staff_list, name="staff"),
+    path("staff/new/", settings_views.staff_create, name="staff-new"),
+    path("staff/<int:pk>/edit/", settings_views.staff_edit, name="staff-edit"),
+]

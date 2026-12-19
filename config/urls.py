@@ -9,7 +9,7 @@ from core.roles import all_records_allowed
 
 from dashboard.views import business, home
 
-admin.site.site_header = "Dharti Agri Rentals · KhetSaathi"
+admin.site.site_header = "Dharti Agri Rentals"
 admin.site.site_title = "KhetSaathi"
 admin.site.index_title = "All records"
 admin.site.site_url = "/"
@@ -25,6 +25,7 @@ urlpatterns = [
     path("schedule/", include("bookings.schedule_urls")),
     path("money/", include("billing.urls")),
     path("machines/", include("operations.urls")),
+    path("settings/", include("core.settings_urls")),
     path("", include("core.urls")),
     path("admin/", admin.site.urls),
 ]

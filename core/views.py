@@ -12,7 +12,7 @@ from django.views.decorators.http import require_http_methods, require_POST, req
 from billing.models import Bill
 from billing.queries import UNPAID, with_balances
 from config.page_views import list_page
-from core.roles import staff_required
+from core.roles import is_owner, staff_required
 from notifications.messages import normalize_phone, whatsapp_url
 from notifications.models import NotificationLog
 from notifications.presentation import HANDOFF_PREFIX
@@ -49,12 +49,17 @@ def machine_edit(request, pk=None):
         messages.success(request, f"Machine saved for {machine}.")
         return redirect("core:machine-detail", pk=machine.pk)
     has_types = MachineType.objects.exists()
+    owner_user = is_owner(request.user)
     return render(request, "includes/edit_page.html", {
         "form": form, "heading": "Edit machine" if pk else "Add a machine",
         "introduction": "Enter the machine details and current meter reading.", "save_label": "Save machine",
         "cancel_url": reverse("core:machine-detail", args=[pk]) if pk else reverse("core:machines"),
-        "unavailable": "" if has_types else "Add a machine type in All records before adding a machine.",
-        "setup_url": reverse("admin:core_machinetype_add"), "setup_label": "Add a machine type in All records",
+        "unavailable": "" if has_types else (
+            "Add a machine type in Settings before adding a machine." if owner_user
+            else "Ask the owner to add a machine type in Settings before adding a machine."
+        ),
+        "setup_url": reverse("settings:machine-type-new") if owner_user else "",
+        "setup_label": "Add a machine type in Settings" if owner_user else "",
     })
 
 

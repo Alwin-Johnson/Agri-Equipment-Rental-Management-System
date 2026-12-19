@@ -7,7 +7,10 @@
 {% endblock %}
 
 {% block branding %}
-<div id="site-name"><a href="{% url 'admin:index' %}">{{ site_header }}</a></div>
+<div id="site-name"><a href="{% url 'admin:index' %}"><span>{{ site_header }}</span> <span class="admin-brand__subtitle">KhetSaathi</span></a></div>
+{% if has_permission %}
+<a href="{% url 'home' %}" class="admin-back-link">Back to KhetSaathi</a>
+{% endif %}
 {% if user.is_anonymous %}{% include "admin/color_theme_toggle.html" %}{% endif %}
 {% endblock %}
 {% block nav-global %}{% endblock %}

@@ -51,7 +51,8 @@ def test_owner_and_admin_access_and_navigation(client, login_user):
     response = client.get("/business/")
     assert response.status_code == 200
     assert b'href="/business/"' in response.content
-    assert b"All records" in response.content
+    assert b"Settings" in response.content
+    assert b"All records" not in response.content
     assert b"Dharti Office" in response.content
     assert b">Owner</span>" in response.content
 
@@ -61,6 +62,7 @@ def test_owner_and_admin_access_and_navigation(client, login_user):
     response = client.get("/")
     assert response.status_code == 200
     assert b'href="/business/"' not in response.content
+    assert b"Settings" not in response.content
     assert b"All records" not in response.content
     assert b">Admin</span>" in response.content
 

@@ -1,0 +1,37 @@
+{% load ks %}
+<section id="results" class="panel" aria-label="Operator results" aria-live="polite">
+    {% if page.object_list %}
+        <table class="data-table">
+            <caption>Operators</caption>
+            <thead>
+                <tr>
+                    <th scope="col">Name</th>
+                    <th scope="col">Phone</th>
+                    <th scope="col">Can operate</th>
+                    <th scope="col" class="data-table__number">Hourly pay</th>
+                    <th scope="col">Telegram linked</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for operator in page %}
+                    <tr>
+                        <td data-label="Name"><a href="{% url 'settings:operator-edit' operator.pk %}">{{ operator.name }}</a></td>
+                        <td data-label="Phone"><a class="num" href="tel:{{ operator.phone }}">{{ operator.phone }}</a></td>
+                        <td data-label="Can operate">{% for machine_type in operator.can_operate.all %}{{ machine_type.name }}{% if not forloop.last %}, {% endif %}{% empty %}None{% endfor %}</td>
+                        <td data-label="Hourly pay" class="data-table__number">{{ operator.hourly_pay|inr }}</td>
+                        <td data-label="Telegram linked">{{ operator.telegram_chat_id|yesno:"Yes,No" }}</td>
+                        <td data-label="Status">
+                            <span class="status{% if operator.is_active %} status--leaf{% endif %}">
+                                {% if operator.is_active %}Active{% else %}Inactive{% endif %}
+                            </span>
+                        </td>
+                        <td data-label="Action"><a class="btn btn--action" href="{% url 'settings:operator-edit' operator.pk %}">Edit</a></td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% include "includes/pagination.html" %}
+    {% else %}{% include "includes/empty_results.html" %}{% endif %}
+</section>
