@@ -15,6 +15,7 @@ from notifications.messages import booking_message
 from notifications.service import notify
 from .estimates import estimate_price
 from .models import Assignment, Booking
+from .notices import notify_booking_saved
 from .rain import apply_override, group_waiting_message, rain_waiting
 from .scheduling import CLOSE_HOUR, OPEN_HOUR, day_label, day_window, time_label
 from .status import transition
@@ -78,6 +79,7 @@ def add_member_booking(
     )
     booking.full_clean(exclude=["area_acres"])
     booking.save()
+    notify_booking_saved(booking, None)
     return booking
 
 

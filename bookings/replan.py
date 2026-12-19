@@ -14,8 +14,9 @@ from django.db.backends.postgresql.psycopg_any import DateTimeTZRange
 from django.utils import timezone
 
 from core.models import Machine, Operator
-from notifications.messages import booking_changed
 from notifications.service import notify
+
+from .notices import scheduled_replacement_text
 from .models import Assignment, Booking
 from .rain import rain_status, waiting_message
 from .scheduler import propose
@@ -163,7 +164,7 @@ def apply_replan(machine, staff_user, choices, now=None):
                 ))
     for result in results:
         if result.outcome == "moved":
-            text = booking_changed(result.booking, result.assignment)
+            text = scheduled_replacement_text(result.booking, result.assignment)
             key = f"booking_changed:{result.assignment.pk}"
         elif result.outcome == "queued":
             text, key = requeued_message(result.booking, machine), f"booking_requeued:{result.booking.pk}:{now:%Y%m%d%H%M%S}"

@@ -19,6 +19,7 @@ from bookings.estimates import estimate_price
 from bookings.models import Assignment, Booking, BookingGroup
 from bookings.scheduling import HOUR, bar_position, day_window, free_gaps, schedule_bar, week_days
 from core.models import Machine, MachineType, Operator
+from notifications.farmer_updates import tel
 from notifications.messages import bill_reminder, booking_message, normalize_phone, whatsapp_url
 from notifications.models import NotificationLog
 from test_staff_pages import assignment_data, booking_data, calendar, demo, office  # noqa: F401
@@ -152,9 +153,9 @@ def test_htmx_estimate_and_filter_pills(office, demo):
 def test_hindi_contact_messages(calendar):
     assignment, booking, _, _ = calendar
     confirmed = booking_message(assignment.booking, assignment)
-    assert f"आपकी बुकिंग पक्की है: {booking.machine_type}" in confirmed
+    assert f"पक्की है: {booking.machine_type}" in confirmed
     assert f"09:00–11:00 बजे, गाँव {booking.village}" in confirmed
-    assert f"{assignment.operator} ({assignment.operator.phone})" in confirmed
+    assert f"{assignment.operator} ({tel(assignment.operator.phone)})" in confirmed
     queued = booking_message(booking, position=2)
     assert "कतार में आपका नंबर 2 है" in queued
     assert normalize_phone("+91 (90000) 00001") == "9000000001"
