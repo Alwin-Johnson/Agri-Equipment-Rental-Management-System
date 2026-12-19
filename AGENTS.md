@@ -190,6 +190,7 @@ Both office roles use `/login/`. The `Owner` group and superusers land on `/busi
 - **(built)** Operator pay for their hours in the period (hours × `hourly_pay`, from active assignments' jobs).
 - **(built)** Set rates and setup (machine types, rates, districts and bigha factors, villages, operators) in **Settings**, with Django admin at `/admin/` as the advanced fallback.
 - **(built)** Add staff logins and choose their role in **Settings → Staff logins**, with Django admin at `/admin/` as the advanced fallback.
+- **(built)** Add operator portal logins from **Settings → Operators**: on Add or Edit, create a username and password (or link an unlinked Operator login). Owners can reset the password or remove and restore access there; removing access keeps the login. **Settings → Staff logins** shows which operator each Operator login is linked to. Admin and staff accounts are never linked.
 - **(built)** Share the numbers with a print-friendly business page using `@media print`. **(built)** CSV export of the period's per-machine figures (**Export CSV** on Business, `/business/export.csv?period=`, formula-looking names are escaped).
 
 | Page / URL | Owner | Admin |
