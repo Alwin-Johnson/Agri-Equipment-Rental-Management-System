@@ -167,3 +167,28 @@ class Operator(models.Model):
 
     def __str__(self):
         return self.name
+
+
+class Mechanic(models.Model):
+    """A workshop mechanic who gets breakdown alerts on Telegram and can acknowledge them."""
+
+    name = models.CharField(max_length=150)
+    phone = models.CharField(max_length=15, unique=True)
+    telegram_chat_id = models.BigIntegerField(null=True, blank=True, unique=True)
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        help_text="Optional login in the Mechanic group.",
+    )
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("name", "pk")
+
+    def __str__(self):
+        return self.name
+
+    @property
+    def telegram_linked(self) -> bool:
+        return self.telegram_chat_id is not None

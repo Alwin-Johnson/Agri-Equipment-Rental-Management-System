@@ -10,7 +10,7 @@ from django.db import transaction
 from django.db.models import Q
 
 from .forms import clean_indian_phone
-from .models import District, MachineType, Operator, TelegramBookingLimits, Village
+from .models import District, Machine, MachineType, Mechanic, Operator, TelegramBookingLimits, Village
 
 STAFF_ROLE_NAMES = ("Owner", "Admin", "Operator", "Mechanic")
 STAFF_ROLE_CHOICES = [(name, name) for name in STAFF_ROLE_NAMES]
@@ -359,3 +359,21 @@ class StaffSetPasswordForm(SetPasswordForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["new_password1"].help_text = " ".join(password_validation.password_validators_help_texts())
+
+
+class MechanicForm(forms.ModelForm):
+    phone = forms.CharField(
+        max_length=40,
+        widget=forms.TextInput(attrs={"type": "tel", "autocomplete": "tel"}),
+        help_text="Enter a 10-digit Indian mobile number. You can include +91. The mechanic links Telegram by sharing this number with the bot.",
+    )
+
+    class Meta:
+        model = Mechanic
+        fields = ["name", "phone", "is_active"]
+        labels = {"is_active": "Active"}
+
+    def clean_phone(self):
+        return clean_indian_phone(
+            self.cleaned_data["phone"], Mechanic, self.instance.pk, "A mechanic already uses this phone number.",
+        )

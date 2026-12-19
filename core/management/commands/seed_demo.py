@@ -12,7 +12,7 @@ from django.utils import timezone
 
 from billing.models import Bill, BillLine, Loan, LoanPayment, Payment, SubsidyClaim
 from bookings.models import Assignment, Booking, BookingGroup, RainfallReading
-from core.models import District, Farmer, Machine, MachineType, Operator, Village
+from core.models import District, Farmer, Machine, MachineType, Mechanic, Operator, Village
 from notifications.models import NotificationLog
 from operations.models import Breakdown, DieselFill, Job, ServiceLog, SparePart, Tool, ToolCheckout
 
@@ -97,7 +97,7 @@ class Command(BaseCommand):
             for model in (
                 NotificationLog, LoanPayment, Loan, SubsidyClaim, Payment, BillLine, Bill,
                 DieselFill, Job, Assignment, ServiceLog, Breakdown, SparePart, ToolCheckout, Tool,
-                Booking, BookingGroup, RainfallReading, Operator, Machine, MachineType, Farmer, Village, District,
+                Booking, BookingGroup, RainfallReading, Mechanic, Operator, Machine, MachineType, Farmer, Village, District,
             ):
                 model.objects.all().delete()
         today = timezone.localdate()
@@ -121,7 +121,18 @@ class Command(BaseCommand):
         seed_financing(today)
         seed_logins(self, password, options["reset_passwords"])
         seed_operator_login(self, password, options["reset_passwords"], today)
+        seed_mechanic()
         self.stdout.write(f"Demo logins: owner (Owner), office (Admin), operator (Operator). Password: {password}")
+
+
+DEMO_MECHANIC_PHONE = "9810000001"
+
+
+def seed_mechanic():
+    # One workshop mechanic with no Telegram chat yet, so Settings → Mechanics shows "not linked".
+    Mechanic.objects.get_or_create(
+        phone=DEMO_MECHANIC_PHONE, defaults={"name": "Workshop mechanic"},
+    )
 
 
 def seed_group_terms():

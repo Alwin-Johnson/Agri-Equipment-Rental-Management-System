@@ -6,6 +6,7 @@
     <li><a class="row row-nav" href="{% url 'settings:machine-types' %}"><span class="row-main">Machine types and rates</span><span class="muted">{{ machine_type_count }} type{{ machine_type_count|pluralize }}</span></a></li>
     <li><a class="row row-nav" href="{% url 'settings:places' %}"><span class="row-main">Districts and villages</span><span class="muted">{{ district_count }} district{{ district_count|pluralize }}, {{ village_count }} village{{ village_count|pluralize }}</span></a></li>
     <li><a class="row row-nav" href="{% url 'settings:operators' %}"><span class="row-main">Operators</span><span class="muted">{{ active_operator_count }} active</span></a></li>
+    <li><a class="row row-nav" href="{% url 'settings:mechanics' %}"><span class="row-main">Mechanics</span><span class="muted">{{ mechanic_count }} active; breakdown alerts go here</span></a></li>
     <li><a class="row row-nav" href="{% url 'settings:staff' %}"><span class="row-main">Staff logins</span><span class="muted">{{ staff_count }}</span></a></li>
     <li><a class="row row-nav" href="{% url 'settings:telegram-booking-limits' %}"><span class="row-main">Telegram booking limits</span></a></li>
     <li><a class="row row-nav" href="{% url 'core:machines' %}"><span class="row-main">Machines</span><span class="muted">{{ machine_count }} machine{{ machine_count|pluralize }}</span></a></li>
