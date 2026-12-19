@@ -113,7 +113,7 @@ def test_owner_can_update_telegram_booking_limits(owner_client, admin_client):
     assert TelegramBookingLimits.current().max_area_acres == Decimal("15.5")
 
 
-def test_settings_home_facts_and_advanced_link(owner_client, make_user, machine_type, village, operator_record):
+def test_settings_home_facts_and_no_advanced_link(owner_client, make_user, machine_type, village, operator_record):
     own_client, owner = owner_client
     response = own_client.get(reverse("settings:home"))
     html = response.content.decode()
@@ -121,7 +121,7 @@ def test_settings_home_facts_and_advanced_link(owner_client, make_user, machine_
     assert "1 type" in html
     assert "1 district, 1 village" in html
     assert "1 active" in html
-    assert "Advanced: raw records (Django admin)" in html
+    assert "Advanced: raw records (Django admin)" not in html
 
     owner.is_staff = False
     owner.save(update_fields=["is_staff"])
