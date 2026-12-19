@@ -3,10 +3,9 @@
 from telegram import ReplyKeyboardRemove, Update
 from telegram.ext import ContextTypes
 
-from bot.keyboards import farmer_menu, operator_menu, share_contact_keyboard
+from bot.keyboards import farmer_menu, share_contact_keyboard
 from bot.language import pick
 from bot.services import identity
-from bot.services.session import clear_operator_drafts
 
 WELCOME_HI = (
     "खेतसाथी (KhetSaathi) में आपका स्वागत है! "
@@ -36,6 +35,8 @@ CONTACT_REQUEST_EN = (
 
 MENU_PROMPT_HI = "आप क्या करना चाहेंगे?"
 MENU_PROMPT_EN = "What would you like to do?"
+PORTAL_HI = "ऑपरेटर का काम अब वेब पोर्टल पर होगा। लॉगिन के लिए कार्यालय से संपर्क करें।"
+PORTAL_EN = "Operator work is handled in the web portal. Ask the office for login access."
 
 
 def welcome_text(language_code: str | None) -> str:
@@ -52,12 +53,19 @@ async def send_menu(
 ) -> None:
     """Greet a linked user and show their role menu."""
     context.user_data["lang"] = language_code
+    if role == "operator":
+        await context.bot.send_message(
+            chat_id=chat_id,
+            text=pick(language_code, PORTAL_HI, PORTAL_EN),
+            reply_markup=ReplyKeyboardRemove(),
+        )
+        return
     await context.bot.send_message(
         chat_id=chat_id,
         text=welcome_text(language_code),
         reply_markup=ReplyKeyboardRemove() if remove_reply_keyboard else None,
     )
-    menu = farmer_menu(language_code) if role == "farmer" else operator_menu(language_code)
+    menu = farmer_menu(language_code)
     await context.bot.send_message(
         chat_id=chat_id,
         text=pick(language_code, MENU_PROMPT_HI, MENU_PROMPT_EN),
@@ -80,7 +88,6 @@ async def send_onboarding(
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     context.user_data.pop("booking", None)
-    clear_operator_drafts(context)
     chat_id = update.effective_chat.id
     user = update.effective_user
     telegram_language = user.language_code if user else None
@@ -107,9 +114,11 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     user = update.effective_user
     language = context.user_data.get("lang") or (user.language_code if user else None)
+    account = await identity.get_linked_account(update.effective_chat.id)
+    text = pick(language, PORTAL_HI, PORTAL_EN) if account and account[0] == "operator" else welcome_text(language)
     await context.bot.send_message(
         chat_id=update.effective_chat.id,
-        text=welcome_text(language),
+        text=text,
     )
 
 

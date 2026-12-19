@@ -4,21 +4,34 @@ from telegram import Update
 from telegram.ext import ContextTypes
 
 from bot.handlers.farmer_records import show_my_bills, show_my_bookings
-from bot.handlers.job_details import show_assigned_job_details
 from bot.handlers.language import CHOOSE_EN, CHOOSE_HI
-from bot.handlers.operator import show_todays_jobs
-from bot.handlers.tools import show_overdue_tools
-from bot.handlers.start import welcome_text
+from bot.handlers.start import PORTAL_EN, PORTAL_HI, welcome_text
 from bot.keyboards import language_keyboard
 from bot.language import pick
+from bot.services import identity
 
 COMING_SOON_HI = "यह सुविधा जल्द आ रही है।"
 COMING_SOON_EN = "This feature is coming soon."
+
+async def operator_portal_action(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    await update.callback_query.answer()
+    language = context.user_data.get("lang") or getattr(update.effective_user, "language_code", None)
+    await context.bot.send_message(
+        chat_id=update.effective_chat.id,
+        text=pick(language, PORTAL_HI, PORTAL_EN),
+    )
 
 
 async def menu_action(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
     await query.answer()
+
+    if (account := await identity.get_linked_account(update.effective_chat.id)) and account[0] == "operator":
+        language = context.user_data.get("lang") or getattr(update.effective_user, "language_code", None)
+        await context.bot.send_message(
+            chat_id=update.effective_chat.id, text=pick(language, PORTAL_HI, PORTAL_EN),
+        )
+        return
 
     if query.data == "menu:bookings":
         await show_my_bookings(update, context)
@@ -26,16 +39,6 @@ async def menu_action(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     if query.data == "menu:bills":
         await show_my_bills(update, context)
         return
-    if query.data == "menu:jobs":
-        await show_todays_jobs(update, context)
-        return
-    if query.data == "menu:job_details":
-        await show_assigned_job_details(update, context)
-        return
-    if query.data == "menu:overdue":
-        await show_overdue_tools(update, context)
-        return
-
     user = update.effective_user
     language = context.user_data.get("lang") or (user.language_code if user else None)
     chat_id = update.effective_chat.id
