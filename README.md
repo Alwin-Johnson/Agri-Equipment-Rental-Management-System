@@ -65,6 +65,10 @@ The Schedule next in queue page (`/bookings/schedule-next/`, staff only) propose
 
 Owners can edit voice recognition aliases for individual machine types and villages in Settings, entering one alternative name per line. **Settings → Telegram booking limits** controls maximum area, advance days and date window for new Telegram bookings (defaults: 200 acres, 60 days and 14 days respectively).
 
+## Missed calls
+
+Set `MISSED_CALL_TOKEN` in `.env` to a long random value, then point the provider's missed-call number at `https://<your-host>/calls/missed/` with the token in the `X-KhetSaathi-Token` header or as `?token=`. The caller number is read from `From`, `CallFrom`, `caller` or `phone`. With the setting empty the endpoint answers 503. Without a provider, `uv run python manage.py simulate_missed_call <phone>` records a call for a demo. The calls show on Today under **Missed calls to call back**, and the history is at `/bookings/missed-calls/`.
+
 ## Pages
 
 Today is at `/`, with Bookings at `/bookings/`, Booking groups (sarpanch and village groups at the agreed rate) at `/bookings/groups/`, Machines at `/machines/`, Farmers at `/farmers/` and Money at `/money/`. Owners also have Business at `/business/` and Settings at `/settings/` (with Django admin available as an advanced fallback when their account has staff status).
