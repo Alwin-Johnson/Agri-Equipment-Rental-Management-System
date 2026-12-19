@@ -7,7 +7,7 @@
         <p class="muted">This page is available to the Owner.</p>
         <div><a class="btn" href="{% url 'home' %}">Back to Today</a></div>
     {% else %}
-        <p class="muted">This page is for office staff. Operators use the KhetSaathi Telegram bot.</p>
+        <p class="muted">This page is for office staff. Operators use the <a href="{% url 'operator:portal' %}">operator portal</a> or the KhetSaathi Telegram bot.</p>
     {% endif %}
     {% if user.is_authenticated and not office_role %}
         <form action="{% url 'logout' %}" method="post">{% csrf_token %}<button class="btn" type="submit">Log out</button></form>

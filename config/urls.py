@@ -26,6 +26,7 @@ urlpatterns = [
     path("money/", include("billing.urls")),
     path("machines/", include("operations.urls")),
     path("operator/api/", include("operations.operator_urls")),
+    path("operator/", include("operations.portal_urls")),
     path("settings/", include("core.settings_urls")),
     path("", include("core.urls")),
     path("admin/", admin.site.urls),

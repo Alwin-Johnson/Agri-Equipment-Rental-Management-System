@@ -33,6 +33,7 @@ uv run python manage.py createsuperuser
   | --- | --- | --- | --- |
   | `owner` | Owner | `demo1234` | `/business/` |
   | `office` | Admin (office manager) | `demo1234` | `/` (Today) |
+  | `operator` | Operator (linked to a demo operator with jobs today) | `demo1234` | `/operator/` |
 
 - **Superuser:** create your own with `createsuperuser`. It counts as Owner and has full Django admin.
 - These are for local development and demos only. On any deployed copy, set `DEMO_PASSWORD` to a strong value (seed_demo refuses the default when `DEBUG=False`). API keys (`TELEGRAM_BOT_TOKEN`, `WHATSAPP_TOKEN`, `GEMINI_API_KEY`, `GROQ_API_KEY`) go in `.env` only and are never committed.
@@ -47,7 +48,7 @@ From the README ownership table:
 - C owns `ai`, `billing`, `notifications` and `dashboard`.
 
 `ai` is still a skeleton (`apps.py` only, no models).
-- `bot`: python-telegram-bot in polling mode, run via `uv run python manage.py run_telegram_bot`. Linked farmers can choose Hindi/English, book equipment by buttons or voice note, list or cancel their bookings, view unpaid bills, and confirm or dispute completed jobs. Linked operators can view today's jobs, start and complete jobs (with hour-meter photos or typed readings), and report breakdowns.
+- `bot`: python-telegram-bot in polling mode, run via `uv run python manage.py run_telegram_bot`. Linked farmers can choose Hindi/English, book equipment by buttons or voice note, list or cancel their bookings, view unpaid bills, and confirm or dispute completed jobs. Linked operators can view today's jobs, start and complete jobs (with hour-meter photos or typed readings), and report breakdowns. The same operator work is also available in the offline web portal (see Operator portal).
 - Screens: handlers show steps through `bot/services/screen.py`. Tapping an inline button edits that message into the next step (`show()`); typed, photo and voice answers send a new message and strip the old prompt's inline buttons. Reply keyboards, other chats, notifications and photos always stay new messages. Booking steps, My Bookings, bills, language and help carry a `◀ Back` button (`book:back` inside the booking conversation, `menu:home` elsewhere).
 - Greetings (hi, hello, hey, namaste, namaskar, ram ram, नमस्ते, नमस्कार, हाय, हेलो, राम राम; whole message, any case, trailing punctuation or emoji ignored) run the `/start` handler. Inside the booking conversation they act as the `/start` fallback (cancel the draft, show the menu) and are never taken as an answer to a free-text step.
 - `ai`: Gemini free tier with Groq as fallback, for voice note → booking (`ai.ai.voice_to_booking`) and hour-meter photo → number (`ai.ai.read_hour_meter`). Every AI step has a manual fallback.
@@ -105,13 +106,24 @@ Every automatic attempt and manual WhatsApp handoff is recorded in `Notification
 
 `uv run python manage.py send_due_reminders` handles overdue or soon-due balances and tomorrow's assignments. Money's **Send due reminders now** uses the same rules. Use `--dry-run` to list candidates without sending or creating logs. The daily 08:00 IST cron entry is in README.
 
+### Operator portal (`/operator/`)
+
+A phone-first web portal for operators, built on the existing `/operator/api/` JSON endpoints (`operations/operator_api.py`). Operators sign in at `/login/` and land on `/operator/`; every staff page still returns 403 for them, and the portal returns 403 for everyone outside the `Operator` group. An operator login with no active `Operator.user` link sees a "No operator profile linked" message.
+
+- Views: `operations/portal_views.py` (`portal`, `manifest`, `service_worker`), URLs in `operations/portal_urls.py` (namespace `operator`). The page is `templates/operator/portal.html`; it does not use `base.html`.
+- Screens (`static/js/operator.js`, English and Hindi, language saved on the device): Today / Upcoming / Active / Completed job tabs with tap-to-call; Start job (meter photo, OCR through `meter-read/` with a confirm-and-edit step, typed fallback); Complete job (end meter, stoppage minutes, field photo, acres); Share location; Diesel fill; Report breakdown. GPS is sent with start and complete (complete only fills a job that has no start position).
+- **Walk field boundary**: on Complete job, `watchPosition` collects fixes (accuracy 25 m or better, 3 m apart), with Stop, Undo, Reset and Add point; the area uses the Chamberlain–Duquette ring formula on the WGS84 radius (`static/js/field-area.js`, pure functions) and fills the editable acres box (m² ÷ 4046.8564224, 2 dp). It needs 3 points.
+- **Offline**: `/operator/sw.js` (source `static/js/operator-sw.js`, served by a view so its scope is `/operator/`) caches the portal shell and its static files and serves job lists and machines network-first from the last cached response. `static/js/offline-queue.js` keeps start, complete, diesel, breakdown and location actions in IndexedDB, photos included, each with a client UUID (sent as `X-Client-Action`). They replay in order on the `online` event, on page load, every 30 s and from **Sync now**. A 2xx drops the action; a network error, 5xx or 401/403 keeps it; another 4xx marks it failed under "Needs attention" (Retry or Discard) without blocking the rest. A banner shows "Offline" and "N actions waiting to sync", and each job shows a "Pending sync" badge. Logging out clears the queue and cached lists.
+- **Replay safety** (no model change): `start` on an already started job returns the existing job (200, `replayed`); `complete` on a completed job returns the issued bill (200, `replayed`) without notifying the farmer again; `diesel` with the same machine, job, litres, cost and `filled_at` returns the existing fill; `breakdowns` with the same text for the same open breakdown returns it.
+- The manifest (`/operator/manifest.webmanifest`, icons in `static/icons/`) is linked from the portal page only.
+
 ### Frontend
 
 Server-rendered Django templates, with the Tailwind v4 browser CDN and HTMX 2 loaded from CDNs in `templates/base.html`. There is no JS build step. A UI shell and a Today dashboard are being built in `templates/` and `dashboard/`, so check those files before assuming their structure.
 
 ## Roles and what each can do
 
-Both office roles use `/login/`. The `Owner` group and superusers land on `/business/`. The `Admin` group, renamed from `Manager` in `core/migrations/0003_rename_manager_to_admin.py`, lands on Today and uses `is_staff=False`. Owners with `is_staff=True` can use All records. The `Operator` and `Mechanic` groups remain for the Telegram bot, and `Operator.user` links an operator to a login. Signed-in users outside the office roles receive a 403 on staff pages.
+Both office roles use `/login/`. The `Owner` group and superusers land on `/business/`. The `Admin` group, renamed from `Manager` in `core/migrations/0003_rename_manager_to_admin.py`, lands on Today and uses `is_staff=False`. Owners with `is_staff=True` can use All records. The `Operator` and `Mechanic` groups remain for the Telegram bot, and `Operator.user` links an operator to a login. `Operator` logins land on the operator portal (`/operator/`), which only they can open. Other signed-in users outside the office roles receive a 403 on staff pages.
 
 **Farmer (Telegram bot)**
 
@@ -169,6 +181,7 @@ Both office roles use `/login/`. The `Owner` group and superusers land on `/busi
 | Settings (`/settings/`, `settings`) | Yes | 403 |
 | All records (`/admin/`, `admin`) | With `is_staff=True` | Admin sign-in redirect |
 | Uploaded media (`/media/`, development only) | Yes | Yes |
+| Operator portal (`/operator/`) | 403 | 403 |
 
 ## Workflow: one branch and one PR per task
 

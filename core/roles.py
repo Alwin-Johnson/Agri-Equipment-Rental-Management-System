@@ -17,6 +17,11 @@ def is_admin(user):
     )
 
 
+def is_operator(user):
+    """Operator-group logins use the operator portal, never the office pages."""
+    return user.is_authenticated and user.is_active and user.groups.filter(name="Operator").exists()
+
+
 def role_label(user):
     if is_owner(user):
         return "Owner"
