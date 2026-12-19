@@ -282,6 +282,8 @@ async def _show_district_list(update: Update, context: ContextTypes.DEFAULT_TYPE
     districts = await sync_to_async(all_districts, thread_sensitive=True)()
     rows = [[InlineKeyboardButton(d.name, callback_data=f"book:dist:{d.pk}")] for d in districts]
     rows.append(nav_row(lang))
+    if draft := context.user_data.get("booking"):
+        draft["_view"] = "districts"
     await show(context,
         chat_id=update.effective_chat.id,
         text=pick(lang, "जिला चुनें:", "Choose a district:"),
