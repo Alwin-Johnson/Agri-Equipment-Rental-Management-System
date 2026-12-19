@@ -77,7 +77,7 @@ Owners and office staff sign in at `/login/`. Owners land on Business and Admins
 | --- | --- | --- | --- | --- |
 | **Owner** | The owner of Dharti Agri Rentals | The web app; lands on Business | Everything an Admin can do, plus: the Business page (income, running cost and net per machine, how busy each machine is, money owed by village); loan EMIs; subsidy claims; operator pay; print the numbers; set rates, villages, bigha factors and operators and manage staff logins in Settings (Django admin at `/admin/` stays as the advanced fallback) | n/a |
 | **Admin** | The office manager who runs the day | The web app; lands on Today | Take bookings; work the queue; assign and re-plan machines and operators; add farmers; record service and breakdowns; record payments | See the Business page or business numbers; open Settings or raw records (Django admin) |
-| **Operator** | A tractor or harvester driver | The Telegram bot (planned), not the web app | Get jobs and record meter readings, area and a photo (planned) | Use the web app (gets a "use the Telegram bot" page) |
+| **Operator** | A tractor or harvester driver | The operator web portal at `/operator/` (works offline, installable on a phone) and the Telegram bot | See today's, upcoming, active and completed jobs; start and complete jobs with meter photos, stoppage, field photo and acres (or walk the field boundary to measure acres); share GPS location; record diesel fills; report breakdowns. Actions taken offline are saved on the phone and synced when the network returns | Use the office pages (gets a 403) |
 | **Mechanic** | Keeps the machines running | The Telegram bot (planned) | Get breakdown alerts (planned) | Use the web app |
 | **Superuser** | Whoever set up the system (created with `createsuperuser`) | The web app and Django admin | Everything; counts as an Owner | n/a |
 
@@ -89,6 +89,7 @@ Run `uv run python manage.py seed_demo` to create the demo logins. Set `DEMO_PAS
 | --- | --- | --- | --- |
 | `owner` | Owner | `demo1234` | `/business/` |
 | `office` | Admin (office manager) | `demo1234` | `/` (Today) |
+| `operator` | Operator | `demo1234` | `/operator/` |
 
 Create your own superuser with `uv run python manage.py createsuperuser`; it counts as Owner and has full Django admin.
 
