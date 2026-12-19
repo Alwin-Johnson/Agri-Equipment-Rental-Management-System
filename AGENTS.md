@@ -22,7 +22,7 @@ uv run python manage.py createsuperuser
 - Tests: `uv run pytest -q`. One test: `uv run pytest tests/test_bookings.py::test_active_assignments_cannot_overlap_on_same_machine`.
 - Tests need the Postgres container running. pytest-django creates its own test database, and the exclusion constraints and range fields are Postgres-only, so there is no SQLite fallback.
 - Migration check: `uv run python manage.py makemigrations --check --dry-run`
-- Settings are read from `.env` by django-environ (`config/settings.py`). See `.env.example` for database, UPI, notification and road-travel (`OSRM_URL`) settings. `GEMINI_API_KEY` and `GROQ_API_KEY` are reserved for the AI app.
+- Settings are read from `.env` by django-environ (`config/settings.py`). See `.env.example` for database, UPI, notification and road-travel (`OSRM_URL`) settings. `GEMINI_API_KEY` and `GROQ_API_KEY` are reserved for the AI app. For a demo tunnel or deployment, set `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS` and `BEHIND_HTTPS_PROXY` (all empty by default; see `.env.example`).
 
 ### Local credentials (development only)
 

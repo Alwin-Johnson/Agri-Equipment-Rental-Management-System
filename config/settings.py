@@ -40,7 +40,13 @@ WHATSAPP_TEMPLATES = env.dict("WHATSAPP_TEMPLATES", default={})
 # Road travel times for the assign page. Empty disables OSRM and keeps the straight-line estimate.
 OSRM_URL = env("OSRM_URL", default="https://router.project-osrm.org").strip()
 
-ALLOWED_HOSTS = []
+# Extra host names (e.g. a tunnel or the deployed domain). Empty keeps Django's DEBUG default of localhost only.
+ALLOWED_HOSTS = env.list("ALLOWED_HOSTS", default=[])
+# Full origins allowed to POST forms, e.g. https://*.ngrok-free.app for a demo tunnel.
+CSRF_TRUSTED_ORIGINS = env.list("CSRF_TRUSTED_ORIGINS", default=[])
+# Behind an https proxy or tunnel that sets X-Forwarded-Proto, so absolute links (queue QR, share links) use https.
+if env.bool("BEHIND_HTTPS_PROXY", default=False):
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
 
 # Application definition
