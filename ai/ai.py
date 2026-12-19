@@ -70,8 +70,9 @@ Today is {today:%Y-%m-%d} ({today:%A}).
 Return JSON with these keys:
 - machine_type_code: one of these codes, or null if unclear:
 {machines}
-  Hindi hints: jutai/rotavator/tractor = tilling, bowai/buvai = sowing, katai/combine = harvesting,
-  bhusa = straw, chhidkav/spray/pump = small tools.
+  Hindi hints: jutai/rotavator/tractor = tilling, bowai/buvai = sowing, katai/combine/harvester = harvesting,
+  bhusa (straw) = straw reaper, also when the farmer says the katai is already done,
+  chhidkav/spray/pump = small tools.
 - area_value, area_unit: the number and unit exactly as said; area_unit is "BIGHA" or "ACRE". Do not convert.
 - village_name: the village if said, spelled like one of: {villages}. Otherwise null.
 - preferred_from, preferred_to: YYYY-MM-DD. Resolve aaj, kal (= tomorrow), parson, weekdays and
