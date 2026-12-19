@@ -22,6 +22,7 @@ from .estimates import estimate_price
 from .forms import AcresPreview, AssignmentForm, AssignmentPrefill, BookingFilters, BookingForm, calculate_acres
 from .models import Assignment, Booking
 from .queue import OPEN_STATUSES, queue_position
+from .scheduling import day_label, short_time, time_label
 from .schedule_views import assignment_url, assignments_in_window
 from .scheduling import clash_suggestions, day_window
 
@@ -184,11 +185,11 @@ def add_clash_error(form, field, clash):
     if clash and clash.slot.lower and clash.slot.upper:
         start = timezone.localtime(clash.slot.lower)
         end = timezone.localtime(clash.slot.upper)
-        start_time = start.strftime("%-I:%M %p") if start.date() != end.date() or start.strftime("%p") != end.strftime("%p") else start.strftime("%-I:%M")
+        start_time = time_label(start) if start.date() != end.date() or start.strftime("%p") != end.strftime("%p") else short_time(start)
         if start.date() == end.date():
-            period = f"from {start_time} to {end:%-I:%M %p} on {start:%-d %b}"
+            period = f"from {start_time} to {time_label(end)} on {day_label(start)}"
         else:
-            period = f"from {start:%-I:%M %p on %-d %b} to {end:%-I:%M %p on %-d %b}"
+            period = f"from {time_label(start)} on {day_label(start)} to {time_label(end)} on {day_label(end)}"
     form.add_error(field, f"{resource} is already booked {period}. Pick another time or {field}.")
 
 

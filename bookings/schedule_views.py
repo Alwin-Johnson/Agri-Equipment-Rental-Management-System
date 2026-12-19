@@ -19,7 +19,7 @@ from .models import Assignment, Booking
 from .queue import unassigned_bookings
 from .scheduling import (
     CLOSE_HOUR, HOUR, OPEN_HOUR, UNAVAILABLE, day_window,
-    free_gaps, machine_available, range_label, schedule_bar, slot_windows, time_label, week_days,
+    day_label, free_gaps, machine_available, range_label, schedule_bar, slot_windows, time_label, week_days,
 )
 
 
@@ -120,7 +120,7 @@ def make_cell(day, assignments, machine, available, *, day_view):
                 "grid": timeline_position(start, end, window),
             })
         elif link and not day_view and not links and end - start >= 2 * HOUR:
-            links.append({"url": link, "label": f"Assign {machine} on {day:%a %-d %b}"})
+            links.append({"url": link, "label": f"Assign {machine} on {day:%a} {day_label(day)}"})
     mobile_entries = [{"start": bar["assignment"].slot.lower or window[0], "bar": bar} for bar in bars]
     mobile_entries.extend(mobile_gaps)
     return {"day": day, "bars": bars, "mobile_entries": sorted(mobile_entries, key=lambda entry: entry["start"]), "links": links}
@@ -177,7 +177,7 @@ def board(request):
                 status = machine_row(resource)["status"]
                 reason = status if status in UNAVAILABLE else ""
                 if reason == "Broken" and resource.broken_at:
-                    reason += f" since {timezone.localtime(resource.broken_at):%-d %b}"
+                    reason += f" since {day_label(timezone.localtime(resource.broken_at))}"
             cells = [make_cell(day, by_resource[resource.pk], None if operators else resource, not reason, day_view=day_view) for day in columns]
             rows.append({"name": resource.name, "reason": reason, "cells": cells, "mobile": cells[columns.index(selected)]})
         groups.append((title, rows))
