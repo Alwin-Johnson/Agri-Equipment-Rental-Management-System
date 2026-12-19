@@ -731,6 +731,7 @@ button {
     content: "";
 }
 
+.status--leaf,
 .status--ready,
 .status--completed,
 .status--paid,
@@ -746,6 +747,7 @@ button {
     --status-dot: var(--monsoon);
 }
 
+.status--haldi,
 .status--requested,
 .status--queued,
 .status--in_progress,
@@ -754,6 +756,7 @@ button {
     --status-dot: var(--haldi);
 }
 
+.status--brick,
 .status--open,
 .status--late,
 .status--rejected {
@@ -1727,6 +1730,23 @@ button {
     display: grid;
     justify-items: start;
     gap: var(--space-2);
+}
+
+.reminder-actions,
+.message-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.reminder-meta {
+    color: var(--muted);
+    font-size: 0.875rem;
+}
+
+.message-fallback {
+    margin-block-start: var(--space-2);
 }
 
 .bill-contact__upi svg {
