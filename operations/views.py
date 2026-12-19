@@ -1,4 +1,5 @@
 from django.contrib import messages
+from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -8,6 +9,7 @@ from django.views.decorators.http import require_http_methods, require_POST
 from core.models import Machine
 from core.roles import staff_required
 from .forms import BreakdownForm, ServiceForm
+from .services import report_breakdown as report_breakdown_service
 
 
 @staff_required
@@ -43,15 +45,13 @@ def report_breakdown(request, pk):
     machine = get_object_or_404(Machine, pk=pk)
     form = BreakdownForm(request.POST if request.method == "POST" else None)
     if form.is_valid():
-        with transaction.atomic():
-            machine = get_object_or_404(Machine.objects.select_for_update(), pk=pk)
-            breakdown = form.save(commit=False)
-            breakdown.machine = machine
-            breakdown.save()
-            machine.status = Machine.Status.BROKEN
-            machine.save(update_fields=["status"])
-        messages.success(request, f"Breakdown reported for {machine}.")
-        return redirect("core:machine-detail", pk=pk)
+        try:
+            report_breakdown_service(machine, form.cleaned_data["description"])
+        except ValidationError as exc:
+            form.add_error("description", exc.messages)
+        else:
+            messages.success(request, f"Breakdown reported for {machine}.")
+            return redirect("core:machine-detail", pk=pk)
     return render(request, "operations/log_form.html", {
         "form": form, "heading": "Report breakdown", "machine": machine,
         "save_label": "Save breakdown", "cancel_url": reverse("core:machine-detail", args=[pk]),
