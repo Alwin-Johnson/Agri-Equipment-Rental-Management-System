@@ -14,7 +14,6 @@ from telegram.request import BaseRequest, RequestData
 from billing.models import Bill, BillLine
 from bookings.models import Assignment, Booking
 from bot.app import build_application
-from bot.handlers import operator as operator_handlers
 from bot.services import voice as voice_service
 from core.models import Farmer, Machine, Operator
 from operations.models import Breakdown, DieselFill, Job, Tool, ToolCheckout
@@ -460,133 +459,6 @@ def test_e2e_voice_booking_partial_lands_on_area_unit(monkeypatch, farmer, machi
     assert booking.area_acres == Decimal("3.00")
 
 
-@pytest.mark.django_db(transaction=True)
-def test_e2e_operator_jobs_start_complete_and_single_farmer_notification(
-    monkeypatch, settings, farmer, machine_type
-):
-    farmer.telegram_chat_id = 111
-    farmer.preferred_language = Farmer.Language.ENGLISH
-    farmer.save(update_fields=["telegram_chat_id", "preferred_language"])
-
-    operator = Operator.objects.create(
-        name="Ravi", phone="9111111111", hourly_pay=Decimal("250"), telegram_chat_id=222
-    )
-    machine = Machine.objects.create(
-        name="Seed drill 1", machine_type=machine_type, engine_hours=Decimal("50.00")
-    )
-
-    tz = timezone.get_default_timezone()
-    today = timezone.localdate(timezone.now(), tz)
-    start_dt = datetime.combine(today, time(9, 0), tzinfo=tz)
-    booking = Booking.objects.create(
-        farmer=farmer,
-        machine_type=machine_type,
-        village=farmer.village,
-        area_value=Decimal("4.00"),
-        area_unit=Booking.AreaUnit.ACRE,
-        preferred_from=today,
-        preferred_to=today,
-        status=Booking.Status.SCHEDULED,
-    )
-    assignment = Assignment.objects.create(
-        booking=booking,
-        machine=machine,
-        operator=operator,
-        slot=DateTimeTZRange(start_dt, start_dt + timedelta(hours=2)),
-    )
-
-    fake = FakeTelegramRequest()
-    updates = _UpdateFactory()
-    settings.NOTIFY_CHANNEL = "telegram"
-    settings.TELEGRAM_BOT_TOKEN = "123456:TEST"
-    settings.UPI_VPA = "dharti@upi"
-    monkeypatch.setattr("notifications.channels._post", fake.fake_notify_post)
-    monkeypatch.setattr("ai.ai.read_hour_meter", lambda _photo: Decimal("100.0"))
-    monkeypatch.setattr(operator_handlers, "read_hour_meter", lambda _photo: Decimal("100.0"))
-
-    async def scenario(feed):
-        await feed(updates.callback(222, "lang:en"))
-        await feed(updates.callback(222, "menu:jobs"))
-        jobs_msg = fake.sent_messages(222)[-1]
-        assert machine.name in jobs_msg["text"]
-        assert farmer.phone in jobs_msg["text"]
-
-        await feed(updates.callback(222, "menu:start_job"))
-        await feed(updates.callback(222, f"op:start:{assignment.pk}"))
-        await feed(updates.text(222, "100"))
-
-        await sync_to_async(booking.refresh_from_db)()
-        job = await sync_to_async(Job.objects.get)(assignment=assignment)
-        assert booking.status == Booking.Status.IN_PROGRESS
-        assert job.start_hour_meter == Decimal("100.00")
-
-        await feed(updates.callback(222, "menu:location"))
-        await feed(updates.callback(222, f"loc:pick:{job.pk}"))
-        location = updates.text(222, "")
-        location["message"].pop("text")
-        location["message"]["location"] = {"latitude": 22.1234567, "longitude": 75.1234567}
-        await feed(location)
-        await sync_to_async(job.refresh_from_db)()
-        assert job.lat == Decimal("22.123457")
-        await feed(updates.callback(222, "menu:job_details"))
-        assert "Location:" in fake.sent_messages(222)[-1]["text"]
-
-        await feed(updates.callback(222, "menu:diesel"))
-        await feed(updates.callback(222, f"dsl:m:{machine.pk}"))
-        await feed(updates.callback(222, f"dsl:j:{job.pk}"))
-        await feed(updates.text(222, "5"))
-        await feed(updates.text(222, "100"))
-        await feed(updates.callback(222, "dsl:when:now"))
-        await feed(updates.callback(222, "dsl:confirm:yes"))
-        fill = await sync_to_async(DieselFill.objects.get)()
-        assert fill.job_id == job.pk and fill.litres == Decimal("5")
-
-        farmer_msgs_before = len(fake.sent_messages(111))
-
-        await feed(updates.callback(222, "menu:complete_job"))
-        await feed(updates.callback(222, f"op:comp:{job.pk}"))
-        assert _inline_labels(fake.sent_messages(222)[-1]) == ["Cancel"]
-        await feed(updates.text(222, "103.5"))
-        assert _inline_labels(fake.sent_messages(222)[-1]) == ["Same as booked (4 acres)", "Cancel"]
-        await feed(updates.callback(222, "op:comp_acres:booked"))
-        assert _inline_labels(fake.sent_messages(222)[-1]) == ["Add details", "Yes, complete", "Cancel"]
-        await feed(updates.callback(222, "ev:add"))
-        await feed(updates.text(222, "30"))
-        await feed(updates.callback(222, "ev:done"))
-
-        await sync_to_async(booking.refresh_from_db)()
-        await sync_to_async(machine.refresh_from_db)()
-        assert booking.status == Booking.Status.COMPLETED
-        assert machine.engine_hours == Decimal("103.50")
-
-        bill = await sync_to_async(Bill.objects.get)()
-        assert bill.status == Bill.Status.ISSUED
-
-        farmer_msgs_after = fake.sent_messages(111)[farmer_msgs_before:]
-        assert len(farmer_msgs_after) == 1
-        assert _inline_callbacks(farmer_msgs_after[0]) == [f"job:ok:{job.pk}", f"job:bad:{job.pk}"]
-        assert _inline_labels(farmer_msgs_after[0]) == ["Confirm", "Dispute"]
-        assert "Please confirm." in farmer_msgs_after[0]["text"]
-
-        tool = await sync_to_async(Tool.objects.create)(name="Pump", kind=Tool.Kind.PUMP)
-        await feed(updates.callback(222, "menu:tool_out"))
-        await feed(updates.callback(222, f"tool:out:t:{tool.pk}"))
-        await feed(updates.text(222, farmer.phone))
-        await feed(updates.callback(222, f"tool:out:f:{farmer.pk}"))
-        await feed(updates.callback(222, "tool:out:due:1"))
-        await feed(updates.callback(222, "tool:out:cond:skip"))
-        await feed(updates.callback(222, "tool:out:confirm"))
-        checkout = await sync_to_async(ToolCheckout.objects.get)()
-        assert checkout.tool_id == tool.pk
-        await feed(updates.callback(222, "menu:tool_in"))
-        await feed(updates.callback(222, f"tool:in:pick:{checkout.pk}"))
-        await feed(updates.callback(222, "tool:in:cond:skip"))
-        await feed(updates.callback(222, "tool:in:dam:none"))
-        await feed(updates.callback(222, "tool:in:confirm"))
-        await sync_to_async(checkout.refresh_from_db)()
-        assert checkout.returned_at is not None and checkout.deposit_refunded == tool.deposit
-
-    async_to_sync(_drive_app)(fake, scenario)
 
 
 @pytest.mark.django_db(transaction=True)
@@ -644,32 +516,6 @@ def test_e2e_farmer_confirms_job_and_operator_cannot(farmer, machine_type):
     async_to_sync(_drive_app)(fake, scenario)
 
 
-@pytest.mark.django_db(transaction=True)
-def test_e2e_operator_reports_breakdown(machine_type):
-    operator = Operator.objects.create(
-        name="Ravi", phone="9111111111", hourly_pay=Decimal("250"), telegram_chat_id=222
-    )
-    machine = Machine.objects.create(name="Tractor 1", machine_type=machine_type)
-
-    fake = FakeTelegramRequest()
-    updates = _UpdateFactory()
-
-    async_to_sync(_run_with_app)(
-        fake,
-        [
-            updates.callback(222, "menu:breakdown"),
-            updates.callback(222, f"op:bd_m:{machine.pk}"),
-            updates.text(222, "Hydraulic leak near rear hitch"),
-            updates.callback(222, "op:bd_confirm"),
-        ],
-    )
-
-    machine.refresh_from_db()
-    assert machine.status == Machine.Status.BROKEN
-    breakdown = Breakdown.objects.get()
-    assert breakdown.machine == machine
-    assert breakdown.reported_by == operator
-    assert breakdown.description == "Hydraulic leak near rear hitch"
 
 
 @pytest.mark.django_db(transaction=True)
@@ -714,10 +560,10 @@ def test_e2e_isolation_bills_and_operator_guard_during_booking_and_operator_free
         bills_msg = fake.sent_messages(111)[-1]
         assert bill.number in bills_msg["text"]
 
-        # Farmer pressing menu:start_job gets "only for operators"
+        # An old operator button points to the portal instead of starting work.
         await feed(updates.callback(111, "menu:start_job", language_code="en"))
         guard_msg = fake.sent_messages(111)[-1]
-        assert "only for operators" in guard_msg["text"].lower()
+        assert "web portal" in guard_msg["text"].lower()
 
         # Booking conversation is still at AREA_VALUE and accepts the area now
         await feed(updates.text(111, "2.5", language_code="en"))
@@ -732,56 +578,3 @@ def test_e2e_isolation_bills_and_operator_guard_during_booking_and_operator_free
     async_to_sync(_drive_app)(fake, scenario)
 
 
-@pytest.mark.django_db(transaction=True)
-def test_e2e_operator_photo_hour_meter_flow(monkeypatch, farmer, machine_type):
-    farmer.telegram_chat_id = 111
-    farmer.save(update_fields=["telegram_chat_id"])
-    operator = Operator.objects.create(
-        name="Ravi", phone="9111111111", hourly_pay=Decimal("250"), telegram_chat_id=222
-    )
-    machine = Machine.objects.create(name="Seed drill 1", machine_type=machine_type)
-    tz = timezone.get_default_timezone()
-    today = timezone.localdate(timezone.now(), tz)
-    start_dt = datetime.combine(today, time(9, 0), tzinfo=tz)
-    booking = Booking.objects.create(
-        farmer=farmer,
-        machine_type=machine_type,
-        village=farmer.village,
-        area_value=Decimal("4.00"),
-        area_unit=Booking.AreaUnit.ACRE,
-        preferred_from=today,
-        preferred_to=today,
-        status=Booking.Status.SCHEDULED,
-    )
-    assignment = Assignment.objects.create(
-        booking=booking,
-        machine=machine,
-        operator=operator,
-        slot=DateTimeTZRange(start_dt, start_dt + timedelta(hours=2)),
-    )
-
-    def fake_read_hour_meter(photo_bytes):
-        assert photo_bytes == b"fake-meter-jpg"
-        return Decimal("210.5")
-
-    monkeypatch.setattr("ai.ai.read_hour_meter", fake_read_hour_meter)
-    monkeypatch.setattr(operator_handlers, "read_hour_meter", fake_read_hour_meter)
-
-    fake = FakeTelegramRequest(file_bytes=b"fake-meter-jpg")
-    updates = _UpdateFactory()
-
-    async def scenario(feed):
-        await feed(updates.callback(222, "menu:start_job"))
-        await feed(updates.callback(222, f"op:start:{assignment.pk}"))
-        await feed(updates.photo(222))
-        prompt = fake.sent_messages(222)[-1]
-        assert "210.5" in prompt["text"]
-        assert "op:start_ok:yes" in _inline_callbacks(prompt)
-
-        await feed(updates.callback(222, "op:start_ok:yes"))
-        await sync_to_async(booking.refresh_from_db)()
-        job = await sync_to_async(Job.objects.get)(assignment=assignment)
-        assert booking.status == Booking.Status.IN_PROGRESS
-        assert job.start_hour_meter == Decimal("210.50")
-
-    async_to_sync(_drive_app)(fake, scenario)

@@ -21,7 +21,7 @@ from bookings.models import Booking
 from bot.app import build_application, on_error
 from bot.handlers.farmer_records import booking_cancel_action
 from bot.handlers.contact import handle_contact
-from bot.handlers.menu import COMING_SOON_EN, COMING_SOON_HI, menu_action
+from bot.handlers.menu import COMING_SOON_EN, COMING_SOON_HI, menu_action, operator_portal_action
 from bot.handlers.start import (
     CONTACT_REQUEST_EN,
     CONTACT_REQUEST_HI,
@@ -32,7 +32,7 @@ from bot.handlers.start import (
     start,
     welcome_text,
 )
-from bot.keyboards import FARMER_BUTTONS, OPERATOR_BUTTONS
+from bot.keyboards import FARMER_BUTTONS
 from bot.management.commands import run_telegram_bot as command_module
 from bot.services import identity, voice as voice_service
 from core.models import District, Farmer, Machine, MachineType, Operator, Village
@@ -114,7 +114,8 @@ def test_start_requests_contact_when_not_linked(monkeypatch, language, expected)
     assert kwargs["reply_markup"].keyboard[0][0].request_contact is True
 
 
-def test_help_sends_welcome():
+def test_help_sends_welcome(monkeypatch):
+    monkeypatch.setattr(identity, "get_linked_account", AsyncMock(return_value=None))
     update = make_update(language_code="en", text="/help")
     context = make_context()
 
@@ -157,6 +158,7 @@ def test_contact_not_found_masks_number_and_directs_to_office(monkeypatch, langu
 @pytest.mark.parametrize("language", ["en", "hi"])
 @pytest.mark.parametrize("payload", ["menu:help", "menu:language", "menu:unknown"])
 def test_registered_menu_button_answers_and_replies(monkeypatch, language, payload):
+    monkeypatch.setattr(identity, "get_linked_account", AsyncMock(return_value=None))
     application = build_application("123:dummy")
     handler = next(
         item
@@ -281,10 +283,10 @@ def test_build_application_registers_start_and_help_restricted_to_private_chats(
         if isinstance(h, CallbackQueryHandler) and h.callback is menu_action
     )
     msg_indices = [i for i, h in enumerate(handlers) if isinstance(h, MessageHandler)]
-    assert len(conv_indices) == 8
+    assert len(conv_indices) == 1
     assert all(handlers[i].conversation_timeout == timedelta(minutes=7) for i in conv_indices)
     assert max(conv_indices) < min(cb_indices)
-    assert all(i < menu_index for i in cb_indices if i != menu_index)
+    assert all(i < menu_index for i in cb_indices if handlers[i].callback is not operator_portal_action)
     assert menu_index < min(msg_indices)
 
     command_handlers = [
