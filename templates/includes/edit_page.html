@@ -5,11 +5,11 @@
     {% block page_header %}{% include "includes/page_header.html" %}{% endblock %}
     <section class="panel">
         {% if unavailable %}
-            <p>{{ unavailable }} <a href="{{ setup_url }}">{{ setup_label }}</a></p>
+            <p>{{ unavailable }}{% if setup_url %} <a href="{{ setup_url }}">{{ setup_label }}</a>{% endif %}</p>
         {% else %}
             <form method="post" {% block form_attributes %}{% endblock %}>
                 {% csrf_token %}
-                {% include "includes/fields.html" %}
+                {% block form_fields %}{% include "includes/fields.html" %}{% endblock %}
                 {% block extra_fields %}{% endblock %}
                 {% include "includes/form_actions.html" %}
             </form>

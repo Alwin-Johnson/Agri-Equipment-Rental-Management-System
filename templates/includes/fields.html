@@ -20,15 +20,15 @@
 {% endif %}
 <div class="form-grid">
     {% for hidden in form.hidden_fields %}{{ hidden }}{% endfor %}
-    {% for field in form.visible_fields %}
+    {% for field in form.visible_fields %}{% if not skip_fields or field.name not in skip_fields %}
         <div class="form-field{% if field.errors %} form-field--error{% endif %}">
             {% if field.use_fieldset %}
                 <fieldset id="{{ field.auto_id }}" aria-describedby="{{ field.aria_describedby }}">
-                    <legend>{{ field.label }}{% if not field.field.required %} <span class="form-field__optional">(optional)</span>{% endif %}</legend>
+                    <legend>{{ field.label }}{% if not field.field.required and field.widget_type != 'checkboxselectmultiple' %} <span class="form-field__optional">(optional)</span>{% endif %}</legend>
                     {% form_input field %}
                 </fieldset>
             {% else %}
-                <label for="{{ field.id_for_label }}">{{ field.label }}{% if not field.field.required %} <span class="form-field__optional">(optional)</span>{% endif %}</label>
+                <label for="{{ field.id_for_label }}">{{ field.label }}{% if not field.field.required and field.widget_type != 'checkbox' %} <span class="form-field__optional">(optional)</span>{% endif %}</label>
                 {% form_input field %}
             {% endif %}
             {% if field.help_text %}<p class="form-field__hint" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</p>{% endif %}
@@ -36,5 +36,5 @@
                 {% for error in field.errors %}<p><span aria-hidden="true">⚠</span> {{ error }}</p>{% endfor %}
             </div>{% endif %}
         </div>
-    {% endfor %}
+    {% endif %}{% endfor %}
 </div>
