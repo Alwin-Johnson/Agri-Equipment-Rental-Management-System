@@ -7,6 +7,7 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import ContextTypes
 
 from billing.models import Bill
+from billing.pdf import bill_pdf
 from billing.queries import UNPAID, with_balances
 from bookings.models import Booking
 from bookings.services import booking_summary_text, farmer_bookings, farmer_cancel_booking
@@ -44,6 +45,37 @@ def _unpaid_bills_for_farmer(farmer_id: int) -> list[Bill]:
         with_balances(Bill.objects.filter(farmer_id=farmer_id, status__in=UNPAID))
         .filter(outstanding__gt=0)
         .order_by("due_date", "pk")
+    )
+
+
+def _own_bill_pdf(farmer_id: int, bill_id: int) -> tuple[str, bytes] | None:
+    """The PDF of a bill, but only when it belongs to this farmer."""
+    bill = Bill.objects.select_related("farmer__village__district").filter(pk=bill_id, farmer_id=farmer_id).first()
+    if bill is None:
+        return None
+    return bill.number, bill_pdf(bill)
+
+
+async def send_bill_pdf(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Handle bill:pdf:<id>: send the farmer's own bill as a new message, never someone else's."""
+    query = update.callback_query
+    farmer = await require_linked_farmer(update, context)
+    if farmer is None:
+        await query.answer()
+        return
+    lang = farmer_language(context)
+    bill_id = int(query.data.rsplit(":", 1)[1])
+    result = await sync_to_async(_own_bill_pdf, thread_sensitive=True)(farmer.pk, bill_id)
+    if result is None:
+        await query.answer(pick(lang, "यह बिल नहीं मिला।", "That bill was not found."), show_alert=True)
+        return
+    await query.answer(pick(lang, "बिल भेज रहे हैं…", "Sending your bill…"))
+    number, pdf = result
+    await context.bot.send_document(
+        chat_id=update.effective_chat.id,
+        document=pdf,
+        filename=f"{number}.pdf",
+        caption=pick(lang, f"बिल {number}", f"Bill {number}"),
     )
 
 
@@ -158,7 +190,11 @@ async def show_my_bills(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         return
 
     lines = [pick(lang, "आपके बाकी बिल:", "Your unpaid bills:")]
+    buttons = []
     for bill in bills:
+        buttons.append([InlineKeyboardButton(
+            pick(lang, f"📄 पीडीएफ़ {bill.number}", f"📄 PDF {bill.number}"), callback_data=f"bill:pdf:{bill.pk}",
+        )])
         balance = inr(bill.outstanding)
         if lang.lower().startswith("hi"):
             lines.append(f"• {bill.number}: {balance} बाकी (देय तिथि {bill.due_date:%d/%m/%Y})")
@@ -173,5 +209,6 @@ async def show_my_bills(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
             )
         )
     await show(
-        context, chat_id=update.effective_chat.id, text="\n".join(lines), reply_markup=back_only_keyboard(lang)
+        context, chat_id=update.effective_chat.id, text="\n".join(lines),
+        reply_markup=InlineKeyboardMarkup(buttons + [[back_button(lang, "menu:home")]]),
     )

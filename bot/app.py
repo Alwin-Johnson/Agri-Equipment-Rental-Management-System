@@ -16,7 +16,7 @@ from telegram.ext import (
 from bot.handlers.booking import booking_conversation_handler
 from bot.handlers.confirmation import job_confirmation_action
 from bot.handlers.contact import handle_contact
-from bot.handlers.farmer_records import booking_cancel_action
+from bot.handlers.farmer_records import booking_cancel_action, send_bill_pdf
 from bot.handlers.language import (
     handle_language_button,
     handle_language_choice,
@@ -59,6 +59,7 @@ def build_application(token: str, request=None) -> Application:
     application.add_handler(
         CallbackQueryHandler(booking_cancel_action, pattern=r"^bk:cancel(?:_yes|_no)?:\d+$")
     )
+    application.add_handler(CallbackQueryHandler(send_bill_pdf, pattern=r"^bill:pdf:\d+$"))
     application.add_handler(
         CallbackQueryHandler(job_confirmation_action, pattern=r"^job:(?:ok|bad):\d+$")
     )
