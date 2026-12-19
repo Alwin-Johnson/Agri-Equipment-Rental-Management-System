@@ -80,7 +80,7 @@ def test_staff_pages_use_local_assets(staff_client, url):
 
 def test_today_marks_active_navigation(staff_client):
     response = staff_client.get("/")
-    assert response.content.count(b'<a class="nav-link" href="/" aria-current="page">') == 2
+    assert response.content.count(b'<a href="/" aria-current="page">') == 2
 
 
 def add_assignment(today, farmer, machine, operator, start, end, status=Booking.Status.SCHEDULED):
@@ -123,7 +123,7 @@ def test_busy_today(staff_client, farmer, machine_type):
     assert "1 job today" in html
     assert f"{broken.name} is broken." in html
     assert "₹18,400 overdue from 1 farmer." in html
-    assert "7:00 – 10:00 AM" in html
+    assert "07:00–10:00" in html
     assert farmer.name in html
     assert reverse("bookings:detail", args=[booking.pk]) in html
     assert escape(response.context["money"]["overdue_url"]) in html
@@ -141,7 +141,7 @@ def test_available_machine_overdue_for_service_shows_overdue_status(staff_client
 
     response = staff_client.get("/")
     assert response.status_code == 200
-    assert ">Service overdue</span>" in response.content.decode()
+    assert "Overdue by 1 h" in response.content.decode()
 
 
 @pytest.mark.parametrize(("value", "expected"), [

@@ -383,7 +383,7 @@ class _NavParser(HTMLParser):
         attr_map = dict(attrs)
         classes = set(attr_map.get("class", "").split())
         if tag == "nav":
-            if "sidebar" in classes:
+            if "nav" in classes:
                 self.nav_kind = "sidebar"
                 self.nav_depth = 1
             elif "bottom-nav" in classes:
@@ -398,7 +398,7 @@ class _NavParser(HTMLParser):
             self._is_current = "aria-current" in attr_map
             self._text_parts = []
         elif self.nav_kind == "bottom":
-            if "bottom-nav__more-menu" in classes:
+            if "more-menu" in classes:
                 self._in_more_menu = True
             if tag in {"a", "button", "summary"}:
                 if self._in_more_menu:
@@ -452,23 +452,23 @@ def test_bottom_nav_has_at_most_five_items_for_each_role(owner_client, admin_cli
     own_client, _ = owner_client
     owner_nav = _parse_nav(own_client.get("/").content.decode())
     assert len(owner_nav.bottom_top_items) <= 5
-    assert owner_nav.bottom_top_items == ["Business", "Today", "Bookings", "Money", "More"]
-    assert owner_nav.bottom_more_items == ["Schedule", "Machines", "Farmers", "Settings"]
+    assert owner_nav.bottom_top_items == ["Today", "Bookings", "Schedule", "Money", "More"]
+    assert owner_nav.bottom_more_items == ["Business", "Machines", "Farmers", "Settings", "Log out"]
 
     adm_client, _ = admin_client
     admin_nav = _parse_nav(adm_client.get("/").content.decode())
     assert len(admin_nav.bottom_top_items) <= 5
-    assert admin_nav.bottom_top_items == ["Today", "Schedule", "Bookings", "Money", "More"]
-    assert admin_nav.bottom_more_items == ["Machines", "Farmers"]
+    assert admin_nav.bottom_top_items == ["Today", "Bookings", "Schedule", "Money", "More"]
+    assert admin_nav.bottom_more_items == ["Machines", "Farmers", "Log out"]
 
 
 def test_checkboxes_do_not_show_optional_label(owner_client):
     own_client, _ = owner_client
     operator = Operator.objects.create(name="Ramesh", phone="9876543210", hourly_pay=Decimal("150.00"))
     html = own_client.get(reverse("settings:operator-edit", args=[operator.pk])).content.decode()
-    assert 'Active <span class="form-field__optional">(optional)</span>' not in html
-    assert 'Can operate <span class="form-field__optional">(optional)</span>' not in html
-    assert 'Linked login <span class="form-field__optional">(optional)</span>' in html
+    assert 'Active <span class="optional">(optional)</span>' not in html
+    assert 'Can operate <span class="optional">(optional)</span>' not in html
+    assert 'Linked login <span class="optional">(optional)</span>' in html
     assert "Telegram linked" in html
 
 

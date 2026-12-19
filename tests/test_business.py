@@ -94,11 +94,10 @@ def test_business_defaults_to_week_and_marks_negative_net(client, django_user_mo
     assert response.status_code == 200
     assert response.context["period"] == "week"
     html = response.content.decode()
-    assert 'href="?period=week" aria-current="page"' in html
+    assert 'href="?period=week&amp;tab=overview" aria-current="page"' in html
     assert "This week: ₹0 billed" in html
-    assert '<td data-label="Net" class="data-table__number num--negative">−₹3,600</td>' in html
-    assert '<td data-label="Net" class="data-table__number">₹0</td>' in html
-    assert html.count("num--negative") == 1
+    assert '<td data-label="Net" class="r danger-text">−₹3,600</td>' in html
+    assert '<td data-label="Net" class="r">₹0</td>' in html
 
 
 def test_loan_rolls_next_due_at_full_month_payment(machine_type):

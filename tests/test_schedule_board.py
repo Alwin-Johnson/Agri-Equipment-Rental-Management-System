@@ -62,22 +62,17 @@ def test_board_permissions_and_seeded_bar(client, django_user_model, demo, role)
     assignment = Assignment.objects.get(booking__status=Booking.Status.IN_PROGRESS)
     booking = assignment.booking
     label = f"{booking.farmer}, {booking.village}, 9:00 to 11:00 AM, In progress, +15 min travel"
-    for params in ({}, {"view": "day"}, {"view": "operators"}):
+    for params in ({}, {"view": "day"}):
         response = client.get(url, params)
         assert response.status_code == 200
         assert f'aria-label="{label}"' in response.content.decode()
-        if params.get("view") == "day":
-            markup = response.content.decode().split('<section class="panel schedule__mobile"')[0]
-            gaps = findall(r'class="schedule__gap-link"[^>]+aria-label="Assign Tractor 1 from ', markup)
-            assert 1 <= len(gaps) <= 2
-            assert 'grid-column: 7 / span 4;' in markup
-            assert "9:00–11:00 AM" in markup
-    assert b"Service overdue" in client.get(url).content
-    operator = assignment.operator
-    operator.is_active = False
-    operator.save(update_fields=["is_active"])
-    assert label.encode() not in client.get(url, {"view": "operators"}).content
-    assert label.encode() in client.get(url, {"view": "operators", "inactive": "1"}).content
+    day = client.get(url, {"view": "day"}).content.decode()
+    assert 1 <= len(findall(r'aria-label="Assign Tractor 1 from ', day)) <= 2
+    assert "09:00–11:00" in day
+    assert "Service overdue" in day
+    other = Operator.objects.exclude(pk=assignment.operator_id).first()
+    assert label.encode() in client.get(url, {"operator": assignment.operator_id}).content
+    assert label.encode() not in client.get(url, {"operator": other.pk}).content
 
 
 def test_assign_here_reaches_form(office, calendar):
@@ -104,7 +99,7 @@ def test_machine_and_time_clash_suggestions(office, calendar):
     data = assignment_data(assignment, operator) | {"travel_minutes": 0}
     response = office.post(url, data)
     markup = response.content.decode()
-    assert markup.index('class="form-errors"') < markup.index("Try instead") < markup.index('class="form-grid"')
+    assert markup.index('class="form-errors"') < markup.index("Try instead") < markup.index('class="fields"')
     alternatives = response.context["suggestions"]
     assert any(f"Use {machine}." in label for label, _ in alternatives)
     assert any("11:00 AM – 1:00 PM" in label for label, _ in alternatives)
@@ -139,17 +134,16 @@ def test_price_estimates(machine_type, farmer):
     assert estimate["group"] == group and estimate["total"] == Decimal("750.00")
 
 
-def test_htmx_estimate_and_chips(office, demo):
+def test_htmx_estimate_and_filter_pills(office, demo):
     url = reverse("bookings:list")
     farmer = Booking.objects.filter(farmer__name="Ramesh Patel").first().farmer
     filters = {"status": "REQUESTED", "q": farmer.name, "village": farmer.village_id}
     response = office.get(url, filters, headers={"HX-Request": "true"})
-    chips = {label: (count, link, active) for label, count, link, active in response.context["chips"]}
-    assert chips["Requested"][0] == 1 and chips["Requested"][2]
-    assert chips["All"][0] == Booking.objects.filter(farmer=farmer, village=farmer.village).count()
-    assert not chips["Open"][2]
-    assert parse_qs(urlsplit(chips["Open"][1]).query) == {"q": [farmer.name], "village": [str(farmer.village_id)]}
-    assert b'aria-current="true">Requested' in response.content
+    assert list(response.context["page"]) == list(Booking.objects.filter(
+        status="REQUESTED", farmer=farmer, village=farmer.village,
+    ).order_by("created_at", "pk"))
+    assert "Status: Requested" in [pill["text"] for pill in response.context["pills"]]
+    assert b'hx-swap-oob="true"' in response.content
     kind = MachineType.objects.get(code="seed-drill")
     estimate = office.get(reverse("bookings:acres-preview"), booking_data(farmer, kind, area_unit="ACRE", area_value="7.50"))
     assert "Estimated ₹6,750: 7.50 acres × ₹900 per acre." in estimate.content.decode()
@@ -244,15 +238,14 @@ def test_seeded_schedule_previews(office, demo, settings):
     clash = office.post(reverse("bookings:assign", args=[booking.pk]), assignment_data(assignment, alternate) | {"travel_minutes": 0})
     assert clash.context["suggestions"]
     pages = {
-        "schedule-week": office.get(board),
+        "schedule-month": office.get(board),
         "schedule-day": office.get(board, {"view": "day", "date": today}),
-        "schedule-operators": office.get(board, {"view": "operators"}),
         "schedule-assign-pick": pick,
         "booking-clash-suggestions": clash,
         "booking-new-estimate": office.get(reverse("bookings:new"), {
             "machine_type": drill.pk, "area_value": "7.50", "area_unit": "ACRE",
         }),
-        "bookings-chips": office.get(reverse("bookings:list")),
+        "bookings-list": office.get(reverse("bookings:list")),
         "farmer-detail-contact": office.get(reverse("core:farmer-detail", args=[bill.farmer_id])),
         "bill-upi": office.get(reverse("billing:detail", args=[bill.pk])),
         "today": office.get(reverse("home")),
