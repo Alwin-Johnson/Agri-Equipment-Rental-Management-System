@@ -1,13 +1,12 @@
 import os
 import random
-import secrets
-import string
 from datetime import datetime, time, timedelta
 from decimal import Decimal
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandError
 from django.db import connection, transaction
 from django.utils import timezone
 
@@ -18,6 +17,7 @@ from notifications.models import NotificationLog
 from operations.models import Breakdown, DieselFill, Job, ServiceLog, SparePart, Tool, ToolCheckout
 
 
+DEFAULT_DEMO_PASSWORD = "khetsaathi-demo"
 LEGACY_DEMO_FARMER_PHONE = "9008100000"
 FARMERS = (
     "Savitri Bai Patidar", "Ramesh Patel", "Mahendra Singh Chouhan", "Meera Parmar",
@@ -43,6 +43,9 @@ class Command(BaseCommand):
 
     @transaction.atomic
     def handle(self, *args, **options):
+        password = os.environ.get("DEMO_PASSWORD") or DEFAULT_DEMO_PASSWORD
+        if not settings.DEBUG and password == DEFAULT_DEMO_PASSWORD:
+            raise CommandError("Set DEMO_PASSWORD to a strong value before seeding a non-debug site.")
         with connection.cursor() as cursor:
             cursor.execute("SELECT pg_advisory_xact_lock(hashtext('khetsaathi.seed_demo'))")
         if options["reset"]:
@@ -65,32 +68,24 @@ class Command(BaseCommand):
             self.stdout.write(self.style.SUCCESS("Demo data ready: 25 farmers, 8 machines, 30 bookings and 12 bills."))
 
         seed_financing(today)
-        password, updated = seed_logins(options["reset_passwords"])
-        if len(updated) == 2:
-            self.stdout.write(f"Demo logins: owner / admin, password: {password}")
-        elif updated:
-            self.stdout.write(f"Demo login: {updated[0]}, password: {password}")
+        seed_logins(self, password, options["reset_passwords"])
+        self.stdout.write(f"Demo logins: owner (Owner), office (Admin). Password: {password}")
 
 
-def seed_logins(reset_passwords):
+def seed_logins(command, password, reset_passwords):
     users = get_user_model().objects
-    updated = []
-    for username, role, is_staff in (("owner", "Owner", True), ("admin", "Admin", False)):
+    for username, role, is_staff in (("owner", "Owner", True), ("office", "Admin", False)):
         user, created = users.get_or_create(username=username, defaults={"is_staff": is_staff})
-        if created:
-            user.groups.add(Group.objects.get(name=role))
+        if user.is_superuser:
+            command.stdout.write(f"Skipped {username}: it is a superuser.")
+            continue
+        user.groups.set([Group.objects.get(name=role)])
+        if user.is_staff != is_staff:
+            user.is_staff = is_staff
+            user.save(update_fields=["is_staff"])
         if created or reset_passwords:
-            updated.append(user)
-    if not updated:
-        return "", []
-
-    password = os.environ.get("DEMO_PASSWORD") or "".join(
-        secrets.choice(string.ascii_letters + string.digits) for _ in range(12)
-    )
-    for user in updated:
-        user.set_password(password)
-        user.save(update_fields=["password"])
-    return password, [user.username for user in updated]
+            user.set_password(password)
+            user.save(update_fields=["password"])
 
 
 def seed_financing(today):
