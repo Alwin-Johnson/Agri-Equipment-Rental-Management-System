@@ -40,8 +40,8 @@
                             <span>{{ user.get_full_name|default:user.get_username }}</span>
                             <span class="tag">{{ office_role }}</span>
                         </div>
-                        {% if office_role == "Owner" and user.is_staff %}
-                            <a href="{% url 'admin:index' %}" class="btn btn--action">All records</a>
+                        {% if office_role == "Owner" %}
+                            <a href="{% url 'settings:home' %}" class="btn btn--action">Settings</a>
                         {% endif %}
                         <form action="{% url 'logout' %}" method="post">
                             {% csrf_token %}
@@ -54,10 +54,10 @@
 
         {% if office_role %}
             <nav class="sidebar" aria-label="Main">
-                {% include "includes/main_nav.html" with show_all_records=True %}
+                {% include "includes/main_nav.html" with show_settings=True %}
             </nav>
-            <nav class="bottom-nav{% if office_role == 'Owner' %} bottom-nav--owner{% endif %}" aria-label="Main (mobile)">
-                {% include "includes/main_nav.html" with show_all_records=False %}
+            <nav class="bottom-nav" aria-label="Main (mobile)">
+                {% include "includes/bottom_nav.html" %}
             </nav>
         {% endif %}
         <main id="main" class="content" tabindex="-1">
