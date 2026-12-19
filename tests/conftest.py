@@ -2,7 +2,9 @@ from decimal import Decimal
 
 import pytest
 
+from bookings.models import RainfallReading
 from core.models import District, Farmer, MachineType, Village
+from django.utils import timezone
 
 
 @pytest.fixture
@@ -22,3 +24,12 @@ def machine_type(db):
         name="Seed drill", code="seed-drill", billing_unit=MachineType.BillingUnit.ACRE,
         rate=Decimal("500.00"), needs_rain_to_open=True,
     )
+
+
+@pytest.fixture
+def rained_village(village):
+    """The village has had 100 mm of rain this season, so rain-dependent bookings are ready to assign."""
+    RainfallReading.objects.create(
+        village=village, date=timezone.localdate(), mm=Decimal("100.0"), source=RainfallReading.Source.MANUAL,
+    )
+    return village

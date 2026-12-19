@@ -188,6 +188,7 @@ def test_hindi_messages():
     assert "UPI से भुगतान करें: dharti@upi।" in bill_reminder(bill, Decimal("10.00"), "dharti@upi")
 
 
+@pytest.mark.usefixtures("rained_village")
 def test_booking_messages_after_commit(office, calendar, django_capture_on_commit_callbacks):
     assignment, booking, machine, operator = calendar
     data = assignment_data(assignment, operator) | {"machine": machine.pk}
