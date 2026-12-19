@@ -145,6 +145,17 @@ curl -X POST http://localhost:8000/calls/missed/ -H "X-KhetSaathi-Token: $MISSED
 
 Every automatic attempt and manual WhatsApp handoff is recorded in `NotificationLog`. Assigning, saving a replacement assignment and cancelling send Hindi messages after commit. Staff can send individual bill reminders from Money or a bill, and can open a manual WhatsApp message when automatic delivery fails.
 
+Farmer texts for staff changes live in `notifications/farmer_updates.py` (one builder per event, Hindi unless the farmer chose English). Each one names the booking as `KS-<id>` and is sent after commit with a unique `template_key`, so a replay never sends twice:
+
+- Staff create a booking (`booking_received:<id>`): machine, village, acres, dates and queue place. Bookings made in the bot are confirmed in chat and get no second message.
+- Staff edit a booking (`booking_edited:<id>:<stamp>`): only when machine type, village, area or dates actually change.
+- Moved back to the queue from the booking page (`booking_queued:<id>:<stamp>`): queue place.
+- Assigned, or a replacement assignment (`booking_confirmed:<assignment>` / `booking_changed:<assignment>`): machine, operator name, operator phone as `+91…`, slot and village. A replacement says whether the machine, operator or time changed.
+- Work started by the portal or bot (`work_started:<job>`): operator, start time and start meter.
+- Cancelled, payment recorded and dispute resolved: existing messages, now with the booking reference and balance.
+
+Bills go to Telegram as a PDF (`billing/delivery.py`). When a bill is issued (job completion or a damaged tool return), delivery starts after commit in a daemon thread that closes its own database connection, because rendering takes about 1.3 s. It sends the PDF with `sendDocument` (`bill_pdf:<bill id>`). It falls back to a text summary (`bill_summary:<bill id>`) for WhatsApp, a farmer without a Telegram chat, a rendering error (for example Pango missing) or a failed upload. Each bill is sent at most once per kind, and a PDF failure never fails the job or bill. Tests set `billing.delivery.RUN_SYNC` to run it inline.
+
 Breakdown and service-due staff alerts are emailed to `STAFF_ALERT_EMAILS` when SMTP is configured (`EMAIL_HOST` and related settings). Failed or unconfigured delivery is recorded in `NotificationLog`; the office must configure real recipients and mail credentials in the deployment environment. The cron schedule in README is an installation example, not a scheduler installed by the application.
 
 `uv run python manage.py send_due_reminders` handles overdue or soon-due balances and tomorrow's assignments. Money's **Send due reminders now** uses the same rules. Use `--dry-run` to list candidates without sending or creating logs. The daily 08:00 IST cron entry is in README.
