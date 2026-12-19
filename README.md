@@ -61,3 +61,301 @@ PostgreSQL listens on port 5433. The dashboard is at `/` and Django admin is at 
 | `billing` | `LoanPayment` | Records a payment against a machinery loan. |
 | `billing` | `SubsidyClaim` | Tracks a machine’s subsidy claim, amount, status, and dates. |
 | `notifications` | `NotificationLog` | Records notification content, recipient, channel, and delivery status. |
+
+## Database schema
+
+The database is PostgreSQL 18, managed by Django migrations. This diagram mirrors the models, so update it whenever the models change.
+
+```mermaid
+erDiagram
+    District {
+        bigint id PK
+        string name UK
+        decimal bigha_to_acre
+    }
+    Village {
+        bigint id PK
+        string name "unique per district"
+        bigint district_id FK
+        decimal lat
+        decimal lng
+    }
+    Farmer {
+        bigint id PK
+        string name
+        string phone UK
+        bigint village_id FK
+        bigint telegram_chat_id UK
+        string preferred_language
+        bool is_sarpanch
+        datetime created_at
+    }
+    MachineType {
+        bigint id PK
+        string name
+        string code UK
+        string billing_unit
+        decimal rate
+        bool needs_rain_to_open
+        decimal service_interval_hours
+    }
+    Machine {
+        bigint id PK
+        string name
+        string registration_no
+        bigint machine_type_id FK
+        string status
+        decimal engine_hours
+        decimal last_service_engine_hours
+        datetime created_at
+    }
+    Operator {
+        bigint id PK
+        bigint user_id FK, UK
+        string name
+        string phone UK
+        bigint telegram_chat_id UK
+        decimal hourly_pay
+        bool is_active
+        datetime created_at
+    }
+    BookingGroup {
+        bigint id PK
+        bigint sarpanch_id FK
+        bigint village_id FK
+        decimal agreed_rate
+        text notes
+        datetime created_at
+    }
+    Booking {
+        bigint id PK
+        bigint farmer_id FK
+        bigint machine_type_id FK
+        bigint village_id FK
+        bigint group_id FK
+        decimal area_value
+        string area_unit
+        decimal area_acres "derived in save()"
+        decimal field_lat
+        decimal field_lng
+        date preferred_from
+        date preferred_to
+        bool requires_rain
+        string status
+        string source
+        text raw_message
+        text notes
+        datetime created_at
+        datetime updated_at
+    }
+    Assignment {
+        bigint id PK
+        bigint booking_id FK, UK
+        bigint machine_id FK
+        bigint operator_id FK
+        tstzrange slot
+        int travel_minutes
+        bool is_active
+        datetime created_at
+    }
+    RainfallReading {
+        bigint id PK
+        bigint village_id FK
+        date date
+        decimal mm
+        string source
+    }
+    Job {
+        bigint id PK
+        bigint assignment_id FK, UK
+        datetime started_at
+        datetime ended_at
+        decimal start_hour_meter
+        decimal end_hour_meter
+        image start_photo
+        image end_photo
+        decimal acres_covered
+        decimal lat
+        decimal lng
+        string farmer_confirmation
+        datetime confirmed_at
+        text notes
+        datetime created_at
+    }
+    DieselFill {
+        bigint id PK
+        bigint machine_id FK
+        bigint job_id FK
+        decimal litres
+        decimal cost
+        datetime filled_at
+        datetime created_at
+    }
+    ServiceLog {
+        bigint id PK
+        bigint machine_id FK
+        date done_on
+        decimal engine_hours_at_service
+        decimal cost
+        text notes
+    }
+    Breakdown {
+        bigint id PK
+        bigint machine_id FK
+        bigint reported_by_id FK
+        datetime reported_at
+        text description
+        datetime resolved_at
+    }
+    SparePart {
+        bigint id PK
+        string name UK
+        int stock_qty
+        int min_qty
+    }
+    Tool {
+        bigint id PK
+        string name
+        string kind
+        decimal daily_rate
+        decimal deposit
+        string status
+        datetime created_at
+    }
+    ToolCheckout {
+        bigint id PK
+        bigint tool_id FK
+        bigint farmer_id FK
+        datetime checked_out_at
+        date due_back
+        datetime returned_at
+        text condition_out
+        text condition_in
+        decimal deposit_collected
+        decimal late_fee
+        decimal damage_deduction
+        decimal deposit_refunded
+    }
+    Bill {
+        bigint id PK
+        bigint farmer_id FK
+        string number UK "KS-YYYY-NNNNN, set in save()"
+        date issued_on
+        date due_date
+        bool pay_after_mandi
+        string status
+        datetime created_at
+    }
+    BillLine {
+        bigint id PK
+        bigint bill_id FK
+        bigint job_id FK
+        bigint tool_checkout_id FK
+        string description
+        decimal quantity
+        string unit
+        decimal rate
+        decimal amount "derived in save()"
+    }
+    Payment {
+        bigint id PK
+        bigint bill_id FK
+        decimal amount
+        string method
+        datetime paid_at
+        string reference
+        datetime created_at
+    }
+    Loan {
+        bigint id PK
+        bigint machine_id FK
+        string lender
+        decimal principal
+        decimal emi_amount
+        int emi_day_of_month
+        date start_date
+        int tenure_months
+    }
+    LoanPayment {
+        bigint id PK
+        bigint loan_id FK
+        date paid_on
+        decimal amount
+    }
+    SubsidyClaim {
+        bigint id PK
+        bigint machine_id FK
+        string scheme
+        decimal percent
+        decimal amount_claimed
+        string status
+        date submitted_on
+        date received_on
+        datetime created_at
+    }
+    NotificationLog {
+        bigint id PK
+        bigint farmer_id FK
+        bigint operator_id FK
+        string channel
+        string template_key
+        text text
+        string status
+        text error
+        datetime sent_at
+        datetime created_at
+    }
+    User {
+        bigint id PK
+    }
+
+    District ||--o{ Village : "has"
+    Village ||--o{ Farmer : "lives in"
+    MachineType ||--o{ Machine : "is of type"
+    User |o--o| Operator : "logs in as"
+    MachineType }o--o{ Operator : "can operate"
+    Farmer ||--o{ BookingGroup : "is sarpanch for"
+    Village ||--o{ BookingGroup : "hosts"
+    Farmer ||--o{ Booking : "requests"
+    MachineType ||--o{ Booking : "requested as"
+    Village ||--o{ Booking : "located in"
+    BookingGroup |o--o{ Booking : "groups"
+    Booking ||--o| Assignment : "is assigned as"
+    Machine ||--o{ Assignment : "runs"
+    Operator ||--o{ Assignment : "works"
+    Village ||--o{ RainfallReading : "records"
+    Assignment ||--o| Job : "is recorded as"
+    Machine ||--o{ DieselFill : "is fuelled by"
+    Job |o--o{ DieselFill : "fuels"
+    Machine ||--o{ ServiceLog : "is serviced by"
+    Machine ||--o{ Breakdown : "has"
+    Operator |o--o{ Breakdown : "reports"
+    Tool ||--o{ ToolCheckout : "is checked out as"
+    Farmer ||--o{ ToolCheckout : "borrows"
+    Farmer ||--o{ Bill : "is billed"
+    Bill ||--o{ BillLine : "has lines"
+    Job |o--o{ BillLine : "is billed in"
+    ToolCheckout |o--o{ BillLine : "is billed in"
+    Bill ||--o{ Payment : "is paid by"
+    Machine ||--o{ Loan : "is financed by"
+    Loan ||--o{ LoanPayment : "is paid by"
+    Machine ||--o{ SubsidyClaim : "is claimed for"
+    Farmer |o--o{ NotificationLog : "receives"
+    Operator |o--o{ NotificationLog : "receives"
+```
+
+### Key constraints
+
+- `Assignment` has two exclusion constraints, both with `condition is_active = true` and a GiST index. They need the `btree_gist` extension, created by `bookings/migrations/0001_initial.py`:
+  - `no_machine_double_booking` blocks two active assignments for the same `machine` whose `slot` ranges overlap.
+  - `no_operator_double_booking` blocks two active assignments for the same `operator` whose `slot` ranges overlap.
+- Unique constraints:
+  - `District.name`, `MachineType.code`, `SparePart.name` and `Bill.number` are unique on their own.
+  - `Farmer.phone`, `Farmer.telegram_chat_id`, `Operator.phone` and `Operator.telegram_chat_id` are unique on their own.
+  - `Operator.user` and `Assignment.booking` are one-to-one, so each value is unique.
+  - `Village` has `(name, district)` unique (`unique_village_in_district`).
+  - `RainfallReading` has `(village, date)` unique (`unique_rainfall_per_village_date`).
+- Derived fields are filled in `save()`:
+  - `Booking.area_acres`: bigha is multiplied by `village.district.bigha_to_acre`, then rounded to 0.01 (half up). Acres are kept as entered.
+  - `BillLine.amount`: quantity × rate, rounded to 0.01 (half up).
+  - `Bill.number`: `KS-<issue year>-<5 digits>`, numbered per issue year. `save()` takes the advisory lock `pg_advisory_xact_lock(hashtext('khetsaathi.bill.number'), year)` before allocating a number. Existing numbers are not changed.
