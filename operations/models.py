@@ -1,0 +1,181 @@
+from decimal import Decimal
+
+from django.core.exceptions import ValidationError
+from django.core.validators import MinValueValidator
+from django.db import models
+from django.utils import timezone
+
+
+class Job(models.Model):
+    class FarmerConfirmation(models.TextChoices):
+        PENDING = "PENDING", "Pending"
+        CONFIRMED = "CONFIRMED", "Confirmed"
+        DISPUTED = "DISPUTED", "Disputed"
+
+    assignment = models.OneToOneField("bookings.Assignment", on_delete=models.PROTECT)
+    started_at = models.DateTimeField(null=True, blank=True)
+    ended_at = models.DateTimeField(null=True, blank=True)
+    start_hour_meter = models.DecimalField(
+        max_digits=8, decimal_places=2, null=True, blank=True, validators=[MinValueValidator(0)],
+    )
+    end_hour_meter = models.DecimalField(
+        max_digits=8, decimal_places=2, null=True, blank=True, validators=[MinValueValidator(0)],
+    )
+    start_photo = models.ImageField(upload_to="jobs/%Y/%m/", blank=True)
+    end_photo = models.ImageField(upload_to="jobs/%Y/%m/", blank=True)
+    acres_covered = models.DecimalField(
+        max_digits=8, decimal_places=2, null=True, blank=True, validators=[MinValueValidator(0)],
+    )
+    lat = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+    lng = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+    farmer_confirmation = models.CharField(
+        max_length=9, choices=FarmerConfirmation, default=FarmerConfirmation.PENDING,
+    )
+    confirmed_at = models.DateTimeField(null=True, blank=True)
+    notes = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-created_at", "-pk")
+
+    def __str__(self):
+        return f"Job {self.pk or '(new)'}"
+
+    @property
+    def hours_worked(self):
+        if self.start_hour_meter is None or self.end_hour_meter is None:
+            return None
+        return self.end_hour_meter - self.start_hour_meter
+
+    def clean(self):
+        super().clean()
+        errors = {}
+        readings = (self.start_hour_meter, self.end_hour_meter)
+        if all(isinstance(reading, (Decimal, int)) for reading in readings) and self.hours_worked < 0:
+            errors["end_hour_meter"] = "The ending meter reading must be at least the starting reading."
+        if self.started_at and self.ended_at and self.ended_at < self.started_at:
+            errors["ended_at"] = "The end time must be on or after the start time."
+        if errors:
+            raise ValidationError(errors)
+
+
+class DieselFill(models.Model):
+    machine = models.ForeignKey("core.Machine", on_delete=models.PROTECT)
+    job = models.ForeignKey(Job, on_delete=models.PROTECT, null=True, blank=True)
+    litres = models.DecimalField(max_digits=8, decimal_places=2, validators=[MinValueValidator(0)])
+    cost = models.DecimalField(max_digits=10, decimal_places=2, validators=[MinValueValidator(0)])
+    filled_at = models.DateTimeField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-filled_at", "-pk")
+
+    def __str__(self):
+        return f"Diesel fill {self.pk or '(new)'}"
+
+
+class ServiceLog(models.Model):
+    machine = models.ForeignKey("core.Machine", on_delete=models.PROTECT)
+    done_on = models.DateField()
+    engine_hours_at_service = models.DecimalField(
+        max_digits=8, decimal_places=2, validators=[MinValueValidator(0)],
+    )
+    cost = models.DecimalField(max_digits=10, decimal_places=2, validators=[MinValueValidator(0)])
+    notes = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ("-done_on", "-pk")
+
+    def __str__(self):
+        return f"Service log {self.pk or '(new)'}"
+
+
+class Breakdown(models.Model):
+    machine = models.ForeignKey("core.Machine", on_delete=models.PROTECT)
+    reported_by = models.ForeignKey("core.Operator", on_delete=models.PROTECT, null=True, blank=True)
+    reported_at = models.DateTimeField(default=timezone.now)
+    description = models.TextField()
+    resolved_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ("-reported_at", "-pk")
+
+    def __str__(self):
+        return f"Breakdown {self.pk or '(new)'}"
+
+
+class SparePart(models.Model):
+    name = models.CharField(max_length=120, unique=True)
+    stock_qty = models.PositiveIntegerField(validators=[MinValueValidator(0)])
+    min_qty = models.PositiveIntegerField(validators=[MinValueValidator(0)])
+
+    class Meta:
+        ordering = ("name",)
+
+    def __str__(self):
+        return self.name
+
+    @property
+    def is_low(self):
+        return self.stock_qty < self.min_qty
+
+
+class Tool(models.Model):
+    class Kind(models.TextChoices):
+        SPRAYER = "SPRAYER", "Sprayer"
+        PUMP = "PUMP", "Pump"
+        OTHER = "OTHER", "Other"
+
+    class Status(models.TextChoices):
+        AVAILABLE = "AVAILABLE", "Available"
+        CHECKED_OUT = "CHECKED_OUT", "Checked out"
+        REPAIR = "REPAIR", "Repair"
+
+    name = models.CharField(max_length=120)
+    kind = models.CharField(max_length=7, choices=Kind)
+    daily_rate = models.DecimalField(
+        max_digits=10, decimal_places=2, default=Decimal("300"), validators=[MinValueValidator(0)],
+    )
+    deposit = models.DecimalField(
+        max_digits=10, decimal_places=2, default=Decimal("1000"), validators=[MinValueValidator(0)],
+    )
+    status = models.CharField(max_length=11, choices=Status, default=Status.AVAILABLE)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("name", "pk")
+
+    def __str__(self):
+        return self.name
+
+
+class ToolCheckout(models.Model):
+    tool = models.ForeignKey(Tool, on_delete=models.PROTECT)
+    farmer = models.ForeignKey("core.Farmer", on_delete=models.PROTECT)
+    checked_out_at = models.DateTimeField()
+    due_back = models.DateField()
+    returned_at = models.DateTimeField(null=True, blank=True)
+    condition_out = models.TextField(blank=True)
+    condition_in = models.TextField(blank=True)
+    deposit_collected = models.DecimalField(
+        max_digits=10, decimal_places=2, validators=[MinValueValidator(0)],
+    )
+    late_fee = models.DecimalField(
+        max_digits=10, decimal_places=2, default=Decimal("0"), validators=[MinValueValidator(0)],
+    )
+    damage_deduction = models.DecimalField(
+        max_digits=10, decimal_places=2, default=Decimal("0"), validators=[MinValueValidator(0)],
+    )
+    deposit_refunded = models.DecimalField(
+        max_digits=10, decimal_places=2, default=Decimal("0"), validators=[MinValueValidator(0)],
+    )
+
+    class Meta:
+        ordering = ("-checked_out_at", "-pk")
+
+    def __str__(self):
+        return f"Tool checkout {self.pk or '(new)'}"
+
+    @property
+    def is_overdue(self):
+        return self.returned_at is None and self.due_back is not None and self.due_back < timezone.localdate()
