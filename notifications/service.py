@@ -99,9 +99,8 @@ def notify_document(*, farmer, template_key, document: bytes, filename: str, cap
     except Exception:
         outcome, error = status.FAILED, "The messaging provider could not send the document"
 
-    for secret in (settings.TELEGRAM_BOT_TOKEN,):
-        if secret:
-            error = error.replace(secret, "[redacted]")
+    if settings.TELEGRAM_BOT_TOKEN:
+        error = error.replace(settings.TELEGRAM_BOT_TOKEN, "[redacted]")
     log.status, log.error, log.sent_at = outcome, error[:200], sent_at
     try:
         with transaction.atomic():
