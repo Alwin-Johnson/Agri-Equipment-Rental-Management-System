@@ -115,6 +115,13 @@ def test_portal_renders_for_linked_operator(op_client, operator):
     assert "no-store" in response["Cache-Control"] or "no-cache" in response["Cache-Control"]
 
 
+def test_portal_offers_install_button_and_captures_prompt(op_client, operator):
+    body = op_client.get("/operator/").content.decode()
+    assert 'id="op-install"' in body
+    assert "beforeinstallprompt" in body
+    assert "ksInstallPrompt" in body
+
+
 def test_manifest_only_linked_from_portal(op_client, client, db):
     assert 'rel="manifest"' not in client.get("/login/").content.decode()
     assert 'rel="manifest"' in op_client.get("/operator/").content.decode()
