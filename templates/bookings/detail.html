@@ -2,84 +2,130 @@
 {% load ks contact %}
 {% block title %}Booking for {{ booking.farmer }} | KhetSaathi{% endblock %}
 {% block content %}
-<div class="page-stack">
-    {% url 'bookings:edit' booking.pk as edit_url %}
-    <header class="page-header">
-        <div>
-            <h1>{{ booking.farmer.name }}’s booking</h1>
-            <p>{{ booking.area_acres|floatformat:2 }} acres in {{ booking.village.name }}</p>
-        </div>
-        <a class="btn btn--primary" href="{{ edit_url }}">Edit booking</a>
-    </header>
-    <section class="panel">
-        <h2 class="panel__title">Rental request</h2>
-        <dl class="detail-grid">
-            <div><dt>Farmer</dt><dd><a href="{% url 'core:farmer-detail' booking.farmer_id %}">{{ booking.farmer }}</a></dd></div>
-            <div><dt>Village</dt><dd>{{ booking.village.name }}</dd></div>
-            <div><dt>Machine type</dt><dd>{{ booking.machine_type }}</dd></div>
-            <div><dt>Area</dt><dd>{{ booking.area_value|floatformat:"-2" }} {{ booking.get_area_unit_display }}</dd></div>
-            {% if booking.area_unit == "BIGHA" %}<div><dt>Area in acres</dt><dd>{{ booking.area_acres|floatformat:"-2" }} acres</dd></div>{% endif %}
-            <div><dt>Preferred dates</dt><dd>{{ booking.preferred_from|date:"j M Y" }} – {{ booking.preferred_to|date:"j M Y" }}</dd></div>
-            <div><dt>Status</dt><dd>{% include "includes/booking_status.html" %}</dd></div>
-            <div><dt>Source</dt><dd>{{ booking.get_source_display }}</dd></div>
-            {% if booking.group %}<div><dt>Booking group</dt><dd><a href="{% url 'bookings:group-detail' booking.group_id %}">{{ booking.group }}</a></dd></div>{% endif %}
-            {% if rain_line %}<div><dt>Rain</dt><dd>{{ rain_line }}</dd></div>{% endif %}
-            {% if booking.notes %}<div><dt>Notes</dt><dd>{{ booking.notes|linebreaksbr }}</dd></div>{% endif %}
-        </dl>
-        <div class="panel__note">{% include "bookings/estimate.html" %}</div>
-        <div class="panel__actions">{% contact_actions booking.farmer booking assignment queue_position %}</div>
-        {% if message_fallback and booking.farmer.phone|valid_contact_phone %}
-            <form class="panel__actions" method="post" action="{% url 'core:message-whatsapp' booking.farmer_id message_fallback.pk %}">
-                {% csrf_token %}
-                <button class="btn btn--secondary" type="submit">Send on WhatsApp instead</button>
-            </form>
-        {% endif %}
-    </section>
+<header class="head">
+    <div>
+        <nav class="crumb" aria-label="Breadcrumb"><a href="{% url 'bookings:list' %}">Bookings</a><span aria-hidden="true">/</span><span>{{ booking.farmer.name }}</span></nav>
+        <h1 class="h1">{{ booking.farmer.name }}’s booking</h1>
+        <p class="head-sub">{% include "includes/booking_status.html" %}<span>{{ booking.machine_type }} · {{ booking.area_acres|floatformat:2 }} acres in {{ booking.village.name }}</span></p>
+    </div>
+    <div class="head-actions">
+        <a class="btn" href="{% url 'bookings:edit' booking.pk %}">Edit booking</a>
+        {% if can_cancel %}<button type="button" class="btn danger-text" onclick="document.getElementById('cancel-dialog').showModal()">Cancel booking</button>{% endif %}
+    </div>
+</header>
 
-    {% if assignment %}
-        <section class="panel panel--flat">
-            <h2 class="panel__title">Assignment</h2>
-            <dl class="detail-grid">
-                <div><dt>Machine</dt><dd><a href="{% url 'core:machine-detail' assignment.machine_id %}">{{ assignment.machine }}</a></dd></div>
-                <div><dt>Operator</dt><dd>{{ assignment.operator }}</dd></div>
-                <div><dt>Start</dt><dd>{{ assignment.slot.lower|date:"j M Y, g:i A"|default:"Open" }}</dd></div>
-                <div><dt>End</dt><dd>{{ assignment.slot.upper|date:"j M Y, g:i A"|default:"Open" }}</dd></div>
-                <div><dt>Travel</dt><dd>{{ assignment.travel_minutes }} min</dd></div>
+<div class="cols">
+    <div class="col-main">
+        <section aria-labelledby="req-h">
+            <div class="sec-head"><h2 id="req-h" class="h2">Rental request</h2></div>
+            <dl class="dl">
+                <dt>Farmer</dt><dd><a class="link" href="{% url 'core:farmer-detail' booking.farmer_id %}">{{ booking.farmer }}</a></dd>
+                <dt>Village</dt><dd>{{ booking.village.name }}</dd>
+                <dt>Machine type</dt><dd>{{ booking.machine_type }}</dd>
+                <dt>Area</dt><dd>{{ booking.area_value|floatformat:"-2" }} {{ booking.get_area_unit_display }}{% if booking.area_unit == "BIGHA" %}<span class="sub">{{ booking.area_acres|floatformat:"-2" }} acres</span>{% endif %}</dd>
+                <dt>Preferred dates</dt><dd>{{ booking|date_range }}</dd>
+                <dt>Source</dt><dd>{{ booking.get_source_display }}</dd>
+                {% if booking.group %}<dt>Booking group</dt><dd><a class="link" href="{% url 'bookings:group-detail' booking.group_id %}">{{ booking.group }}</a></dd>{% endif %}
+                {% if rain_line %}<dt>Rain</dt><dd>{{ rain_line }}</dd>{% endif %}
+                {% if booking.notes %}<dt>Notes</dt><dd>{{ booking.notes|linebreaksbr }}</dd>{% endif %}
             </dl>
-            {% if can_replan %}
-                <form method="post" action="{% url 'bookings:replan' booking.pk %}">
-                    {% csrf_token %}
-                    <button type="submit" class="btn btn--action">Re-plan</button>
-                </form>
+            {% if estimate %}<div class="note note-info" style="margin-top: 16px">{% include "bookings/estimate.html" %}</div>{% endif %}
+        </section>
+
+        {% if history %}
+            <section aria-labelledby="hist-h">
+                <div class="sec-head"><h2 id="hist-h" class="h2">Assignments</h2></div>
+                <div class="tbox">
+                    <table class="t stack">
+                        <thead><tr><th scope="col">Machine and operator</th><th scope="col">Slot</th><th scope="col" class="r">Travel</th><th scope="col">State</th></tr></thead>
+                        <tbody>
+                            {% for item in history %}
+                                <tr>
+                                    <th scope="row" data-label=""{% if not item.is_active %} class="help"{% endif %}>{{ item.machine }}<span class="sub">{{ item.operator }}</span></th>
+                                    <td data-label="Slot"{% if not item.is_active %} class="help"{% endif %}>{{ item.slot.lower|date:"D j M"|default:"Open" }}, {{ item.slot|clock_range }}</td>
+                                    <td data-label="Travel" class="r{% if not item.is_active %} help{% endif %}">{{ item.travel_minutes }} min</td>
+                                    <td data-label="State">{% if item.is_active %}<span class="status"><span class="dot s-scheduled" aria-hidden="true"></span>Current</span>{% else %}<span class="status"><span class="dot s-idle" aria-hidden="true"></span>Replaced</span>{% endif %}</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        {% endif %}
+
+        <section aria-labelledby="job-h">
+            <div class="sec-head"><h2 id="job-h" class="h2">Job</h2>{% for bill in bills %}<a class="link" href="{% url 'billing:detail' bill.pk %}">Open bill {{ bill.number }}</a>{% endfor %}</div>
+            {% if job %}
+                <dl class="dl">
+                    <dt>Started</dt><dd>{{ job.started_at|date:"j M Y, H:i"|default:"Pending" }}</dd>
+                    <dt>Ended</dt><dd>{{ job.ended_at|date:"j M Y, H:i"|default:"Pending" }}</dd>
+                    <dt>Hours worked</dt><dd>{{ job.hours_worked|default_if_none:"Pending" }}</dd>
+                    <dt>Acres covered</dt><dd>{{ job.acres_covered|default_if_none:"Pending" }}</dd>
+                    <dt>Farmer confirmation</dt><dd>{{ job.get_farmer_confirmation_display }}</dd>
+                    {% if job.notes %}<dt>Notes</dt><dd>{{ job.notes|linebreaksbr }}</dd>{% endif %}
+                </dl>
+            {% else %}
+                <p class="empty">The job starts when the operator sends the start meter reading on Telegram.</p>
             {% endif %}
         </section>
-    {% elif form %}
-        <section class="panel panel--flat" id="assignment">
-            <h2 class="panel__title">Assign machine and operator</h2>
-            <p class="panel__actions"><a class="btn btn--secondary" href="{% url 'bookings:suggest' booking.pk %}">Suggest best slot</a></p>
-            {% if travel_line %}<p class="panel__note">{{ travel_line }}</p>{% endif %}
-            <form method="post" action="{% url 'bookings:assign' booking.pk %}#assignment">
-                {% csrf_token %}
-                {% include "includes/fields.html" with assignment_suggestions=suggestions %}
-                {% include "includes/form_actions.html" with save_label="Save assignment" %}
-            </form>
-        </section>
-    {% endif %}
 
-    {% if job %}
-        <section class="panel panel--flat">
-            <h2 class="panel__title">Job</h2>
-            <dl class="detail-grid">
-                <div><dt>Started</dt><dd>{{ job.started_at|date:"j M Y, g:i A"|default:"Pending" }}</dd></div>
-                <div><dt>Ended</dt><dd>{{ job.ended_at|date:"j M Y, g:i A"|default:"Pending" }}</dd></div>
-                <div><dt>Hours worked</dt><dd>{{ job.hours_worked|default_if_none:"Pending" }}</dd></div>
-                <div><dt>Acres covered</dt><dd>{{ job.acres_covered|default_if_none:"Pending" }}</dd></div>
-                <div><dt>Farmer confirmation</dt><dd>{{ job.get_farmer_confirmation_display }}</dd></div>
-                {% if job.notes %}<div><dt>Notes</dt><dd>{{ job.notes|linebreaksbr }}</dd></div>{% endif %}
-            </dl>
-            {% for bill in bills %}<a class="btn btn--action" href="{% url 'billing:detail' bill.pk %}">Open bill {{ bill.number }}</a>{% endfor %}
+        <section aria-labelledby="contact-h">
+            <div class="sec-head"><h2 id="contact-h" class="h2">Contact</h2></div>
+            <div class="actions-row">
+                {% contact_actions booking.farmer booking assignment queue_position %}
+                {% if message_fallback and booking.farmer.phone|valid_contact_phone %}
+                    <form method="post" action="{% url 'core:message-whatsapp' booking.farmer_id message_fallback.pk %}">
+                        {% csrf_token %}<button class="btn" type="submit">Send on WhatsApp instead</button>
+                    </form>
+                {% endif %}
+            </div>
         </section>
-    {% endif %}
-    {% if can_cancel %}<div><a class="btn btn--danger" href="{% url 'bookings:cancel' booking.pk %}">Cancel booking</a></div>{% endif %}
+    </div>
+
+    <aside class="col-side" style="flex-basis: 340px">
+        {% if assignment %}
+            <section aria-labelledby="plan-h">
+                <div class="sec-head"><h2 id="plan-h" class="h2">Machine and operator</h2></div>
+                <dl class="dl">
+                    <dt>Machine</dt><dd><a class="link" href="{% url 'core:machine-detail' assignment.machine_id %}">{{ assignment.machine }}</a></dd>
+                    <dt>Operator</dt><dd>{{ assignment.operator }}</dd>
+                    <dt>Slot</dt><dd>{{ assignment.slot.lower|date:"D j M"|default:"Open" }}<span class="sub">{{ assignment.slot|clock_range }}</span></dd>
+                    <dt>Travel</dt><dd>{{ assignment.travel_minutes }} min</dd>
+                </dl>
+                {% if can_replan %}
+                    <div class="form-foot" style="margin-top: 16px; border-top: 0; padding-top: 0">
+                        <button type="button" class="btn" onclick="document.getElementById('replan-dialog').showModal()">Re-plan</button>
+                    </div>
+                    <p class="help" style="margin-top: 8px">Use when rain or a breakdown changes the plan. This slot stays in the history and the booking goes back to the queue.</p>
+                {% endif %}
+            </section>
+        {% elif form %}
+            <section aria-labelledby="assign-h" id="assignment">
+                <div class="sec-head"><h2 id="assign-h" class="h2">Assign machine and operator</h2></div>
+                {% if travel_line %}<p class="note note-info" style="margin-bottom: 16px">{{ travel_line }}</p>{% endif %}
+                <form class="form form-narrow" method="post" action="{% url 'bookings:assign' booking.pk %}#assignment">
+                    {% csrf_token %}
+                    {% include "includes/fields.html" with assignment_suggestions=suggestions %}
+                    <div class="form-foot">
+                        <button class="btn btn-primary" type="submit">Save assignment</button>
+                        <a class="btn" href="{% url 'bookings:suggest' booking.pk %}">Suggest best slot</a>
+                    </div>
+                </form>
+            </section>
+        {% endif %}
+    </aside>
 </div>
+
+{% if can_cancel %}
+    {% url 'bookings:cancel' booking.pk as cancel_action %}
+    {% with text="The "|add:booking.machine_type.name|add:" booking for "|add:booking.farmer.name|add:" in "|add:booking.village.name|add:" will be cancelled. Any reserved machine and operator time is freed, and the farmer gets a message." %}
+        {% include "includes/dialog.html" with id="cancel-dialog" action=cancel_action title="Cancel this booking?" keep="Keep booking" confirm="Cancel booking" confirm_class="btn-danger" %}
+    {% endwith %}
+{% endif %}
+{% if can_replan and assignment %}
+    {% url 'bookings:replan' booking.pk as replan_action %}
+    {% with text=assignment.machine.name|add:" and "|add:assignment.operator.name|add:" are freed. The booking goes back to the queue and this slot stays in the history. You then choose a new machine, operator and slot on this page." %}
+        {% include "includes/dialog.html" with id="replan-dialog" action=replan_action title="Re-plan this booking?" keep="Keep plan" confirm="Re-plan" %}
+    {% endwith %}
+{% endif %}
 {% endblock %}

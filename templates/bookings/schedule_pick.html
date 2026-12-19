@@ -1,32 +1,28 @@
 {% extends "base.html" %}
+{% load ks %}
 {% block title %}Choose a booking | KhetSaathi{% endblock %}
 {% block content %}
-<div class="page-stack">
-    <header class="page-header">
-        <div><h1>Choose a booking</h1>
-            {% if machine %}<p>{{ machine }}, {{ start|date:"l j M, g:i A" }}</p>{% endif %}
-        </div>
-        <a class="btn btn--action" href="{% url 'schedule:board' %}">Back to schedule</a>
-    </header>
-    <section class="panel" aria-label="Booking queue">
-        {% if choices %}
-            <table class="data-table">
-                <caption>{{ machine.machine_type }} booking queue</caption>
-                <thead><tr><th scope="col">Farmer</th><th scope="col">Village</th><th scope="col">Area</th><th scope="col">Preferred dates</th><th scope="col">Action</th></tr></thead>
-                <tbody>
-                    {% for booking, link in choices %}
-                        <tr>
-                            <td data-label="Farmer">{{ booking.farmer }}</td>
-                            <td data-label="Village">{{ booking.village }}</td>
-                            <td data-label="Area">{{ booking.area_acres|floatformat:2 }} acres</td>
-                            <td data-label="Preferred dates">{{ booking.preferred_from|date:"j M" }} – {{ booking.preferred_to|date:"j M" }}</td>
-                            <td data-label="Action"><a class="btn btn--action" href="{{ link }}" aria-label="Choose {{ booking.farmer }}’s booking">Choose</a></td>
-                        </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        {% elif machine %}<p class="panel__note">{{ empty_message }}</p>
-        {% else %}<p class="panel__note">Choose an available time on the schedule.</p>{% endif %}
-    </section>
-</div>
+{% url 'schedule:board' as board_url %}
+{% if machine %}{% with when=start|date:"l j M, H:i" %}{% include "includes/page_header.html" with heading="Choose a booking" crumb_url=board_url crumb_label="Schedule" crumb_here="Choose a booking" subtitle=machine.name|add:", "|add:when %}{% endwith %}
+{% else %}{% include "includes/page_header.html" with heading="Choose a booking" crumb_url=board_url crumb_label="Schedule" crumb_here="Choose a booking" %}{% endif %}
+{% if choices %}
+    <div class="tbox">
+        <table class="t stack">
+            <caption class="visually-hidden">{{ machine.machine_type }} booking queue</caption>
+            <thead><tr><th scope="col">Farmer</th><th scope="col">Area</th><th scope="col">Preferred dates</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+            <tbody>
+                {% for booking, link in choices %}
+                    <tr>
+                        <th scope="row" data-label="">{{ booking.farmer }}<span class="sub">{{ booking.village }}</span></th>
+                        <td data-label="Area">{{ booking.area_acres|floatformat:2 }} ac</td>
+                        <td data-label="Preferred dates">{{ booking|date_range }}</td>
+                        <td class="actions"><a class="btn" href="{{ link }}" aria-label="Choose {{ booking.farmer }}’s booking">Choose</a></td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+{% else %}
+    <div class="empty-state"><p>{% if machine %}{{ empty_message }}{% else %}Choose an available time on the schedule.{% endif %}</p><div class="head-actions"><a class="btn" href="{{ board_url }}">Back to schedule</a></div></div>
+{% endif %}
 {% endblock %}

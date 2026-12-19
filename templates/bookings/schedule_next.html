@@ -1,46 +1,49 @@
 {% extends "base.html" %}
-{% block title %}Schedule next in queue · KhetSaathi{% endblock %}
+{% load ks %}
+{% block title %}Schedule next in queue | KhetSaathi{% endblock %}
 {% block content %}
-<div class="page-stack">
-{% include "includes/page_header.html" with heading="Schedule next in queue" %}
-<section class="panel panel--flat" aria-labelledby="next-title">
-    <h2 id="next-title" class="panel__title">Next in queue</h2>
-    <p class="panel__note">Nothing is booked here. Use the slot to open the booking with the assign form filled in, then save it there.</p>
-    <form method="get" action="{% url 'bookings:schedule-next' %}">
-        {% include "includes/fields.html" with form=filters %}
-        {% include "includes/form_actions.html" with save_label="Show next" %}
-    </form>
-    {% if booking %}
-        <dl class="detail-grid">
-            <div><dt>Farmer</dt><dd>{{ booking.farmer }}, {{ booking.village.name }}</dd></div>
-            <div><dt>Machine type</dt><dd>{{ booking.machine_type }}</dd></div>
-            <div><dt>Area</dt><dd>{{ booking.area_acres|floatformat:2 }} acres</dd></div>
-            <div><dt>Preferred dates</dt><dd>{{ booking.preferred_from|date:"j M Y" }} – {{ booking.preferred_to|date:"j M Y" }}</dd></div>
-        </dl>
-        {% if proposal %}
-            <p>{{ proposal.reason }}</p>
-            <div class="panel__actions">
-                <a class="btn btn--primary" href="{{ use_url }}">Use this slot</a>
-                <a class="btn btn--secondary" href="{% url 'bookings:detail' booking.pk %}">Open booking</a>
+{% url 'schedule:board' as board_url %}
+{% include "includes/page_header.html" with heading="Schedule next in queue" crumb_url=board_url crumb_label="Schedule" crumb_here="Next in queue" subtitle="Nothing is booked here. Use the slot to open the booking with the assign form filled in, then save it there." %}
+<form class="toolbar" method="get" action="{% url 'bookings:schedule-next' %}">
+    {% for field in filters %}<label class="f-inline">{{ field.label }} {{ field }}</label>{% endfor %}
+    <button class="btn" type="submit">Show next</button>
+</form>
+<div class="cols">
+    <section class="col-main" aria-labelledby="next-title">
+        <div>
+            <div class="sec-head"><h2 id="next-title" class="h2">Next in queue</h2></div>
+            {% if booking %}
+                <dl class="dl">
+                    <dt>Farmer</dt><dd>{{ booking.farmer }}, {{ booking.village.name }}</dd>
+                    <dt>Machine type</dt><dd>{{ booking.machine_type }}</dd>
+                    <dt>Area</dt><dd>{{ booking.area_acres|floatformat:2 }} acres</dd>
+                    <dt>Preferred dates</dt><dd>{{ booking|date_range }}</dd>
+                </dl>
+            {% else %}
+                <p class="empty-state">No open bookings are waiting for a machine.</p>
+            {% endif %}
+        </div>
+        {% if booking %}
+            <div>
+                <div class="sec-head"><h2 class="h2">Earliest free slot</h2></div>
+                <p class="note{% if proposal %} note-info{% endif %}">{% if proposal %}{{ proposal.reason }}{% else %}{{ no_slot }}{% endif %}</p>
+                <div class="form-foot">
+                    <a class="btn" href="{% url 'bookings:detail' booking.pk %}">Open booking</a>
+                    {% if proposal %}<a class="btn btn-primary" href="{{ use_url }}">Use this slot</a>{% endif %}
+                </div>
             </div>
-        {% else %}
-            <p>{{ no_slot }}</p>
-            <div class="panel__actions"><a class="btn btn--secondary" href="{% url 'bookings:detail' booking.pk %}">Open booking</a></div>
         {% endif %}
-    {% else %}
-        <p>No open bookings are waiting for a machine.</p>
+    </section>
+    {% if skipped %}
+        <aside class="col-side" aria-labelledby="skipped-title">
+            <div class="sec-head"><h2 id="skipped-title" class="h2">Waiting for rain</h2></div>
+            <p class="help">Left out of the search until their village has enough rain.</p>
+            <ul class="rows">
+                {% for skipped_booking, reason in skipped %}
+                    <li class="row"><span class="row-main"><a class="row-link" href="{% url 'bookings:detail' skipped_booking.pk %}">{{ skipped_booking.farmer }}</a><span class="sub">{{ skipped_booking.village.name }} · {{ reason }}</span></span></li>
+                {% endfor %}
+            </ul>
+        </aside>
     {% endif %}
-</section>
-{% if skipped %}
-<section class="panel panel--flat" aria-labelledby="skipped-title">
-    <h2 id="skipped-title" class="panel__title">Waiting for rain</h2>
-    <p class="panel__note">These bookings were left out of the search until their village has enough rain.</p>
-    <ul>
-        {% for skipped_booking, reason in skipped %}
-            <li><a href="{% url 'bookings:detail' skipped_booking.pk %}">{{ skipped_booking.farmer }}, {{ skipped_booking.village.name }}</a>: {{ reason }}</li>
-        {% endfor %}
-    </ul>
-</section>
-{% endif %}
 </div>
 {% endblock %}

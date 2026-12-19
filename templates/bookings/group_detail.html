@@ -2,82 +2,78 @@
 {% load ks rain %}
 {% block title %}{{ group }} | KhetSaathi{% endblock %}
 {% block content %}
-<div class="page-stack">
-    <header class="page-header">
+<header class="head">
+    <div>
+        <nav class="crumb" aria-label="Breadcrumb"><a href="{% url 'bookings:group-list' %}">Booking groups</a><span aria-hidden="true">/</span><span>{{ group }}</span></nav>
+        <h1 class="h1">{{ group }}</h1>
+        <p class="head-sub">Sarpanch {{ group.sarpanch.name }}, {{ group.village.name }} · {% if group.agreed_rate is not None %}{{ group.agreed_rate|inr }} per acre{% else %}No agreed rate{% endif %}</p>
+    </div>
+    <div class="head-actions"><a class="btn" href="{% url 'bookings:group-edit' group.pk %}">Edit group</a></div>
+</header>
+
+<section class="stats" aria-label="Group totals">
+    <div class="stat"><span class="stat-label">Members</span><span class="stat-value">{{ summary.member_count }}</span></div>
+    <div class="stat"><span class="stat-label">Total acres</span><span class="stat-value">{{ summary.total_acres|floatformat:2 }}</span></div>
+    <div class="stat"><span class="stat-label">Agreed-rate total</span><span class="stat-value">{{ summary.agreed_total|inr }}</span></div>
+    <div class="stat"><span class="stat-label">Savings</span><span class="stat-value">{{ summary.savings|inr }}</span><span class="sub">Normal total {{ summary.normal_total|inr }}</span></div>
+</section>
+<p class="help">Cancelled bookings are left out of these totals. Default machine type: {{ group.machine_type|default:"Not set" }}. {% for label, count in summary.status_counts %}{% if count %}<span class="tag">{{ label }} {{ count }}</span> {% endif %}{% endfor %}</p>
+
+<div class="cols">
+    <section class="col-main" aria-labelledby="members-h">
         <div>
-            <h1>{{ group }}</h1>
-            <p>Sarpanch {{ group.sarpanch.name }}, {{ group.village.name }}</p>
+            <div class="sec-head"><h2 id="members-h" class="h2">Members</h2></div>
+            {% if summary.members %}
+                <div class="tbox">
+                    <table class="t stack">
+                        <thead><tr>
+                            <th scope="col">Farmer</th><th scope="col">Machine type</th><th scope="col" class="r">Acres</th>
+                            <th scope="col">Dates</th><th scope="col">Status</th><th scope="col">Assignment</th>
+                        </tr></thead>
+                        <tbody>
+                            {% for booking, assignment in summary.members %}
+                                <tr>
+                                    <th scope="row" data-label=""><a class="row-link" href="{% url 'bookings:detail' booking.pk %}">{{ booking.farmer.name }}</a><span class="sub">{{ booking.village.name }}</span></th>
+                                    <td data-label="Machine type">{{ booking.machine_type }}</td>
+                                    <td data-label="Acres" class="r">{{ booking.area_acres|floatformat:2 }}</td>
+                                    <td data-label="Dates">{{ booking|date_range }}</td>
+                                    <td data-label="Status">{% include "includes/booking_status.html" %}{% rain_for booking rain_by_village as rain %}{% if rain.chip %}<span class="sub warn-text">Waiting for rain · {{ rain.mm|floatformat:"-1" }}/{{ rain.threshold|floatformat:"-1" }} mm</span>{% endif %}</td>
+                                    <td data-label="Assignment">{% if assignment %}{{ assignment.machine }}<span class="sub">{{ assignment.slot.lower|date:"j M, H:i" }}</span>{% else %}<span class="muted">Not assigned</span>{% endif %}</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}
+                <div class="empty-state"><p>No farmers in this group yet.</p></div>
+            {% endif %}
         </div>
-        <a class="btn btn--secondary" href="{% url 'bookings:group-edit' group.pk %}">Edit group</a>
-    </header>
-
-    <section class="panel">
-        <h2 class="panel__title">Summary</h2>
-        <dl class="detail-grid">
-            <div><dt>Members</dt><dd>{{ summary.member_count }}</dd></div>
-            <div><dt>Total acres</dt><dd>{{ summary.total_acres|floatformat:2 }}</dd></div>
-            <div><dt>Agreed-rate total</dt><dd>{{ summary.agreed_total|inr }}</dd></div>
-            <div><dt>Normal total</dt><dd>{{ summary.normal_total|inr }}</dd></div>
-            <div><dt>Savings</dt><dd>{{ summary.savings|inr }}</dd></div>
-            <div><dt>Agreed rate</dt><dd>{% if group.agreed_rate is not None %}{{ group.agreed_rate|inr }} per acre{% else %}Not set{% endif %}</dd></div>
-            <div><dt>Default machine type</dt><dd>{{ group.machine_type|default:"Not set" }}</dd></div>
-        </dl>
-        <p class="panel__note">Cancelled bookings are left out of these totals.</p>
-        <p class="panel__note">{% for label, count in summary.status_counts %}{% if count %}<span class="tag">{{ label }} {{ count }}</span> {% endif %}{% endfor %}</p>
     </section>
 
-    <section class="panel">
-        <h2 class="panel__title">Members</h2>
-        {% if summary.members %}
-            <table class="data-table data-table--compact">
-                <thead><tr>
-                    <th scope="col">Farmer</th><th scope="col">Village</th><th scope="col">Machine type</th>
-                    <th scope="col" class="data-table__number">Acres</th><th scope="col">Preferred dates</th>
-                    <th scope="col">Status</th><th scope="col">Assignment</th>
-                </tr></thead>
-                <tbody>
-                    {% for booking, assignment in summary.members %}
-                        <tr>
-                            <td class="data-table__primary"><a href="{% url 'bookings:detail' booking.pk %}">{{ booking.farmer.name }}</a></td>
-                            <td>{{ booking.village.name }}</td>
-                            <td>{{ booking.machine_type }}</td>
-                            <td class="data-table__number">{{ booking.area_acres|floatformat:2 }}</td>
-                            <td>{{ booking.preferred_from|date:"j M" }} – {{ booking.preferred_to|date:"j M Y" }}</td>
-                            <td>{% include "includes/booking_status.html" %}{% rain_for booking rain_by_village as rain %}{% if rain.chip %} <span class="status status--haldi">Waiting for rain · {{ rain.mm|floatformat:"-1" }}/{{ rain.threshold|floatformat:"-1" }} mm</span>{% endif %}</td>
-                            <td>{% if assignment %}{{ assignment.machine }}, {{ assignment.slot.lower|date:"j M, g:i A" }}{% else %}Not assigned{% endif %}</td>
-                        </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        {% else %}
-            <p>No farmers in this group yet.</p>
-        {% endif %}
-    </section>
-
-    <section class="panel panel--flat" id="add-member">
-        <h2 class="panel__title">Add a farmer's field</h2>
+    <aside class="col-side">
+        <section id="add-member" aria-labelledby="add-h">
+            <div class="sec-head"><h2 id="add-h" class="h2">Add a farmer's field</h2></div>
+            <div class="form-narrow">
         <form method="post" action="{% url 'bookings:group-add-member' group.pk %}#add-member">
             {% csrf_token %}
             {% include "includes/fields.html" with form=member_form %}
             {% include "includes/form_actions.html" with save_label="Add field" %}
-        </form>
-    </section>
-
-    <section class="panel panel--flat" id="assign-all">
-        <h2 class="panel__title">Assign all open bookings</h2>
-        <p class="panel__note">Open bookings (requested or queued) are scheduled one after another on the machine and operator below. If any slot clashes, nothing is saved.</p>
-        <p class="panel__note">Slots stay between {{ open_hour }}:00 and {{ close_hour }}:00. A booking that would run past closing starts at {{ open_hour }}:00 the next day.</p>
-        {% if group.machine_type %}
-            <form method="post" action="{% url 'bookings:group-assign' group.pk %}#assign-all">
-                {% csrf_token %}
-                {% include "includes/fields.html" with form=assign_form %}
-                {% include "includes/form_actions.html" with save_label="Assign all open bookings" %}
             </form>
-        {% else %}
-            <p>Set a default machine type on the group before assigning its bookings. <a href="{% url 'bookings:group-edit' group.pk %}">Edit group</a></p>
-        {% endif %}
-    </section>
-
-    <div><a class="btn btn--action" href="{% url 'bookings:group-list' %}">All groups</a></div>
+            </div>
+        </section>
+        <section id="assign-all" aria-labelledby="assign-h">
+            <div class="sec-head"><h2 id="assign-h" class="h2">Assign all open bookings</h2></div>
+            <p class="help">Requested and queued bookings are scheduled one after another on this machine and operator, between {{ open_hour }}:00 and {{ close_hour }}:00. A booking that would run past closing starts at {{ open_hour }}:00 the next day. If any slot clashes, nothing is saved.</p>
+            {% if group.machine_type %}
+                <form class="form-narrow" method="post" action="{% url 'bookings:group-assign' group.pk %}#assign-all">
+                    {% csrf_token %}
+                    {% include "includes/fields.html" with form=assign_form %}
+                    {% include "includes/form_actions.html" with save_label="Assign all open bookings" %}
+                </form>
+            {% else %}
+                <p class="note">Set a default machine type on the group before assigning its bookings. <a class="link" href="{% url 'bookings:group-edit' group.pk %}">Edit group</a></p>
+            {% endif %}
+        </section>
+    </aside>
 </div>
 {% endblock %}

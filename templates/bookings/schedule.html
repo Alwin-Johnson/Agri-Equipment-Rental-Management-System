@@ -1,151 +1,113 @@
 {% extends "base.html" %}
-{% load contact l10n %}
+{% load l10n %}
 {% block title %}Schedule | KhetSaathi{% endblock %}
 {% block content %}
-<div class="page-stack schedule">
-    <header class="page-header"><div><h1>Schedule</h1><p>{{ start|date:"j M" }} – {{ end|date:"j M Y" }}, India Standard Time</p></div></header>
-    <nav class="schedule__controls" aria-label="Schedule view">
-        <a class="btn btn--action" href="{{ week_url }}"{% if not day_view and not operators %} aria-current="page"{% endif %}>Machines</a>
-        <a class="btn btn--action" href="{{ day_url }}"{% if day_view %} aria-current="page"{% endif %}>Day</a>
-        <a class="btn btn--action" href="{{ operators_url }}"{% if operators %} aria-current="page"{% endif %}>Operators</a>
-        {% if operators %}<a class="btn btn--action" href="{{ inactive_url }}">{% if inactive %}Hide inactive{% else %}Show inactive{% endif %}</a>{% endif %}
-    </nav>
-    <nav class="schedule__controls" aria-label="Choose a week">
-        <a class="btn btn--action" href="{{ previous }}">Previous week</a>
-        <a class="btn btn--action" href="{{ current }}">This week</a>
-        <a class="btn btn--action" href="{{ next }}">Next week</a>
-    </nav>
-    <nav class="schedule__controls schedule__day-picker{% if day_view %} schedule__day-picker--visible{% endif %}" aria-label="Choose a day">
-        {% for day, link in day_links %}
-            <a class="btn btn--action" href="{{ link }}"{% if selected == day %} aria-current="date"{% endif %}>{{ day|date:"D j" }}</a>
-        {% endfor %}
-    </nav>
+<header class="head">
+    <div>
+        <p class="eyebrow">India Standard Time</p>
+        <h1 class="h1">Schedule</h1>
+    </div>
+    <div class="head-actions"><a class="btn" href="{% url 'bookings:schedule-next' %}">Schedule next</a></div>
+</header>
 
-    <ul class="schedule__legend" aria-label="Schedule legend">
-        {% for key, label in statuses %}
-            <li><span class="status status--{{ key|lower }}">{{ label }}</span></li>
-        {% endfor %}
-        <li><span class="schedule__hatch schedule__hatch--legend" aria-hidden="true"></span> Travel before work</li>
+<div class="stack-sm">
+    <div class="cal-bar">
+        <div>
+            <a class="btn" href="{{ today_url }}">Today</a>
+            <a class="btn btn-icon btn-ghost" href="{{ previous }}" aria-label="Previous {% if day_view %}day{% else %}month{% endif %}">
+                <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M15 6l-6 6 6 6"/></svg>
+            </a>
+            <a class="btn btn-icon btn-ghost" href="{{ next }}" aria-label="Next {% if day_view %}day{% else %}month{% endif %}">
+                <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg>
+            </a>
+            <h2 class="cal-title">{{ title }}</h2>
+        </div>
+        <div>
+            <nav class="seg" aria-label="Calendar view">
+                <a href="{{ month_url }}"{% if not day_view %} aria-current="page"{% endif %}>Month</a>
+                <a href="{{ day_url }}"{% if day_view %} aria-current="page"{% endif %}>Day</a>
+            </nav>
+            <form class="toolbar" method="get" action="{{ request.path }}">
+                {% if day_view %}<input type="hidden" name="view" value="day">{% endif %}
+                <input type="hidden" name="date" value="{{ selected|date:'Y-m-d' }}">
+                <details class="filters">
+                    <summary class="btn">
+                        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h16M7 12h10M10 18h4"/></svg>Filters
+                        {% include "includes/filter_badge.html" %}
+                    </summary>
+                    <div class="popover popover-end" role="group" aria-label="Filters">
+                        <div class="pop-grid">
+                            {% for field in filters %}<div class="f">{{ field.label_tag }}{{ field }}</div>{% endfor %}
+                        </div>
+                        <div class="pop-foot">
+                            <a class="link-muted" href="{{ request.path }}{% if day_view %}?view=day&amp;date={{ selected|date:'Y-m-d' }}{% else %}?date={{ selected|date:'Y-m-d' }}{% endif %}">Clear all</a>
+                            <button class="btn btn-primary" type="submit">Done</button>
+                        </div>
+                    </div>
+                </details>
+            </form>
+        </div>
+    </div>
+    {% if pills %}{% include "includes/active_filters.html" %}{% endif %}
+    <ul class="legend" aria-label="Legend">
+        <li><span class="swatch ev-requested" aria-hidden="true"></span> Waiting</li>
+        <li><span class="swatch ev-scheduled" aria-hidden="true"></span> Scheduled</li>
+        <li><span class="swatch ev-in_progress" aria-hidden="true"></span> In progress</li>
+        <li><span class="swatch ev-completed" aria-hidden="true"></span> Done</li>
     </ul>
-
-    <section class="panel panel--flat schedule__desktop" aria-label="Schedule board">
-        <table class="schedule__table{% if day_view %} schedule__table--day{% endif %}">
-            <caption>{% if operators %}Operator schedule{% else %}Machine schedule{% endif %}{% if day_view %}, {{ selected|date:"l j M" }}, 6:00 AM – 8:00 PM{% endif %}</caption>
-            <thead>
-                <tr>
-                    <th scope="col">{% if operators %}Operator{% else %}Machine{% endif %}</th>
-                    {% if day_view %}
-                        <th scope="col">
-                            <div class="schedule__hours">
-                                {% for hour in hours %}<span>{{ hour }}</span>{% endfor %}
-                            </div>
-                        </th>
-                    {% else %}
-                        {% for day in columns %}<th scope="col"{% if day == today %} class="schedule__today" aria-current="date"{% endif %}>{{ day|date:"D j M" }}</th>{% endfor %}
-                    {% endif %}
-                </tr>
-            </thead>
-            {% for title, rows in groups %}
-                <tbody>
-                    {% if title %}<tr class="schedule__group"><th scope="rowgroup" colspan="{{ colspan }}">{{ title }}</th></tr>{% endif %}
-                    {% for row in rows %}
-                        <tr{% if row.reason %} class="schedule__unavailable"{% endif %}>
-                            <th scope="row">{{ row.name }}{% if row.reason %}<span class="panel__secondary">{{ row.reason }}</span>{% endif %}</th>
-                            {% for cell in row.cells %}
-                                <td{% if not day_view %} class="{% if cell.day == today %}schedule__today {% endif %}{% if cell.links %}schedule__capacity{% endif %}"{% endif %}>
-                                    {% if day_view %}
-                                        <div class="schedule__timeline{% if row.reason %} schedule__timeline--unavailable{% endif %}">
-                                            {% if row.reason %}
-                                                <span class="schedule__reason">{{ row.reason }}</span>
-                                            {% else %}
-                                                {% for bar in cell.bars %}
-                                                    {% with booking=bar.assignment.booking %}
-                                                        {% if bar.travel_grid %}
-                                                            <span class="schedule__hatch" {% include "bookings/schedule_position.html" with grid=bar.travel_grid %}>
-                                                                <span class="visually-hidden">{{ booking.farmer }} travel, {{ bar.assignment.travel_minutes }} min</span>
-                                                            </span>
-                                                        {% endif %}
-                                                        {% if bar.grid %}
-                                                            <a class="schedule__bar status--{{ booking.status|lower }}" href="{% url 'bookings:detail' booking.pk %}" aria-label="{{ bar.accessible }}" title="{{ bar.accessible }}" {% include "bookings/schedule_position.html" with grid=bar.grid %}>
-                                                                <strong>{{ booking.farmer }}</strong>
-                                                                <span>{{ bar.display_time }}</span>
-                                                            </a>
-                                                        {% endif %}
-                                                    {% endwith %}
-                                                {% endfor %}
-                                                {% for link in cell.links %}
-                                                    <a class="schedule__gap-link" href="{{ link.url }}" aria-label="{{ link.label }}" {% include "bookings/schedule_position.html" with grid=link.grid %}>
-                                                        <span aria-hidden="true">+</span><span class="schedule__assign-label" aria-hidden="true">Assign</span>
-                                                    </a>
-                                                {% endfor %}
-                                            {% endif %}
-                                            {% if now_position != None %}
-                                                <span class="schedule__now" style="--now:{{ now_position|unlocalize }}%" aria-hidden="true"></span>
-                                            {% endif %}
-                                        </div>
-                                    {% else %}
-                                        <div class="schedule__tracks">
-                                            {% for bar in cell.bars %}
-                                                {% with booking=bar.assignment.booking %}
-                                                    {% if bar.position %}
-                                                        <a class="schedule__bar status--{{ booking.status|lower }}" href="{% url 'bookings:detail' booking.pk %}" aria-label="{{ bar.accessible }}">
-                                                            <span>{{ bar.display_time }}</span>
-                                                            <strong>{{ booking.farmer }}</strong>
-                                                            <span>{{ booking.village }}</span>
-                                                        </a>
-                                                    {% endif %}
-                                                    {% if bar.travel %}<span class="schedule__travel-note">+{{ bar.assignment.travel_minutes }} min travel</span>{% endif %}
-                                                {% endwith %}
-                                            {% endfor %}
-                                            {% for link in cell.links %}
-                                                <a class="schedule__week-assign" href="{{ link.url }}" aria-label="{{ link.label }}">+</a>
-                                            {% endfor %}
-                                            {% if not cell.links and not cell.bars %}
-                                                <span class="schedule__empty">{% if row.reason %}Unavailable{% elif operators %}Free{% else %}No two-hour gap{% endif %}</span>
-                                            {% endif %}
-                                        </div>
-                                    {% endif %}
-                                </td>
-                            {% endfor %}
-                        </tr>
-                    {% empty %}<tr><td colspan="{{ colspan }}">No operators to show.</td></tr>{% endfor %}
-                </tbody>
-            {% empty %}<tbody><tr><td colspan="{{ colspan }}">No machines to show.</td></tr></tbody>{% endfor %}
-        </table>
-    </section>
-
-    <section class="panel schedule__mobile" aria-label="Schedule for {{ selected|date:'l j M' }}">
-        <h2 class="panel__title">{{ selected|date:"l j M" }}</h2>
-        {% for title, rows in groups %}
-            {% if title %}<h3 class="schedule__mobile-group">{{ title }}</h3>{% endif %}
-            {% for row in rows %}
-                <article class="schedule__resource{% if row.reason %} schedule__unavailable{% endif %}">
-                    <h3>{{ row.name }}</h3>
-                    {% if row.reason %}<p>{{ row.reason }}</p>{% endif %}
-                    <ul class="schedule__entries">
-                        {% for entry in row.mobile.mobile_entries %}
-                            <li>
-                                {% if entry.bar %}
-                                    {% with bar=entry.bar booking=entry.bar.assignment.booking %}
-                                        <a class="schedule__mobile-bar status--{{ booking.status|lower }}" href="{% url 'bookings:detail' booking.pk %}" aria-label="{{ bar.accessible }}">
-                                            <strong>{{ booking.farmer }}</strong> <span>{{ booking.village }}</span>
-                                            <span>{{ bar.label }}</span>
-                                            {% include "includes/booking_status.html" %}
-                                        </a>
-                                        {% if bar.travel %}<p class="schedule__travel-note">+{{ bar.assignment.travel_minutes }} min travel</p>{% endif %}
-                                        {% contact_actions booking.farmer booking bar.assignment %}
-                                    {% endwith %}
-                                {% else %}
-                                    <div class="schedule__gap"><span>{{ entry.label }}</span>
-                                        {% if entry.url %}<a class="schedule__assign" href="{{ entry.url }}">Assign here</a>{% endif %}
-                                    </div>
-                                {% endif %}
-                            </li>
-                        {% endfor %}
-                    </ul>
-                </article>
-            {% empty %}<p class="panel__note">No operators to show.</p>{% endfor %}
-        {% empty %}<p class="panel__note">No machines to show.</p>{% endfor %}
-    </section>
 </div>
+
+{% if day_view %}
+    <section class="dayview" aria-label="{{ selected|date:'l j F' }}, 06:00 to 20:00" style="--rows: {{ rows_count }}">
+        <div class="hours" aria-hidden="true">{% for hour in hours %}<span style="--i: {{ hour.i }}">{{ hour.label }}</span>{% endfor %}</div>
+        <div class="slots">
+            {% for hour in hours %}<i style="--i: {{ hour.i }}" aria-hidden="true"></i>{% endfor %}
+            {% for event in events %}
+                <a class="ev ev-{{ event.booking.status|lower }}{% if event.assignment.travel_minutes %} ev-travel{% endif %}" href="{% url 'bookings:detail' event.booking.pk %}"
+                   aria-label="{{ event.label }}" title="{{ event.label }}"
+                   style="--top: {{ event.top|unlocalize }}; --len: {{ event.length|unlocalize }}; --lane: {{ event.lane }}; --lanes: {{ event.lanes }}">
+                    <strong>{{ event.assignment.machine }} · {{ event.booking.farmer }}</strong>
+                    <span>{{ event.time }} · {{ event.booking.village }}</span>
+                </a>
+            {% empty %}
+                <p class="empty-day muted">Nothing booked on this day.</p>
+            {% endfor %}
+            {% if now_top != None %}<span class="now" style="--top: {{ now_top|unlocalize }}" aria-hidden="true"></span>{% endif %}
+        </div>
+    </section>
+
+    <section class="free-list" aria-labelledby="free-title">
+        <h2 class="h2 sec-head" id="free-title">Free time</h2>
+        <ul class="rows">
+            {% for title, rows in groups %}{% for row in rows %}
+                <li class="row">
+                    <div class="row-main"><strong>{{ row.name }}</strong>{% if row.reason %}<span class="sub">{{ row.reason }}</span>{% endif %}</div>
+                    <div class="gaps">
+                        {% for link in row.cells.0.links %}
+                            <a class="btn" href="{{ link.url }}" aria-label="{{ link.label }}">{{ link.start|time:"H:i" }}–{{ link.end|time:"H:i" }}</a>
+                        {% empty %}
+                            <span class="muted">{% if row.reason %}Unavailable{% else %}No free hour{% endif %}</span>
+                        {% endfor %}
+                    </div>
+                </li>
+            {% endfor %}{% empty %}<li class="row muted">No machines to show.</li>{% endfor %}
+        </ul>
+    </section>
+{% else %}
+    <section class="month" aria-label="{{ title }}">
+        <div class="month-grid">
+            {% for weekday in weekdays %}<div class="wd" aria-hidden="true">{{ weekday }}</div>{% endfor %}
+            {% for day in days %}
+                <a class="day-tile{% if not day.in_month %} out{% endif %}{% if day.is_today %} is-today{% endif %}" href="{{ day.url }}"
+                   {% if day.is_today %}aria-current="date"{% endif %}>
+                    <span class="day-num"><span class="visually-hidden">{{ day.day|date:"l" }}, </span>{{ day.day|date:"j" }}<span class="visually-hidden"> {{ day.day|date:"F" }}, {{ day.count }} job{{ day.count|pluralize }}</span></span>
+                    {% for item in day.items %}
+                        <span class="day-pill ev-{{ item.assignment.booking.status|lower }}" aria-label="{{ item.label }}">{{ item.text }}</span>
+                    {% endfor %}
+                    {% if day.more > 0 %}<span class="day-more">+{{ day.more }} more</span>{% endif %}
+                </a>
+            {% endfor %}
+        </div>
+    </section>
+{% endif %}
 {% endblock %}

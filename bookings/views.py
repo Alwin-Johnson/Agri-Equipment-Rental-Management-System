@@ -3,7 +3,7 @@ from functools import partial
 
 from django.contrib import messages
 from django.db import IntegrityError, transaction
-from django.db.models import Count, Q
+from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -21,7 +21,7 @@ from operations.models import Job
 from .estimates import estimate_price
 from .forms import AcresPreview, AssignmentForm, AssignmentPrefill, BookingFilters, BookingForm, calculate_acres
 from .models import Assignment, Booking
-from .queue import OPEN_STATUSES, queue_position
+from .queue import queue_position
 from .rain import RAIN_THRESHOLD_MM, apply_override, rain_line, rain_status, rain_totals, waiting_message
 from .scheduling import day_label, short_time, time_label
 from .schedule_views import assignment_url, assignments_in_window
@@ -52,32 +52,14 @@ def booking_list(request):
         needing_rain = bookings.filter(requires_rain=True).order_by().values_list("village_id", flat=True).distinct()
         short = [village_id for village_id, mm in rain_totals(list(needing_rain)).items() if mm < RAIN_THRESHOLD_MM]
         bookings = bookings.filter(requires_rain=True, village_id__in=short)
-    counts = dict(bookings.order_by().values_list("status").annotate(count=Count("pk")))
-    status = data.get("status") or ""
-    chip_counts = [
-        ("", "Open", sum(counts.get(key, 0) for key in OPEN_STATUSES)),
-        *((key, label, counts.get(key, 0)) for key, label in Booking.Status.choices),
-        ("all", "All", sum(counts.values())),
-    ]
-    chips = []
-    query = request.GET.copy()
-    query.pop("page", None)
-    query.pop("status", None)
-    for key, label, count in chip_counts:
-        params = query.copy()
-        if key:
-            params["status"] = key
-        chips.append((label, count, reverse("bookings:list", query=params), key == status))
-    if not status:
-        bookings = bookings.filter(status__in=OPEN_STATUSES)
-    elif status != "all":
+    if status := data.get("status"):
         bookings = bookings.filter(status=status)
     village_ids = bookings.order_by().values_list("village_id", flat=True).distinct()
     return list_page(request, "bookings/list", bookings, form, heading="Bookings",
                      action_url=reverse("bookings:new"), action_label="New booking",
-                     has_page_booking_action=True, open_bookings=not status, chips=chips,
+                     eyebrow="Oldest request first",
                      rain_by_village=rain_totals(list(village_ids)),
-                     empty_message="No bookings match these filters." if request.GET else "No open bookings.")
+                     empty_message="Try another name or phone, or clear the filters." if request.GET else "New bookings from the bot and the office show up here.")
 
 
 def preview_context(params, *, locked_machine_type=None):
@@ -186,6 +168,7 @@ def detail_response(request, booking, form=None, suggestions=()):
     fallback = notice if notice and notice.status in (NotificationLog.Status.NO_CHANNEL, NotificationLog.Status.FAILED) else None
     return render(request, "bookings/detail.html", {
         "booking": booking, "message_fallback": fallback, "assignment": assignment, "job": job, "bills": bills, "form": form,
+        "history": booking.assignments.select_related("machine", "operator").order_by("-pk"),
         "can_replan": can_replan, "can_cancel": can_cancel,
         "estimate": booking_estimate(booking), "suggestions": suggestions,
         "travel_line": travel_note(*travel) if travel and form is not None and not assignment else "",
