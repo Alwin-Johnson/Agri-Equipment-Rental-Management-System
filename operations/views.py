@@ -1,5 +1,4 @@
 from django.contrib import messages
-from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -7,10 +6,11 @@ from django.utils import timezone
 from django.views.decorators.http import require_http_methods, require_POST
 
 from core.models import Machine
+from core.roles import staff_required
 from .forms import BreakdownForm, ServiceForm
 
 
-@login_required
+@staff_required
 @require_http_methods(["GET", "POST"])
 def record_service(request, pk):
     with transaction.atomic():
@@ -37,7 +37,7 @@ def record_service(request, pk):
     })
 
 
-@login_required
+@staff_required
 @require_http_methods(["GET", "POST"])
 def report_breakdown(request, pk):
     machine = get_object_or_404(Machine, pk=pk)
@@ -58,7 +58,7 @@ def report_breakdown(request, pk):
     })
 
 
-@login_required
+@staff_required
 @require_POST
 def mark_fixed(request, pk):
     with transaction.atomic():

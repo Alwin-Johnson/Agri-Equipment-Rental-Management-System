@@ -10,13 +10,13 @@
 </head>
 <body>
     <a class="skip-link" href="#main">Skip to content</a>
-    <div class="app{% if not user.is_authenticated %} app--guest{% endif %}">
+    <div class="app{% if not office_role %} app--guest{% endif %}">
         <header class="topbar">
             <a href="{% url 'home' %}" class="topbar__brand">
                 <span class="topbar__name">Dharti Agri Rentals</span>
                 <span class="topbar__subtitle">KhetSaathi</span>
             </a>
-            {% if user.is_authenticated %}
+            {% if office_role %}
                 <div class="topbar__booking{% block mobile_booking_class %}{% if has_page_booking_action %} topbar__booking--duplicate{% endif %}{% endblock %}">
                     {% now "Y-m-d" as shell_day %}
                     <time datetime="{{ shell_day }}">{% now "l, j F" %}</time>
@@ -24,15 +24,22 @@
                 </div>
                 <div class="topbar__account">
                     <span class="topbar__user">{{ user.get_full_name|default:user.get_username }}</span>
+                    <span class="pill pill--ready">{{ office_role }}</span>
                     <form action="{% url 'logout' %}" method="post">
                         {% csrf_token %}
                         <button class="btn btn--action" type="submit">Log out</button>
                     </form>
                 </div>
                 <details class="topbar__menu">
-                    <summary class="btn btn--secondary"><span>{{ user.get_username }}</span></summary>
+                    <summary class="btn btn--secondary"><span>{{ user.get_full_name|default:user.get_username }}</span></summary>
                     <div class="topbar__menu-items">
-                        <a href="{% url 'admin:index' %}" class="btn btn--action">All records</a>
+                        <div class="topbar__menu-user">
+                            <span>{{ user.get_full_name|default:user.get_username }}</span>
+                            <span class="pill pill--ready">{{ office_role }}</span>
+                        </div>
+                        {% if office_role == "Owner" and user.is_staff %}
+                            <a href="{% url 'admin:index' %}" class="btn btn--action">All records</a>
+                        {% endif %}
                         <form action="{% url 'logout' %}" method="post">
                             {% csrf_token %}
                             <button class="btn btn--action" type="submit">Log out</button>
@@ -42,11 +49,11 @@
             {% endif %}
         </header>
 
-        {% if user.is_authenticated %}
+        {% if office_role %}
             <nav class="sidebar" aria-label="Main">
                 {% include "includes/main_nav.html" with show_all_records=True %}
             </nav>
-            <nav class="bottom-nav" aria-label="Main (mobile)">
+            <nav class="bottom-nav{% if office_role == 'Owner' %} bottom-nav--owner{% endif %}" aria-label="Main (mobile)">
                 {% include "includes/main_nav.html" with show_all_records=False %}
             </nav>
         {% endif %}

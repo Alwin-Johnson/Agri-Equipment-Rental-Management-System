@@ -1,8 +1,4 @@
-from collections import defaultdict
-from decimal import Decimal
-
 from django.contrib import messages
-from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
@@ -10,29 +6,14 @@ from django.utils import timezone
 from django.views.decorators.http import require_http_methods, require_safe
 
 from config.page_views import list_page
+from core.roles import staff_required
 from dashboard.templatetags.ks import inr
 from .forms import BillFilters, PaymentForm
 from .models import Bill
-from .queries import UNPAID, with_balances
+from .queries import UNPAID, collection_summary, with_balances
 
 
-def collection_summary(bills, today):
-    total = overdue = Decimal(0)
-    farmers = set()
-    villages = defaultdict(Decimal)
-    for bill in bills:
-        total += bill.outstanding
-        farmers.add(bill.farmer_id)
-        villages[bill.farmer.village] += bill.outstanding
-        if bill.due_date < today:
-            overdue += bill.outstanding
-    return {
-        "total": total, "overdue": overdue, "farmer_count": len(farmers),
-        "villages": sorted(villages.items(), key=lambda entry: (-entry[1], entry[0].name, entry[0].pk)),
-    }
-
-
-@login_required
+@staff_required
 @require_safe
 def bills(request):
     today = timezone.localdate()
@@ -61,7 +42,7 @@ def bills(request):
                      money=collection_summary(unpaid, today), empty_message=empty_message)
 
 
-@login_required
+@staff_required
 @require_http_methods(["GET", "POST"])
 def bill_detail(request, pk):
     if request.method == "POST":
