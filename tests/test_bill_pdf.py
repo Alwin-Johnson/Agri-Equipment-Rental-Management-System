@@ -265,3 +265,26 @@ def test_each_address_line_is_printed_on_its_own_line(bill, monkeypatch):
     assert seen["context"]["address_lines"] == ["Near Mandi, Simrol Road", "Simrol, Indore district"]
     assert '<div class="sub">Near Mandi, Simrol Road</div>' in seen["html"]
     assert '<div class="sub">Simrol, Indore district</div>' in seen["html"]
+
+
+def test_detail_page_has_a_view_link_that_opens_in_a_new_tab(client, bill):
+    _login(client, "Admin")
+    html = client.get(reverse("billing:detail", args=[bill.pk])).content.decode()
+    url = reverse("billing:pdf", args=[bill.pk])
+    assert f'<a class="btn" href="{url}" target="_blank" rel="noopener">View PDF</a>' in html
+
+
+def test_detail_page_has_a_download_link(client, bill):
+    _login(client, "Admin")
+    html = client.get(reverse("billing:detail", args=[bill.pk])).content.decode()
+    url = reverse("billing:pdf", args=[bill.pk])
+    assert f'href="{url}?download=1">Download PDF</a>' in html
+    assert html.index("View PDF") < html.index("Download PDF")
+
+
+def test_bills_list_has_view_and_download_links_for_a_bill(client, bill):
+    _login(client, "Admin")
+    html = client.get(reverse("billing:list") + "?status=all").content.decode()
+    url = reverse("billing:pdf", args=[bill.pk])
+    assert f'<a class="link" href="{url}" target="_blank" rel="noopener"' in html
+    assert f'<a class="link" href="{url}?download=1"' in html

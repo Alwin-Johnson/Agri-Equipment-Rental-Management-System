@@ -21,6 +21,7 @@
                             <td data-label="Balance" class="r"><strong>{{ bill.outstanding|inr }}</strong></td>
                             <td data-label="Status">{% include "includes/bill_status.html" %}</td>
                             <td data-label="" class="actions">
+                                {% if bill.number %}<a class="link" href="{% url 'billing:pdf' bill.pk %}" target="_blank" rel="noopener" aria-label="View bill {{ bill.number }} PDF">View</a> <a class="link" href="{% url 'billing:pdf' bill.pk %}?download=1" aria-label="Download bill {{ bill.number }} PDF">Download</a>{% endif %}
                                 {% if bill.can_collect and not bill.disputed %}
                                     <form method="post" action="{% url 'billing:remind' bill.pk %}">
                                         {% csrf_token %}
