@@ -1,7 +1,7 @@
 from django import forms
 from django.contrib import admin
 
-from .models import Assignment, Booking, BookingGroup, RainfallReading
+from .models import Assignment, Booking, BookingGroup, RainfallReading, VillageTravel
 
 
 class BookingForm(forms.ModelForm):
@@ -54,3 +54,8 @@ class RainfallReadingAdmin(admin.ModelAdmin):
     list_display = ("village", "date", "mm", "source")
     list_filter = ("source", "village", "date")
     search_fields = ("village__name", "village__district__name")
+
+
+@admin.register(VillageTravel)
+class VillageTravelAdmin(admin.ModelAdmin):
+    list_display = ("from_village", "to_village", "minutes", "km", "fetched_at")

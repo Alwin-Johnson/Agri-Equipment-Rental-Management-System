@@ -1,24 +1,31 @@
-"""Travel time between villages: straight-line distance at a fixed road speed, rounded up to 5 minutes.
+"""Travel time between villages, rounded up to 5 minutes.
 
-Trigonometry runs on floats; every value that leaves this module is a Decimal (km) or an int (minutes).
+Road times come from OSRM (cached in ``VillageTravel``); without them it is straight-line distance at a fixed
+road speed. Trigonometry runs on floats; every value that leaves this module is a Decimal (km) or an int (minutes).
 """
 
 from collections import namedtuple
 from datetime import datetime, timedelta, timezone as dt_timezone
 from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal
+import logging
 import math
 
+import httpx
+from django.conf import settings
 from django.db.backends.postgresql.psycopg_any import DateTimeTZRange
 from django.db.models import Max
 from django.utils import timezone
 
-from .models import Assignment
+from .models import Assignment, VillageTravel
 from .scheduling import day_label, day_window, time_label
 
 
 TRAVEL_SPEED_KMH = Decimal("25")
 EARTH_RADIUS_KM = 6371.0
 ROUND_TO_MINUTES = 5
+OSRM_TIMEOUT_SECONDS = 3
+
+logger = logging.getLogger(__name__)
 
 
 def distance_km(a, b):
@@ -48,9 +55,91 @@ def travel_minutes(from_village, to_village, speed_kmh=TRAVEL_SPEED_KMH):
         return None
     if km == 0:
         return 0
-    minutes = (km / speed_kmh * 60).to_integral_value(rounding=ROUND_CEILING)
-    steps = (minutes / ROUND_TO_MINUTES).to_integral_value(rounding=ROUND_CEILING)
+    return round_up_minutes(km / speed_kmh * 60)
+
+
+def round_up_minutes(minutes):
+    """A Decimal number of minutes, rounded up to the next whole 5 minutes."""
+    whole = minutes.to_integral_value(rounding=ROUND_CEILING)
+    steps = (whole / ROUND_TO_MINUTES).to_integral_value(rounding=ROUND_CEILING)
     return int(steps) * ROUND_TO_MINUTES
+
+
+def has_coordinates(village):
+    return village.lat is not None and village.lng is not None
+
+
+def road_travel(origins, destination):
+    """``{village pk: (minutes, km)}`` from each origin village to ``destination``.
+
+    Cached OSRM road times first, then one OSRM table request for the rest, then the straight-line estimate
+    (``travel_minutes``, ``distance_km``) for anything OSRM could not answer. Minutes and km are None when unknown.
+    """
+    origins = {village.pk: village for village in origins if village is not None}
+    found = {
+        row.from_village_id: (row.minutes, row.km)
+        for row in VillageTravel.objects.filter(from_village_id__in=origins, to_village=destination)
+    }
+    missing = [
+        village for pk, village in origins.items()
+        if pk not in found and pk != destination.pk and has_coordinates(village)
+    ]
+    if missing and has_coordinates(destination):
+        found.update(osrm_travel(missing, destination))
+    for pk, village in origins.items():
+        if pk not in found:
+            found[pk] = (travel_minutes(village, destination), distance_km(village, destination))
+    return found
+
+
+def osrm_travel(origins, destination):
+    """Ask OSRM for road travel from every origin to ``destination`` in one request and cache what it answers.
+
+    Only village coordinates are sent. Returns ``{}`` when OSRM is turned off (empty ``OSRM_URL``) or fails.
+    """
+    if not settings.OSRM_URL:
+        return {}
+    points = ";".join(f"{village.lng},{village.lat}" for village in [*origins, destination])
+    sources = ";".join(str(index) for index in range(len(origins)))
+    url = (
+        f"{settings.OSRM_URL.rstrip('/')}/table/v1/driving/{points}"
+        f"?sources={sources}&destinations={len(origins)}&annotations=duration,distance"
+    )
+    found = {}
+    try:
+        response = httpx.get(url, headers={"User-Agent": "KhetSaathi/1.0"}, timeout=OSRM_TIMEOUT_SECONDS)
+        response.raise_for_status()
+        data = response.json()
+        if data.get("code") != "Ok":
+            raise ValueError(data.get("code"))
+        for village, (seconds,), (metres,) in zip(origins, data["durations"], data["distances"], strict=True):
+            if seconds is not None and metres is not None:
+                km = (Decimal(str(metres)) / 1000).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                found[village.pk] = (round_up_minutes(Decimal(str(seconds)) / 60), km)
+    except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError) as error:
+        logger.warning("OSRM travel lookup failed, using straight-line distance: %s", error)
+        return {}
+    VillageTravel.objects.bulk_create(
+        [VillageTravel(from_village_id=pk, to_village=destination, minutes=minutes, km=km)
+         for pk, (minutes, km) in found.items()],
+        ignore_conflicts=True,
+    )
+    return found
+
+
+def previous_job(assignments, start):
+    """The latest active assignment in ``assignments`` that ends on the local day of ``start``, at or before it."""
+    day_start = day_window(timezone.localtime(start).date(), working=False)[0]
+    best = None
+    for row in assignments:
+        if not row.is_active or row.slot.isempty or row.slot.upper is None:
+            continue
+        ends = row.slot.upper
+        if ends > start or ends < day_start:
+            continue
+        if best is None or ends > best.slot.upper:
+            best = row
+    return best
 
 
 def origin_from(assignments, machine, start):
@@ -59,17 +148,7 @@ def origin_from(assignments, machine, start):
     That is the village of the latest active assignment of this machine that ends on the same local day, at or
     before ``start``. Failing that, the machine's base village. ``assignments`` needs ``booking__village`` loaded.
     """
-    local_day = timezone.localtime(start).date()
-    day_start = day_window(local_day, working=False)[0]
-    best = None
-    for row in assignments:
-        if row.machine_id != machine.pk or not row.is_active or row.slot.isempty or row.slot.upper is None:
-            continue
-        ends = row.slot.upper
-        if ends > start or ends < day_start:
-            continue
-        if best is None or ends > best.slot.upper:
-            best = row
+    best = previous_job([row for row in assignments if row.machine_id == machine.pk], start)
     if best is not None:
         return best.booking.village
     return machine.base_village
@@ -87,13 +166,14 @@ def machine_origin(machine, start):
 def travel_for(machine, booking, start):
     """``(minutes, km, origin)`` for the machine taking ``booking`` with a job starting at ``start``.
 
-    Minutes are 0 when there is no origin or no coordinates; ``origin`` or ``km`` being None tells the caller why.
+    Road time when OSRM knows it, else straight line (see ``road_travel``). Minutes are 0 when there is no origin
+    or no coordinates; ``origin`` or ``km`` being None tells the caller why.
     """
     origin = machine_origin(machine, start)
     if origin is None:
         return 0, None, None
-    minutes = travel_minutes(origin, booking.village)
-    return (minutes or 0), distance_km(origin, booking.village), origin
+    minutes, km = road_travel([origin], booking.village)[origin.pk]
+    return (minutes or 0), km, origin
 
 
 def km_label(km):

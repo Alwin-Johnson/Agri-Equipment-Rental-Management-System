@@ -25,6 +25,8 @@ if BOT_CONVERSATION_TIMEOUT_MINUTES <= 0:
 WHATSAPP_TOKEN = env("WHATSAPP_TOKEN", default="").strip()
 WHATSAPP_PHONE_NUMBER_ID = env("WHATSAPP_PHONE_NUMBER_ID", default="").strip()
 WHATSAPP_TEMPLATES = env.dict("WHATSAPP_TEMPLATES", default={})
+# Road travel times for the assign page. Empty disables OSRM and keeps the straight-line estimate.
+OSRM_URL = env("OSRM_URL", default="https://router.project-osrm.org").strip()
 
 ALLOWED_HOSTS = []
 
