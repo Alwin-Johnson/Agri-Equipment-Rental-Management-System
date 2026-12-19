@@ -107,18 +107,17 @@ def assign_group(group, *, machine, operator, start, travel_minutes=0, hours_per
 
     All or nothing: if any slot clashes, the whole call is rolled back and ValidationError is raised.
     """
-    open_bookings = list(
-        group_bookings(group).select_for_update(of=("self",))
-        .filter(status__in=OPEN_BOOKING_STATUSES)
-        .filter(~Q(assignments__is_active=True))
-    )
-    if not open_bookings:
-        raise ValidationError("There are no open bookings in this group to schedule.")
-
     assignments = []
     notifications = []
     cursor = start
     with transaction.atomic():
+        open_bookings = list(
+            group_bookings(group).select_for_update(of=("self",))
+            .filter(status__in=OPEN_BOOKING_STATUSES)
+            .filter(~Q(assignments__is_active=True))
+        )
+        if not open_bookings:
+            raise ValidationError("There are no open bookings in this group to schedule.")
         for booking in open_bookings:
             end = cursor + slot_length(booking, hours_per_acre)
             try:
