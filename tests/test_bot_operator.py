@@ -144,6 +144,21 @@ def test_start_job_typed_and_forged_other_operator_assignment(monkeypatch, opera
     assert a1.booking.status == Booking.Status.IN_PROGRESS
     assert job.start_hour_meter == Decimal("457.30")
 
+    # "Job started!" carries a Complete Job button that enters the complete flow directly.
+    started_buttons = [
+        btn.callback_data
+        for row in ctx.bot.send_message.call_args.kwargs["reply_markup"].inline_keyboard
+        for btn in row
+    ]
+    assert started_buttons == ["menu:complete_job"]
+    async_to_sync(dispatch_update)(application, make_callback_update("menu:complete_job", 6, chat_id=222), ctx)
+    complete_buttons = [
+        btn.callback_data
+        for row in ctx.bot.send_message.call_args.kwargs["reply_markup"].inline_keyboard
+        for btn in row
+    ]
+    assert f"op:comp:{job.pk}" in complete_buttons
+
 
 @pytest.mark.django_db(transaction=True)
 def test_start_job_photo_ocr_yes_and_ai_fallback_to_typing(monkeypatch, operator_setup):
@@ -205,7 +220,8 @@ def test_complete_job_validates_end_reading_creates_bill_and_notifies_farmer(
     a1.booking.save(update_fields=["status"])
     job = Job.objects.create(
         assignment=a1,
-        started_at=timezone.now() - timedelta(hours=2),
+        # Started just now, so a run between 00:00 and 02:00 IST is not billed as two days.
+        started_at=timezone.now(),
         start_hour_meter=Decimal("500.00"),
     )
 

@@ -158,6 +158,14 @@ def complete_job(
             ]
         )
 
+        # ponytail: free the rest of the planned slot so the machine and operator can be booked again
+        # right away. "[]" keeps the range non-empty when the job ended before the planned start.
+        assignment = locked_job.assignment
+        if assignment.slot.upper is None or locked_job.ended_at < assignment.slot.upper:
+            end = max(locked_job.ended_at, assignment.slot.lower)
+            assignment.slot = DateTimeTZRange(assignment.slot.lower, end, "[]")
+            assignment.save(update_fields=["slot"])
+
         if end_meter > machine.engine_hours:
             machine.engine_hours = end_meter
             machine.save(update_fields=["engine_hours"])

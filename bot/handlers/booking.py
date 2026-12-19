@@ -599,15 +599,51 @@ async def confirm_booking(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     return ConversationHandler.END
 
 
+# Draft keys cleared to re-ask one field. _advance_booking then asks only for the
+# missing step and returns to the summary, re-running the same checks as the first pass.
+EDIT_FIELDS = {
+    "mt": ("machine_type_id",),
+    "vil": ("village_id",),
+    "area": ("area_unit", "area_value"),
+    "crop": ("crop", "crop_done", "from_voice"),
+    "when": ("preferred_from", "preferred_to"),
+}
+
+
 async def change_booking(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     query = update.callback_query
     await query.answer()
     lang = farmer_language(context)
+    if not context.user_data.get("booking"):
+        return ConversationHandler.END
+    rows = [
+        [InlineKeyboardButton(pick(lang, hi, en), callback_data=f"book:edit:{key}")]
+        for key, hi, en in (
+            ("mt", "मशीन", "Equipment"),
+            ("vil", "गाँव", "Village"),
+            ("area", "क्षेत्रफल", "Area"),
+            ("crop", "फसल", "Crop"),
+            ("when", "तारीख", "Dates"),
+        )
+    ]
+    rows.append([InlineKeyboardButton(pick(lang, "वापस सारांश पर", "Back to summary"), callback_data="book:edit:back")])
+    await context.bot.send_message(
+        chat_id=update.effective_chat.id,
+        text=pick(lang, "क्या बदलना है?", "What do you want to change?"),
+        reply_markup=InlineKeyboardMarkup(rows),
+    )
+    return CONFIRM
+
+
+async def edit_booking_field(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    query = update.callback_query
+    await query.answer()
     draft = context.user_data.get("booking")
     if not draft:
         return ConversationHandler.END
-    context.user_data["booking"] = {"farmer_id": draft["farmer_id"]}
-    return await _prompt_machine_type(update.effective_chat.id, context, lang)
+    for key in EDIT_FIELDS.get(query.data.split(":")[2], ()):
+        draft.pop(key, None)
+    return await _advance_booking(update.effective_chat.id, context, draft)
 
 
 async def cancel_booking(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
@@ -686,6 +722,7 @@ def booking_conversation_handler() -> ConversationHandler:
             CONFIRM: [
                 CallbackQueryHandler(confirm_booking, pattern=r"^book:confirm$"),
                 CallbackQueryHandler(change_booking, pattern=r"^book:change$"),
+                CallbackQueryHandler(edit_booking_field, pattern=r"^book:edit:(?:mt|vil|area|crop|when|back)$"),
             ],
             ConversationHandler.TIMEOUT: [
                 TypeHandler(Update, timeout_booking),

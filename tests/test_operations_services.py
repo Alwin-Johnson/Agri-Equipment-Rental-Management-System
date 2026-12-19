@@ -92,6 +92,39 @@ def test_complete_job_validates_reading_and_creates_one_bill_idempotently(schedu
     assert line.amount == Decimal("2000.00")
 
 
+def test_complete_job_frees_rest_of_slot_for_machine_and_operator(scheduled_assignment):
+    planned_end = scheduled_assignment.slot.upper
+    job = complete_job(start_job(scheduled_assignment, Decimal("100.00")), Decimal("101.00"), Decimal("4.00"))
+
+    scheduled_assignment.refresh_from_db()
+    assert scheduled_assignment.is_active
+    assert scheduled_assignment.slot.lower < scheduled_assignment.slot.upper == job.ended_at
+
+    other = Booking.objects.create(
+        farmer=scheduled_assignment.booking.farmer, machine_type=scheduled_assignment.booking.machine_type,
+        village=scheduled_assignment.booking.village, area_value=Decimal("1.00"), area_unit=Booking.AreaUnit.ACRE,
+        preferred_from=scheduled_assignment.booking.preferred_from,
+        preferred_to=scheduled_assignment.booking.preferred_to, status=Booking.Status.SCHEDULED,
+    )
+    freed = Assignment.objects.create(
+        booking=other, machine=scheduled_assignment.machine, operator=scheduled_assignment.operator,
+        slot=DateTimeTZRange(job.ended_at + timedelta(minutes=1), planned_end),
+    )
+    assert freed.pk
+
+
+def test_complete_job_before_planned_start_keeps_slot_non_empty(scheduled_assignment):
+    lower = timezone.now() + timedelta(hours=3)
+    scheduled_assignment.slot = DateTimeTZRange(lower, lower + timedelta(hours=2))
+    scheduled_assignment.save(update_fields=["slot"])
+
+    complete_job(start_job(scheduled_assignment, Decimal("100.00")), Decimal("101.00"), Decimal("4.00"))
+
+    scheduled_assignment.refresh_from_db()
+    assert scheduled_assignment.slot.lower == scheduled_assignment.slot.upper == lower
+    assert not scheduled_assignment.slot.isempty
+
+
 def test_complete_job_raises_machine_engine_hours(scheduled_assignment):
     machine = scheduled_assignment.machine
     machine.engine_hours = Decimal("50.00")

@@ -583,15 +583,82 @@ def test_booking_conversation_district_switch_custom_date_and_change(monkeypatch
     async_to_sync(dispatch_update)(application, make_update(text=target_date.strftime("%d/%m")), ctx)
     assert "Sonkatch" in ctx.bot.send_message.call_args.kwargs["text"]
 
-    # Tap Change -> restarts at machine type step
+    # Tap Change -> one button per field plus back to summary
     async_to_sync(dispatch_update)(application, make_callback_update("book:change", 8), ctx)
-    assert "Which equipment" in ctx.bot.send_message.call_args.kwargs["text"]
+    edit_buttons = [
+        btn.callback_data for row in ctx.bot.send_message.call_args.kwargs["reply_markup"].inline_keyboard for btn in row
+    ]
+    assert edit_buttons == [
+        "book:edit:mt", "book:edit:vil", "book:edit:area", "book:edit:crop", "book:edit:when", "book:edit:back",
+    ]
+    async_to_sync(dispatch_update)(application, make_callback_update("book:edit:back", 9), ctx)
+    assert "Sonkatch" in ctx.bot.send_message.call_args.kwargs["text"]
 
     # Tap inline Cancel button -> ends conversation
     async_to_sync(dispatch_update)(application, make_callback_update("book:cancel", 9), ctx)
     assert "booking" not in ctx.user_data
     assert "cancelled" in ctx.bot.send_message.call_args.kwargs["text"].lower()
     assert not Booking.objects.exists()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_booking_edit_one_field_returns_to_summary_and_keeps_the_rest(monkeypatch, farmer, machine_type):
+    farmer.telegram_chat_id = 111
+    farmer.preferred_language = Farmer.Language.ENGLISH
+    farmer.save(update_fields=["telegram_chat_id", "preferred_language"])
+    Machine.objects.create(name="Seed drill 1", machine_type=machine_type)
+    plough = MachineType.objects.create(
+        name="Plough", code="plough", billing_unit=MachineType.BillingUnit.ACRE, rate=Decimal("800.00"),
+    )
+    Machine.objects.create(name="Plough 1", machine_type=plough)
+
+    monkeypatch.setattr(CallbackQuery, "answer", AsyncMock())
+    application = build_application("123:dummy")
+    ctx = make_context()
+
+    def send(update):
+        async_to_sync(dispatch_update)(application, update, ctx)
+        return ctx.bot.send_message.call_args.kwargs["text"]
+
+    send(make_callback_update("menu:book", 1))
+    send(make_callback_update(f"book:mt:{machine_type.pk}", 2))
+    send(make_callback_update(f"book:vil:{farmer.village.pk}", 3))
+    send(make_callback_update("book:unit:ACRE", 4))
+    send(make_update(text="4"))
+    send(make_update(text="Wheat"))
+    summary = send(make_callback_update("book:when:tomorrow", 5))
+    assert "4 Acre (4 acres)" in summary and "₹2,000" in summary
+
+    # Edit only the area: unit, then value, then straight back to the summary.
+    send(make_callback_update("book:change", 6))
+    assert "area unit" in send(make_callback_update("book:edit:area", 7))
+    send(make_callback_update("book:unit:BIGHA", 8))
+    summary = send(make_update(text="2"))
+    assert "Please confirm" in summary
+    assert "2 Bigha (1.24 acres)" in summary
+    assert "Seed drill" in summary and "Simrol" in summary and "Wheat" in summary
+    assert "₹620" in summary
+
+    # Changing the area still enforces the acre limit (default 200 acres).
+    send(make_callback_update("book:change", 9))
+    send(make_callback_update("book:edit:area", 10))
+    send(make_callback_update("book:unit:ACRE", 11))
+    assert "cannot be more than" in send(make_update(text="500"))
+    send(make_update(text="2"))
+
+    # Editing the machine type recomputes the estimate.
+    send(make_callback_update("book:change", 12))
+    send(make_callback_update("book:edit:mt", 13))
+    summary = send(make_callback_update(f"book:mt:{plough.pk}", 14))
+    assert "Plough" in summary and "₹1,600" in summary
+
+    send(make_callback_update("book:confirm", 15))
+    booking = Booking.objects.get()
+    assert booking.machine_type == plough
+    assert booking.village == farmer.village
+    assert booking.area_unit == Booking.AreaUnit.ACRE
+    assert booking.area_acres == Decimal("2.00")
+    assert booking.notes == "फसल / Crop: Wheat"
 
 
 @pytest.mark.django_db(transaction=True)
