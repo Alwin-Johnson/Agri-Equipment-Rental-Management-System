@@ -13,14 +13,36 @@ from telegram.ext import (
 
 from bot.handlers.booking import booking_cancel_action, booking_conversation_handler
 from bot.handlers.contact import handle_contact
+from bot.handlers.language import (
+    handle_language_button,
+    handle_language_choice,
+    language_command,
+)
 from bot.handlers.menu import menu_action
+from bot.handlers.operator import (
+    breakdown_conversation_handler,
+    complete_job_conversation_handler,
+    job_confirmation_action,
+    start_job_conversation_handler,
+)
 from bot.handlers.start import help_command, start
 
 logger = logging.getLogger(__name__)
 
 
-def build_application(token: str) -> Application:
-    application = Application.builder().token(token).build()
+def build_application(token: str, request=None) -> Application:
+    builder = Application.builder().token(token)
+    if request is not None:
+        builder = builder.request(request).get_updates_request(request)
+    application = builder.build()
+
+    # 1. All ConversationHandlers first so their steps and /start /help fallbacks run first.
+    application.add_handler(booking_conversation_handler())
+    application.add_handler(start_job_conversation_handler())
+    application.add_handler(complete_job_conversation_handler())
+    application.add_handler(breakdown_conversation_handler())
+
+    # 2. Commands outside conversations.
     application.add_handler(
         CommandHandler("start", start, filters=filters.ChatType.PRIVATE)
     )
@@ -28,13 +50,34 @@ def build_application(token: str) -> Application:
         CommandHandler("help", help_command, filters=filters.ChatType.PRIVATE)
     )
     application.add_handler(
-        MessageHandler(filters.CONTACT & filters.ChatType.PRIVATE, handle_contact)
+        CommandHandler("language", language_command, filters=filters.ChatType.PRIVATE)
     )
-    application.add_handler(booking_conversation_handler())
-    application.add_handler(CallbackQueryHandler(menu_action, pattern=r"^menu:"))
+
+    # 3. Specific CallbackQueryHandlers before generic menu_action.
+    application.add_handler(
+        CallbackQueryHandler(handle_language_choice, pattern=r"^lang:(?:en|hi)$")
+    )
     application.add_handler(
         CallbackQueryHandler(booking_cancel_action, pattern=r"^bk:cancel(?:_yes|_no)?:\d+$")
     )
+    application.add_handler(
+        CallbackQueryHandler(job_confirmation_action, pattern=r"^job:(?:ok|bad):\d+$")
+    )
+
+    # 4. Generic menu callbacks.
+    application.add_handler(CallbackQueryHandler(menu_action, pattern=r"^menu:"))
+
+    # 5. Contact sharing and onboarding language reply-keyboard buttons.
+    application.add_handler(
+        MessageHandler(filters.CONTACT & filters.ChatType.PRIVATE, handle_contact)
+    )
+    application.add_handler(
+        MessageHandler(
+            filters.Regex(r"^\s*(?:English|हिन्दी)\s*$") & filters.ChatType.PRIVATE,
+            handle_language_button,
+        )
+    )
+
     application.add_error_handler(on_error)
     return application
 
