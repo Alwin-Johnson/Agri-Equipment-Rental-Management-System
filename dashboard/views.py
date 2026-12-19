@@ -18,6 +18,7 @@ from core.roles import owner_required, staff_required
 from dashboard.templatetags.ks import inr
 from operations.models import Breakdown, ToolCheckout
 
+from .analytics import business_analytics
 from .business import PERIODS, business_report
 
 
@@ -160,7 +161,10 @@ def home(request):
     })
 
 
-BUSINESS_TABS = {"overview": "Overview", "machines": "Machines", "pay": "Operator pay", "loans": "Loans and subsidy"}
+BUSINESS_TABS = {
+    "overview": "Overview", "machines": "Machines", "dues": "Dues", "demand": "Demand",
+    "pay": "Operator pay", "loans": "Loans and subsidy",
+}
 
 
 @owner_required
@@ -172,8 +176,10 @@ def business(request):
     tab = request.GET.get("tab")
     if tab not in BUSINESS_TABS:
         tab = "overview"
+    today = timezone.localdate()
     return render(request, "dashboard/business.html", {
-        **business_report(timezone.localdate(), period),
+        **business_report(today, period),
+        **business_analytics(today, period),
         "tab": tab, "tabs": BUSINESS_TABS.items(),
         "period": period,
         "periods": PERIODS.items(),
