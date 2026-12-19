@@ -10,7 +10,7 @@ from django.views.decorators.http import require_http_methods, require_POST, req
 from config.page_views import list_page
 from core.roles import staff_required
 from dashboard.templatetags.ks import inr
-from notifications.messages import bill_reminder, dispute_resolved, normalize_phone, whatsapp_url
+from notifications.messages import bill_reminder, dispute_resolved, normalize_phone, payment_received, whatsapp_url
 from notifications.models import NotificationLog
 from notifications.presentation import is_whatsapp_handoff
 from notifications.reminders import due_reminder_count, run_due_reminders
@@ -78,6 +78,8 @@ def bill_detail(request, pk):
             payment.save()
             bill.status = Bill.Status.PAID if payment.amount == balance else Bill.Status.PARTLY_PAID
             bill.save(update_fields=["status"])
+            text = payment_received(bill, payment.amount, balance - payment.amount)
+            transaction.on_commit(lambda: notify(farmer=bill.farmer, template_key=f"payment_received:{payment.pk}", text=text))
             messages.success(request, f"Payment of {inr(payment.amount)} recorded for {bill.number}.")
             return redirect("billing:detail", pk=pk)
     return detail_page(request, pk, form=form)

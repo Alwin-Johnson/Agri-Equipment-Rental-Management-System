@@ -126,3 +126,16 @@ def test_waiving_an_unpaid_bill_cancels_it(office, disputed_bill):
     office.post(reverse("billing:resolve-dispute", args=[disputed_bill.pk]), {"quantity": "0", "note": "Machine broke, no charge."})
     disputed_bill.refresh_from_db()
     assert disputed_bill.total == Decimal("0.00") and disputed_bill.status == Bill.Status.CANCELLED
+
+
+@pytest.mark.django_db(transaction=True)
+def test_recording_a_payment_tells_the_farmer(office, disputed_bill):
+    url = reverse("billing:detail", args=[disputed_bill.pk])
+    paid_at = timezone.localtime().strftime("%Y-%m-%dT%H:%M")
+    office.post(url, {"amount": "500", "method": "CASH", "paid_at": paid_at})
+    office.post(url, {"amount": "1500", "method": "UPI", "paid_at": paid_at})
+
+    texts = list(NotificationLog.objects.filter(template_key__startswith="payment_received:").order_by("pk").values_list("text", flat=True))
+    assert len(texts) == 2
+    assert "₹500.00" in texts[0] and "₹1500.00 अभी बाकी" in texts[0]
+    assert "पूरा बिल चुका दिया गया" in texts[1]
