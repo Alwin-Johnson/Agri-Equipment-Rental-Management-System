@@ -11,7 +11,7 @@ from django.views.decorators.http import require_http_methods, require_POST, req
 
 from billing.models import Bill
 from config.page_views import list_page
-from core.models import Farmer
+from core.models import Farmer, Machine
 from core.roles import staff_required
 from notifications.messages import booking_cancelled, booking_changed, booking_message
 from notifications.models import NotificationLog
@@ -27,6 +27,7 @@ from .scheduling import day_label, short_time, time_label
 from .schedule_views import assignment_url, assignments_in_window
 from .scheduling import clash_suggestions, day_window
 from .status import InvalidTransition, can_transition, transition, transition_error
+from .travel import Clash, describe_machine_clash, machine_busy_clash, travel_for, travel_note
 
 
 PREVIEW_FIELDS = ("area_value", "area_unit", "village", "machine_type", "group", "preferred_from", "preferred_to")
@@ -164,12 +165,17 @@ def detail_response(request, booking, form=None, suggestions=()):
     can_replan = bool(assignment) and can_transition(booking, Booking.Status.QUEUED)
     can_cancel = can_transition(booking, Booking.Status.CANCELLED)
     rain = rain_status(booking) if booking.requires_rain else None
+    travel = getattr(form, "travel_info", None)
     if form is None and can_assign:
         prefill = AssignmentPrefill(request.GET)
         prefill.is_valid()
+        values = prefill.cleaned_data
         form = AssignmentForm(booking=booking, rain_waiting=bool(rain and rain["waiting"]), initial={
-            name: value for name, value in prefill.cleaned_data.items() if value is not None
+            name: value for name, value in values.items() if value is not None
         })
+        machine = Machine.objects.filter(pk=values["machine"]).first() if values.get("machine") else None
+        if machine and values.get("start"):
+            travel = travel_for(machine, booking, values["start"])
     notice_keys = []
     if booking.status == Booking.Status.CANCELLED:
         notice_keys = [f"booking_cancelled:{booking.pk}"]
@@ -182,6 +188,7 @@ def detail_response(request, booking, form=None, suggestions=()):
         "booking": booking, "message_fallback": fallback, "assignment": assignment, "job": job, "bills": bills, "form": form,
         "can_replan": can_replan, "can_cancel": can_cancel,
         "estimate": booking_estimate(booking), "suggestions": suggestions,
+        "travel_line": travel_note(*travel) if travel and form is not None and not assignment else "",
         "queue_position": None if assignment else queue_position(booking),
         "rain": rain, "rain_line": rain_line(rain) if rain else "",
     })
@@ -193,8 +200,12 @@ def booking_detail(request, pk):
     return detail_response(request, get_object_or_404(Booking, pk=pk))
 
 
-def add_clash_error(form, field, clash):
+def add_clash_error(form, field, clash, kind="slot"):
     resource = form.cleaned_data[field]
+    if kind != "slot":
+        sentence = describe_machine_clash(resource, Clash(clash, kind), form.cleaned_data["start"], form.cleaned_data["travel_minutes"])
+        form.add_error(field, f"{sentence} Pick another time or travel.")
+        return
     period = "during that time"
     if clash and clash.slot.lower and clash.slot.upper:
         start = timezone.localtime(clash.slot.lower)
@@ -266,11 +277,15 @@ def assign(request, pk):
             if rain_blocked:
                 form.add_error(None, waiting_message(booking, rain))
             else:
-                overlaps = Assignment.objects.filter(is_active=True, slot__overlap=form.instance.slot)
-                for field in ("machine", "operator"):
-                    clash = overlaps.filter(**{field: data[field]}).first()
-                    if clash:
-                        add_clash_error(form, field, clash)
+                # The machine is busy for its travel before the job and until each earlier job's travel ends.
+                machine_clash = machine_busy_clash(data["machine"], data["start"], data["end"], data["travel_minutes"])
+                if machine_clash:
+                    add_clash_error(form, "machine", machine_clash.assignment, machine_clash.kind)
+                operator_clash = Assignment.objects.filter(
+                    is_active=True, operator=data["operator"], slot__overlap=form.instance.slot,
+                ).first()
+                if operator_clash:
+                    add_clash_error(form, "operator", operator_clash)
             if form.errors:
                 if not rain_blocked:
                     suggestions = assignment_suggestions(booking, form, data)

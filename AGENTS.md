@@ -62,6 +62,10 @@ From the README ownership table:
 
 Bookings with `requires_rain` (from `MachineType.needs_rain_to_open`) wait until their village has 100 mm of `RainfallReading` since the most recent 1 June (IST); the rule and its helpers live in `bookings/rain.py`. `assign` and `assign_group` refuse a waiting booking unless the staff member ticks "Field is ready (farmer confirmed)", which appends a `Rain rule overridden by …` line to `booking.notes`. Readings come from the Rainfall page (MANUAL) or `uv run python manage.py fetch_rainfall` (API, which never overwrites a MANUAL reading).
 
+### Travel time and the scheduler
+
+Travel is the straight-line distance between two villages at 25 km/h, rounded up to the next 5 minutes (`bookings/travel.py`). A machine leaves from the village of its previous job that day, or from `Machine.base_village` for the first job. Blank travel on assign and assign-group is worked out this way. `bookings/scheduler.py` (`propose`, `next_in_queue`) only proposes the earliest free slot in queue order. A person confirms it through the normal assign form, so the rain rule, clash checks and notifications still apply. The scheduler never creates an assignment itself.
+
 ### Double-booking is prevented in the database
 
 `Assignment` has two `ExclusionConstraint`s, `no_machine_double_booking` and `no_operator_double_booking`. Each uses `=` on machine or operator and `&&` on `slot`, with `condition is_active=True`. They need the `btree_gist` extension, which `bookings/migrations/0001_initial.py` creates with `BtreeGistExtension()`.

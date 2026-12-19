@@ -103,6 +103,7 @@ class Command(BaseCommand):
             ))
 
         seed_group_terms()
+        seed_base_villages()
         seed_financing(today)
         seed_logins(self, password, options["reset_passwords"])
         self.stdout.write(f"Demo logins: owner (Owner), office (Admin). Password: {password}")
@@ -123,6 +124,20 @@ def seed_group_terms():
         updates["agreed_rate"] = Decimal("800.00")
     if updates:
         BookingGroup.objects.filter(pk=group.pk).update(**updates)
+
+
+def seed_base_villages():
+    """Give every machine with no base village the seeded village nearest the middle of the demo area.
+
+    Only blank machines are touched, so this is safe to run on an already-seeded database.
+    """
+    located = list(Village.objects.filter(lat__isnull=False, lng__isnull=False).order_by("pk"))
+    if not located:
+        return
+    mid_lat = sum(village.lat for village in located) / len(located)
+    mid_lng = sum(village.lng for village in located) / len(located)
+    centre = min(located, key=lambda village: (village.lat - mid_lat) ** 2 + (village.lng - mid_lng) ** 2)
+    Machine.objects.filter(base_village__isnull=True).update(base_village=centre)
 
 
 def seed_logins(command, password, reset_passwords):

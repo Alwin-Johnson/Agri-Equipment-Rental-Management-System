@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}Schedule next in queue · KhetSaathi{% endblock %}
+{% block content %}
+<div class="page-stack">
+{% include "includes/page_header.html" with heading="Schedule next in queue" %}
+<section class="panel panel--flat" aria-labelledby="next-title">
+    <h2 id="next-title" class="panel__title">Next in queue</h2>
+    <p class="panel__note">Nothing is booked here. Use the slot to open the booking with the assign form filled in, then save it there.</p>
+    <form method="get" action="{% url 'bookings:schedule-next' %}">
+        {% include "includes/fields.html" with form=filters %}
+        {% include "includes/form_actions.html" with save_label="Show next" %}
+    </form>
+    {% if booking %}
+        <dl class="detail-grid">
+            <div><dt>Farmer</dt><dd>{{ booking.farmer }}, {{ booking.village.name }}</dd></div>
+            <div><dt>Machine type</dt><dd>{{ booking.machine_type }}</dd></div>
+            <div><dt>Area</dt><dd>{{ booking.area_acres|floatformat:2 }} acres</dd></div>
+            <div><dt>Preferred dates</dt><dd>{{ booking.preferred_from|date:"j M Y" }} – {{ booking.preferred_to|date:"j M Y" }}</dd></div>
+        </dl>
+        {% if proposal %}
+            <p>{{ proposal.reason }}</p>
+            <div class="panel__actions">
+                <a class="btn btn--primary" href="{{ use_url }}">Use this slot</a>
+                <a class="btn btn--secondary" href="{% url 'bookings:detail' booking.pk %}">Open booking</a>
+            </div>
+        {% else %}
+            <p>{{ no_slot }}</p>
+            <div class="panel__actions"><a class="btn btn--secondary" href="{% url 'bookings:detail' booking.pk %}">Open booking</a></div>
+        {% endif %}
+    {% else %}
+        <p>No open bookings are waiting for a machine.</p>
+    {% endif %}
+</section>
+{% if skipped %}
+<section class="panel panel--flat" aria-labelledby="skipped-title">
+    <h2 id="skipped-title" class="panel__title">Waiting for rain</h2>
+    <p class="panel__note">These bookings were left out of the search until their village has enough rain.</p>
+    <ul>
+        {% for skipped_booking, reason in skipped %}
+            <li><a href="{% url 'bookings:detail' skipped_booking.pk %}">{{ skipped_booking.farmer }}, {{ skipped_booking.village.name }}</a>: {{ reason }}</li>
+        {% endfor %}
+    </ul>
+</section>
+{% endif %}
+</div>
+{% endblock %}

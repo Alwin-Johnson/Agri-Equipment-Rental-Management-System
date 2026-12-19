@@ -10,6 +10,10 @@ from django.utils import timezone
 from core.models import District, Farmer, Machine, MachineType, Operator, Village
 from .models import Assignment, Booking, BookingGroup
 from .rain import OVERRIDE_LABEL
+from .travel import TRAVEL_SPEED_KMH, travel_for
+
+
+TRAVEL_HELP = f"Leave blank to work it out from the distance ({TRAVEL_SPEED_KMH:g} km/h)."
 
 
 class BookingFilters(forms.Form):
@@ -138,7 +142,7 @@ class AssignGroupForm(forms.Form):
     machine = forms.ModelChoiceField(queryset=Machine.objects.none(), help_text="Only ready machines of the group's machine type are listed.")
     operator = forms.ModelChoiceField(queryset=Operator.objects.none(), help_text="Only active operators who can operate this type are listed.")
     start = forms.DateTimeField(label="Start date and time", widget=forms.DateTimeInput(format="%Y-%m-%dT%H:%M", attrs={"type": "datetime-local"}))
-    travel_minutes = forms.IntegerField(label="Travel minutes", min_value=0, max_value=2**31 - 1, initial=0, required=False)
+    travel_minutes = forms.IntegerField(label="Travel minutes", min_value=0, max_value=2**31 - 1, required=False, help_text=TRAVEL_HELP)
     rain_override = forms.BooleanField(label=OVERRIDE_LABEL, required=False, help_text="Applies to every field in the run that is waiting for rain.")
 
     def __init__(self, *args, group, rain_waiting=False, **kwargs):
@@ -150,7 +154,8 @@ class AssignGroupForm(forms.Form):
             del self.fields["rain_override"]
 
     def clean_travel_minutes(self):
-        return self.cleaned_data["travel_minutes"] or 0
+        """Blank means work it out from the villages (see ``assign_group``). A typed 0 stays 0."""
+        return self.cleaned_data["travel_minutes"]
 
 
 def calculate_acres(data):
@@ -164,6 +169,7 @@ class AssignmentForm(forms.ModelForm):
     start = forms.DateTimeField(label="Start date and time", widget=forms.DateTimeInput(format="%Y-%m-%dT%H:%M", attrs={"type": "datetime-local"}))
     end = forms.DateTimeField(label="End date and time", widget=forms.DateTimeInput(format="%Y-%m-%dT%H:%M", attrs={"type": "datetime-local"}))
     rain_override = forms.BooleanField(label=OVERRIDE_LABEL, required=False)
+    travel_minutes = forms.IntegerField(label="Travel minutes", min_value=0, max_value=2**31 - 1, required=False, help_text=TRAVEL_HELP)
 
     class Meta:
         model = Assignment
@@ -175,6 +181,10 @@ class AssignmentForm(forms.ModelForm):
 
     def __init__(self, *args, booking, rain_waiting=False, **kwargs):
         super().__init__(*args, **kwargs)
+        self.booking = booking
+        # Set by clean() when travel was left blank: (minutes, km, origin village), else None.
+        self.travel_info = None
+        self.travel_auto = False
         self.fields["machine"].queryset = ready_machines(booking.machine_type)
         self.fields["operator"].queryset = Operator.objects.filter(is_active=True, can_operate=booking.machine_type)
         if not rain_waiting:
@@ -187,6 +197,13 @@ class AssignmentForm(forms.ModelForm):
                 self.add_error("end", "Choose an end time after the start time.")
             else:
                 self.instance.slot = DateTimeTZRange(data["start"], data["end"])
+        if data.get("travel_minutes") is None:
+            data["travel_minutes"] = 0
+            if data.get("machine") and data.get("start"):
+                minutes, km, origin = travel_for(data["machine"], self.booking, data["start"])
+                data["travel_minutes"] = minutes
+                self.travel_info = (minutes, km, origin)
+                self.travel_auto = True
         return data
 
 

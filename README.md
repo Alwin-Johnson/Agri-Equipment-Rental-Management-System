@@ -47,6 +47,8 @@ CRON_TZ=Asia/Kolkata
 
 The Rainfall page (`/bookings/rain/`, staff only) lists each village's season rain and lets staff record a manual reading. Manual readings are never overwritten by `fetch_rainfall`.
 
+The Schedule next in queue page (`/bookings/schedule-next/`, staff only) proposes the next booking's machine, operator and slot, with travel from the machine's previous job or base village; it only proposes, and a person confirms through the normal assign form.
+
 ## Book from Telegram
 
 1. Set `TELEGRAM_BOT_TOKEN` in `.env` and start the bot with `uv run python manage.py run_telegram_bot`.

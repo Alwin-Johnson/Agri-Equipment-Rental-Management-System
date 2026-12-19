@@ -18,6 +18,7 @@ from .models import Assignment, Booking
 from .rain import apply_override, group_waiting_message, rain_waiting
 from .scheduling import CLOSE_HOUR, OPEN_HOUR, day_label, day_window, time_label
 from .status import transition
+from .travel import describe_machine_clash, machine_busy_clash, travel_for, travel_minutes as drive_minutes
 
 OPEN_BOOKING_STATUSES = (Booking.Status.REQUESTED, Booking.Status.QUEUED)
 SLOT_STEP_MINUTES = 15
@@ -118,8 +119,12 @@ def clash_message(booking, machine, operator, start, end):
     )
 
 
-def assign_group(group, *, machine, operator, start, travel_minutes=0, hours_per_acre=None, rain_override_by=None):
+def assign_group(group, *, machine, operator, start, travel_minutes=None, hours_per_acre=None, rain_override_by=None):
     """Schedule every open member booking back to back on one machine and operator.
+
+    Travel: a typed ``travel_minutes`` is the gap between every pair of bookings. ``None`` (blank) works it out
+    per booking: the first booking travels from the machine's origin (see ``travel_for``) and each later one
+    from the previous booking's village. Each assignment stores the travel that leads into it.
 
     Slots stay inside working hours (OPEN_HOUR to CLOSE_HOUR, local time): a start before opening moves to
     opening time, and a slot that would run past closing moves to the next day's opening time. A booking
@@ -133,6 +138,8 @@ def assign_group(group, *, machine, operator, start, travel_minutes=0, hours_per
     assignments = []
     notifications = []
     cursor = start
+    previous_end = None
+    previous_village = None
     with transaction.atomic():
         open_bookings = list(
             group_bookings(group).select_for_update(of=("self",))
@@ -146,7 +153,7 @@ def assign_group(group, *, machine, operator, start, travel_minutes=0, hours_per
             raise ValidationError(group_waiting_message(waiting))
         for booking, status in waiting:
             apply_override(booking, rain_override_by, status)
-        for booking in open_bookings:
+        for index, booking in enumerate(open_bookings):
             duration = slot_length(booking, hours_per_acre)
             if duration > WORKING_DAY:
                 raise ValidationError(
@@ -154,13 +161,29 @@ def assign_group(group, *, machine, operator, start, travel_minutes=0, hours_per
                     f"which is longer than one working day ({OPEN_HOUR}:00 to {CLOSE_HOUR}:00). "
                     "Schedule it by hand instead."
                 )
+            if travel_minutes is not None:
+                travel = travel_minutes
+            elif index == 0:
+                travel = travel_for(machine, booking, start)[0]
+            else:
+                travel = drive_minutes(previous_village, booking.village) or 0
+            if previous_end is not None:
+                cursor = previous_end + timedelta(minutes=travel)
             slot_start, end = working_slot(cursor, duration)
             cursor = slot_start
+            machine_clash = machine_busy_clash(machine, slot_start, end, travel)
+            if machine_clash is not None:
+                if machine_clash.kind == "slot":
+                    raise ValidationError(clash_message(booking, machine, operator, slot_start, end))
+                raise ValidationError(
+                    f"Booking {booking.pk} for {booking.farmer} can't be scheduled: "
+                    f"{describe_machine_clash(machine, machine_clash, slot_start, travel)} Nothing was scheduled."
+                )
             try:
                 with transaction.atomic():
                     assignment = Assignment.objects.create(
                         booking=booking, machine=machine, operator=operator,
-                        slot=DateTimeTZRange(cursor, end), travel_minutes=travel_minutes,
+                        slot=DateTimeTZRange(cursor, end), travel_minutes=travel,
                     )
             except IntegrityError as error:
                 if getattr(getattr(error.__cause__, "diag", None), "constraint_name", None) not in (
@@ -174,7 +197,8 @@ def assign_group(group, *, machine, operator, start, travel_minutes=0, hours_per
                 text=booking_message(booking, assignment),
             ))
             assignments.append(assignment)
-            cursor = end + timedelta(minutes=travel_minutes)
+            previous_end = end
+            previous_village = booking.village
         for callback in notifications:
             transaction.on_commit(callback)
     return assignments
