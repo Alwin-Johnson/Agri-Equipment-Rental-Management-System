@@ -90,6 +90,10 @@ Re-planning means setting the old assignment's `is_active=False` and creating a 
 - `PROTECT` on financial and history foreign keys (for example `Payment.bill`, `Job.assignment`). `BillLine.bill` is `CASCADE`, so deleting a bill deletes its lines.
 - Farm machinery hire is GST-exempt, so bills carry no GST (see the `billing/models.py` docstring).
 
+### Bill PDF
+
+`billing/pdf.py` (`bill_pdf(bill) -> bytes`) renders `templates/billing/bill_pdf.html` with WeasyPrint: a bilingual A4 bill with lines, payments, balance, the UPI QR (from `billing/upi.py`) and any dispute note. Staff get it at `billing:pdf` (`/money/bills/<id>/pdf/`, inline; `?download=1` for an attachment) from the bill page. Farmers get it in the Telegram bot from the Bills screen (`bill:pdf:<id>`, own bills only). It uses the self-hosted Mukta fonts in `static/fonts/`. WeasyPrint needs Pango installed on the server (Debian/Ubuntu `libpango-1.0-0 libpangoft2-1.0-0`, Fedora `pango`). Rendering takes about 1.3 s per bill, so the bot runs it off the event loop.
+
 ### Notifications
 
 `NOTIFY_CHANNEL` selects Telegram by default or WhatsApp Cloud API in production. Telegram can reach farmers after they link their chats through the bot. Business-initiated WhatsApp messages outside the 24-hour window require an approved template. Map each message type to its approved name with `WHATSAPP_TEMPLATES` (see README).

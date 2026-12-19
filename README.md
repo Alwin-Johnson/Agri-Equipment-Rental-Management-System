@@ -18,6 +18,8 @@ uv run python manage.py createsuperuser
 uv run python manage.py runserver
 ```
 
+Bill PDFs use WeasyPrint, which needs the Pango system library. Debian/Ubuntu: `sudo apt install libpango-1.0-0 libpangoft2-1.0-0`. Fedora: `sudo dnf install pango`.
+
 PostgreSQL listens on port 5433. The dashboard is at `/` and Django admin is at `/admin/`. Run the test suite with `uv run pytest -q` while PostgreSQL is running.
 
 ## Farmer notifications
