@@ -101,12 +101,26 @@ def tool_overdue(checkout, today):
     return f"Hello {checkout.farmer.name}, {name} (tool #{checkout.tool_id}) was due on {due} and is {days} days overdue. Estimated late charge: ₹{late_amount:.2f}. Please return it."
 
 
-def job_confirmation_markup(job_id, language):
+def follow_up_label(language, name, acres, stubble=False):
+    """Button text for the follow-up offer, e.g. straw reaper after a combine harvest."""
+    acres = format_decimal(acres)
+    if language == "hi":
+        head = f"पराली न जलाएं — {name} बुक करें" if stubble else f"{name} बुक करें"
+        return f"{head} ({acres} एकड़)"
+    head = f"Don't burn the stubble: book {name}" if stubble else f"Book {name}"
+    return f"{head} ({acres} acres)"
+
+
+def job_confirmation_markup(job_id, language, follow_up=None):
+    """Confirm and dispute buttons. ``follow_up`` is ``(machine type name, acres, stubble)`` for an extra 1-tap offer."""
     confirm, dispute = ("पुष्टि करें", "विवाद करें") if language == "hi" else ("Confirm", "Dispute")
-    return {"inline_keyboard": [[
+    rows = [[
         {"text": confirm, "callback_data": f"job:ok:{job_id}"},
         {"text": dispute, "callback_data": f"job:bad:{job_id}"},
-    ]]}
+    ]]
+    if follow_up:
+        rows.append([{"text": follow_up_label(language, *follow_up), "callback_data": f"job:follow:{job_id}"}])
+    return {"inline_keyboard": rows}
 
 
 def job_completed(job, bill, vpa=""):

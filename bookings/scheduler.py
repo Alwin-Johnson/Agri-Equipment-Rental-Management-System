@@ -67,13 +67,13 @@ def no_proposal_message(booking):
     return f"No free machine and operator before {day_label(booking.preferred_to + timedelta(days=1))}."
 
 
-def propose(booking, *, now=None):
+def propose(booking, *, now=None, exclude_machine=None):
     """The earliest slot that fits ``booking`` on some ready machine and active operator, or None.
 
     Searches days from the later of today and ``preferred_from`` through ``preferred_to``. On each day it steps
     start times in 15-minute increments inside the working window (not before ``now`` on today). A slot needs the
     machine free for [start - travel, end) and the operator free for [start, end), counting each existing
-    assignment's own travel. Ties go to less travel, then machine and operator names.
+    assignment's own travel. ``exclude_machine`` is never offered (a re-plan after a breakdown). Ties go to less travel, then machine and operator names.
     """
     now = now or timezone.now()
     if booking.status not in OPEN_STATUSES or booking.assignments.filter(is_active=True).exists():
@@ -84,7 +84,10 @@ def propose(booking, *, now=None):
     if first_day > last_day:
         return None
     duration = slot_length(booking)
-    machines = list(ready_machines(booking.machine_type).select_related("base_village").order_by("name", "pk"))
+    ready = ready_machines(booking.machine_type)
+    if exclude_machine is not None:
+        ready = ready.exclude(pk=exclude_machine.pk)
+    machines = list(ready.select_related("base_village").order_by("name", "pk"))
     operators = list(
         Operator.objects.filter(is_active=True, can_operate=booking.machine_type).order_by("name", "pk")
     )

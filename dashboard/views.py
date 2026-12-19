@@ -20,6 +20,7 @@ from operations.models import Breakdown, SparePart, ToolCheckout
 
 from .analytics import business_analytics
 from .business import PERIODS, business_report
+from .business_actions import claim_steps, payment_form
 
 
 def setup_steps(has_machines):
@@ -185,8 +186,12 @@ def business(request):
     if tab not in BUSINESS_TABS:
         tab = "overview"
     today = timezone.localdate()
+    report = business_report(today, period)
+    for row in report["loans"]:
+        row["form"] = payment_form(row["loan"])
+    report["claims"] = [(claim, claim_steps(claim)) for claim in report["claims"]]
     return render(request, "dashboard/business.html", {
-        **business_report(today, period),
+        **report,
         **business_analytics(today, period),
         "tab": tab, "tabs": BUSINESS_TABS.items(),
         "period": period,

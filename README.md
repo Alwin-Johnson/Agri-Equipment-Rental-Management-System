@@ -48,7 +48,7 @@ CRON_TZ=Asia/Kolkata
 30 7 * * * cd /path/to/KhetSaathi && uv run python manage.py fetch_rainfall
 ```
 
-The Rainfall page (`/bookings/rain/`, staff only) lists each village's season rain and lets staff record a manual reading. Manual readings are never overwritten by `fetch_rainfall`.
+The Rainfall page (`/bookings/rain/`, staff only) lists each village's season rain and lets staff record a manual reading. Manual readings are never overwritten by `fetch_rainfall`. The same page has a **Fetch latest rain** button that runs the same fetch on demand. The public queue is at `/queue/` (no sign-in).
 
 The Schedule next in queue page (`/bookings/schedule-next/`, staff only) proposes the next booking's machine, operator and slot, with travel from the machine's previous job or base village; it only proposes, and a person confirms through the normal assign form.
 

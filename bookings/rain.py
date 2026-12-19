@@ -1,11 +1,14 @@
 """Sowing rain rule: rain-dependent machines wait until the village has 100 mm of rain this season."""
 
+from dataclasses import dataclass, field
 from datetime import date
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
+import httpx
 from django.db.models import Sum
 from django.utils import timezone
 
+from core.models import Village
 from .models import Booking, RainfallReading
 from .scheduling import day_label
 
@@ -129,3 +132,87 @@ def rain_line(status):
         f"Rain: {format_mm(status['mm'])} of {format_mm(status['threshold'])} mm "
         f"since {day_label(status['season_start'])}, {state}"
     )
+
+
+FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
+FETCH_TIMEOUT_SECONDS = 10
+USER_AGENT = "KhetSaathi/1.0"
+MAX_PAST_DAYS = 92
+ONE_DECIMAL = Decimal("0.1")
+
+
+def fetch_village(village, days, timeout=FETCH_TIMEOUT_SECONDS):
+    """Return ``[(date, Decimal mm)]`` for the past ``days`` days and the forecast day. Only coordinates are sent."""
+    response = httpx.get(
+        FORECAST_URL,
+        params={
+            "latitude": str(village.lat),
+            "longitude": str(village.lng),
+            "daily": "precipitation_sum",
+            "past_days": days,
+            "forecast_days": 1,
+            "timezone": "Asia/Kolkata",
+        },
+        headers={"User-Agent": USER_AGENT},
+        timeout=timeout,
+    )
+    response.raise_for_status()
+    daily = response.json()["daily"]
+    readings = []
+    for day_text, value in zip(daily["time"], daily["precipitation_sum"]):
+        if value is None:
+            continue
+        mm = Decimal(str(value)).quantize(ONE_DECIMAL, rounding=ROUND_HALF_UP)
+        readings.append((date.fromisoformat(day_text), mm))
+    return readings
+
+
+@dataclass
+class RainFetch:
+    """What a fetch run did. ``lines`` has one line per village and ``warnings`` one per village that failed."""
+
+    villages_fetched: int = 0
+    readings_saved: int = 0
+    skipped_manual: int = 0
+    failures: int = 0
+    villages_without_coordinates: int = 0
+    lines: list = field(default_factory=list)
+    warnings: list = field(default_factory=list)
+
+
+def fetch_rainfall(days=7, village_ids=None, dry_run=False, timeout=FETCH_TIMEOUT_SECONDS):
+    """Fetch daily rain from Open-Meteo for villages with coordinates and store it as API readings.
+
+    Manual readings are never overwritten. A village that fails is counted and skipped; the others carry on.
+    """
+    today = timezone.localdate()
+    result = RainFetch()
+    result.villages_without_coordinates = Village.objects.filter(lat__isnull=True).count() + Village.objects.filter(
+        lat__isnull=False, lng__isnull=True,
+    ).count()
+    villages = Village.objects.filter(lat__isnull=False, lng__isnull=False).select_related("district").order_by("pk")
+    if village_ids:
+        villages = villages.filter(pk__in=village_ids)
+    for village in villages:
+        try:
+            readings = fetch_village(village, days, timeout=timeout)
+        except (httpx.HTTPError, ValueError, KeyError, TypeError, IndexError) as error:
+            result.failures += 1
+            result.warnings.append(f"Warning: could not fetch rain for {village} (id {village.pk}): {error.__class__.__name__}")
+            continue
+        result.villages_fetched += 1
+        village_saved = village_manual = 0
+        for day, mm in readings:
+            if day > today:
+                continue
+            existing = RainfallReading.objects.filter(village=village, date=day).first()
+            if existing and existing.source == RainfallReading.Source.MANUAL:
+                village_manual += 1
+                continue
+            village_saved += 1
+            if not dry_run:
+                record_reading(village, day, mm, source=RainfallReading.Source.API)
+        result.readings_saved += village_saved
+        result.skipped_manual += village_manual
+        result.lines.append(f"{village} (id {village.pk}): {village_saved} to save, {village_manual} manual kept")
+    return result

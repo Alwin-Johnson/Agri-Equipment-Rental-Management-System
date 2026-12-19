@@ -47,6 +47,7 @@ def create_booking_from_bot(
     crop="",
     notes="",
     source=Booking.Source.TELEGRAM_BUTTONS,
+    follow_up_of=None,
 ) -> Booking:
     """Validate and create a farmer booking originating from Telegram."""
     errors = {}
@@ -115,6 +116,7 @@ def create_booking_from_bot(
         raw_message=raw_message,
         crop=crop,
         notes=notes,
+        follow_up_of=follow_up_of,
     )
     booking.full_clean()
     booking.save()

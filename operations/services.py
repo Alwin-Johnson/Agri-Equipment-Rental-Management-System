@@ -12,6 +12,7 @@ from django.db.backends.postgresql.psycopg_any import DateTimeTZRange
 from django.utils import timezone
 
 from billing.services import create_bill_for_job
+from bookings.follow_up import offer_for_job
 from bookings.models import Assignment, Booking
 from bookings.status import InvalidTransition, transition
 from core.models import Machine, MachineType, Operator
@@ -191,11 +192,17 @@ def complete_job(
 def notify_completed_job(job, bill):
     """Send the existing bill and confirmation prompt to the farmer."""
     farmer = job.assignment.booking.farmer
+    follow_up = None
+    # The extra button is a Telegram callback; WhatsApp messages carry no buttons, so no offer is shown there.
+    if settings.NOTIFY_CHANNEL == "telegram":
+        offer = offer_for_job(job)
+        if offer is not None:
+            follow_up = (offer.machine_type.name, offer.acres, offer.is_stubble)
     return notify(
         farmer=farmer,
         template_key=f"job_completed:{job.pk}",
         text=job_completed(job, bill, settings.UPI_VPA),
-        reply_markup=job_confirmation_markup(job.pk, farmer.preferred_language),
+        reply_markup=job_confirmation_markup(job.pk, farmer.preferred_language, follow_up),
     )
 
 

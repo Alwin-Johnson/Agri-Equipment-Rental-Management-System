@@ -77,6 +77,10 @@ class MachineType(models.Model):
     service_interval_hours = models.DecimalField(
         max_digits=8, decimal_places=2, default=Decimal("250"), validators=[MinValueValidator(0)],
     )
+    follow_up_type = models.ForeignKey(
+        "self", on_delete=models.SET_NULL, null=True, blank=True, related_name="offered_after",
+        help_text="Offered to the farmer after a job of this type completes.",
+    )
 
     class Meta:
         ordering = ("name", "pk")
