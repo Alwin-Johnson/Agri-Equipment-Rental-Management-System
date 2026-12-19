@@ -41,7 +41,7 @@
         {% for message in messages %}
             <div class="toast{% if message.level_tag == 'error' %} toast--error{% endif %}">
                 <p>{{ message }}</p>
-                <button type="button" onclick="this.parentElement.remove()" aria-label="Dismiss message">×</button>
+                <button type="button" onclick="ksDismiss(this.parentElement)" aria-label="Dismiss message">×</button>
             </div>
         {% endfor %}
     </div>
@@ -49,12 +49,25 @@
         function ksTheme() {
             var root = document.documentElement;
             var dark = root.dataset.theme ? root.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
-            root.dataset.theme = dark ? "light" : "dark";
-            try { localStorage.setItem("theme", root.dataset.theme); } catch (e) {}
+            var flip = function () { root.dataset.theme = dark ? "light" : "dark"; };
+            // Cross-fade the switch where View Transitions exist; otherwise switch instantly.
+            if (document.startViewTransition && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+                document.startViewTransition(flip);
+            } else {
+                flip();
+            }
+            try { localStorage.setItem("theme", dark ? "light" : "dark"); } catch (e) {}
+        }
+        // Fade a toast out, then remove it. The timer removes it even if no transition runs.
+        function ksDismiss(toast) {
+            if (!toast.parentNode) return;
+            if (matchMedia("(prefers-reduced-motion: reduce)").matches) { toast.remove(); return; }
+            toast.classList.add("toast--leaving");
+            setTimeout(function () { toast.remove(); }, 220);
         }
         // Success messages fade after 8 seconds; errors stay until dismissed.
         document.querySelectorAll(".toast:not(.toast--error)").forEach(function (toast) {
-            setTimeout(function () { toast.remove(); }, 8000);
+            setTimeout(function () { ksDismiss(toast); }, 8000);
         });
     </script>
 </body>
