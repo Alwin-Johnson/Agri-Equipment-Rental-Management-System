@@ -71,12 +71,12 @@ def test_owner_and_admin_access_and_navigation(client, login_user):
     assert client.get("/admin/").url == "/admin/login/?next=/admin/"
 
 
-@pytest.mark.parametrize("role", ["Operator", "Mechanic", None])
+@pytest.mark.parametrize("role", ["Mechanic", None])
 def test_non_office_accounts_receive_403(client, login_user, role):
     user = login_user(role)
     response = client.post("/login/", {"username": user.username, "password": "test-password", "next": "/"})
     assert response.status_code == 403
-    assert b"This page is for office staff. Operators use the KhetSaathi Telegram bot." in response.content
+    assert b"This page is for office staff." in response.content
     for url in ("/", "/bookings/", "/business/"):
         assert client.get(url).status_code == 403
     assert client.post("/machines/1/mark-fixed/").status_code == 403
@@ -107,8 +107,8 @@ def test_seed_demo_logins_and_financing(django_user_model, monkeypatch, settings
     monkeypatch.delenv("DEMO_PASSWORD", raising=False)
     output = StringIO()
     call_command("seed_demo", stdout=output)
-    assert "Demo logins: owner (Owner), office (Admin). Password: demo1234" in output.getvalue()
-    for name, role, staff in (("owner", "Owner", True), ("office", "Admin", False)):
+    assert "Demo logins: owner (Owner), office (Admin), operator (Operator). Password: demo1234" in output.getvalue()
+    for name, role, staff in (("owner", "Owner", True), ("office", "Admin", False), ("operator", "Operator", False)):
         user = django_user_model.objects.get(username=name)
         assert user.is_staff == staff and not user.is_superuser
         assert list(user.groups.values_list("name", flat=True)) == [role]
@@ -122,7 +122,7 @@ def test_seed_demo_logins_and_financing(django_user_model, monkeypatch, settings
     output = StringIO()
     call_command("seed_demo", stdout=output)
     assert dict(django_user_model.objects.values_list("username", "password")) == hashes
-    assert "Demo logins: owner (Owner), office (Admin). Password: changed-demo-password" in output.getvalue()
+    assert "Demo logins: owner (Owner), office (Admin), operator (Operator). Password: changed-demo-password" in output.getvalue()
 
     call_command("seed_demo", reset_passwords=True, stdout=StringIO())
     assert all(user.check_password("changed-demo-password") for user in django_user_model.objects.all())
@@ -134,7 +134,7 @@ def test_seed_demo_default_password_logs_in(django_user_model, monkeypatch, sett
     monkeypatch.delenv("DEMO_PASSWORD", raising=False)
     call_command("seed_demo", stdout=StringIO())
     client = Client()
-    for username, destination in (("owner", "/business/"), ("office", "/")):
+    for username, destination in (("owner", "/business/"), ("office", "/"), ("operator", "/operator/")):
         response = client.post("/login/", {"username": username, "password": "demo1234"})
         assert response.status_code == 302
         assert response.url == destination
