@@ -1,0 +1,21 @@
+[project]
+name = "khetsaathi"
+version = "0.1.0"
+description = "KhetSaathi back-office system for Dharti Agri Rentals"
+requires-python = ">=3.14"
+dependencies = [
+    "django>=6.1.4",
+    "django-environ>=0.14.0",
+    "pillow>=13.0.0",
+    "psycopg[binary]>=3.3.10",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "pytest-django>=4.14.0",
+]
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "config.settings"
+python_files = ["test_*.py", "*_test.py"]

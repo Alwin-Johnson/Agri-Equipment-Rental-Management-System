@@ -1,0 +1,14 @@
+services:
+  db:
+    image: docker.io/library/postgres:17
+    ports:
+      - "5433:5432"
+    environment:
+      POSTGRES_USER: khetsaathi
+      POSTGRES_PASSWORD: khetsaathi
+      POSTGRES_DB: khetsaathi
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+volumes:
+  postgres_data:

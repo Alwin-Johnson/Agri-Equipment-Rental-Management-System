@@ -1,0 +1,8 @@
+.venv/
+.env
+media/
+__pycache__/
+*.pyc
+staticfiles/
+*.pdf
+.pytest_cache/
