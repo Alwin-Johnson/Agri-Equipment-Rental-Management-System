@@ -28,9 +28,41 @@ FARMERS = (
     "Harish Mandloi", "Radheshyam Porwal", "Urmila Bai Bhilala", "Vijay Sengar", "Poonam Lodhi",
 )
 
-OPERATOR_NAMES = ("Ravi Solanki", "Gopal Chouhan", "Mohan Parmar", "Narayan Pawar")
+OPERATOR_NAMES = (
+    "Ravi Solanki", "Gopal Chouhan", "Mohan Parmar", "Narayan Pawar", "Sanjay Meena",
+    "Lalit Dangi", "Ramkishan Yadav", "Bharat Mukati", "Deepak Thakur", "Kishore Bhati",
+)
+
+# The business has ~1,200 farmers in 40 villages. The 25 named farmers above carry the
+# bookings and bills; the rest are generated from these names so lists, search and the
+# village dues look like the real business.
+TOTAL_FARMERS = 1200
+FIRST_NAMES = (
+    "Arjun", "Bhuvan", "Chandan", "Devendra", "Gajendra", "Govind", "Hemant", "Ishwar",
+    "Jitendra", "Kamal", "Lakhan", "Manoj", "Narendra", "Pawan", "Raju", "Santosh",
+    "Shyam", "Tulsiram", "Umesh", "Vikram", "Yogesh", "Ashok", "Badri", "Dilip",
+    "Asha Bai", "Bharti", "Durga Bai", "Ganga Bai", "Hemlata", "Jamna Bai", "Kusum Bai",
+    "Lakshmi Bai", "Manju", "Pushpa Bai", "Radha Bai", "Sarita", "Shobha", "Sushila Bai",
+    "Usha", "Vimla Bai",
+)
+SURNAMES = (
+    "Patidar", "Patel", "Chouhan", "Parmar", "Verma", "Solanki", "Pawar", "Gurjar", "Baghel",
+    "Paliwal", "Sisodia", "Rathore", "Malviya", "Yadav", "Kushwah", "Choudhary", "Dhakad",
+    "Mandloi", "Porwal", "Sengar", "Lodhi", "Mukati", "Dangi", "Thakur", "Meena", "Bhati",
+)
+MORE_VILLAGES = {
+    "Indore": (
+        "Sanwer", "Depalpur", "Betma", "Hatod", "Manpur", "Rau", "Gautampura", "Chandrawatiganj",
+        "Pigdambar", "Kodariya", "Badgonda", "Choral", "Asrawad Khurd", "Bicholi Hapsi", "Palda",
+        "Datoda", "Ajnod", "Umaria", "Khudel", "Kanadia", "Ralamandal", "Dhannad", "Banedia",
+        "Bhagora", "Jamburdi Hapsi", "Bhanwarasla", "Kelod Kartal", "Mangliya", "Budhaniya",
+    ),
+    "Dewas": ("Bhaurasa", "Tonk Khurd", "Sonkatch", "Pipalrawan", "Shipra"),
+}
+DISTRICT_CENTRES = {"Indore": (22.72, 75.86), "Dewas": (22.97, 76.05)}
+
 DEMO_PHONES = tuple(map(str, random.Random(42).sample(
-    range(6_000_000_000, 10_000_000_000), len(FARMERS) + len(OPERATOR_NAMES),
+    range(6_000_000_000, 10_000_000_000), TOTAL_FARMERS + len(OPERATOR_NAMES),
 )))
 
 
@@ -65,7 +97,10 @@ class Command(BaseCommand):
             jobs = seed_bookings(today, farmers, group, machines, operators)
             seed_bills(today, jobs)
             seed_logs(today, villages, farmers, machines, jobs)
-            self.stdout.write(self.style.SUCCESS("Demo data ready: 25 farmers, 8 machines, 30 bookings and 12 bills."))
+            self.stdout.write(self.style.SUCCESS(
+                f"Demo data ready: {len(villages)} villages, {Farmer.objects.count()} farmers, "
+                f"{len(machines)} machines, {len(operators)} operators, 30 bookings and 12 bills."
+            ))
 
         seed_financing(today)
         seed_logins(self, password, options["reset_passwords"])
@@ -136,6 +171,30 @@ def seed_farmers():
         for index, name in enumerate(FARMERS)
     ]
     group = BookingGroup.objects.create(sarpanch=farmers[0], village=villages[0], notes="Simrol sowing group")
+
+    # ponytail: generated positions near each district centre, not surveyed; close enough
+    # for straight-line travel time. Replace with real coordinates if the map is shown up close.
+    rng = random.Random(7)
+    for district in (indore, dewas):
+        lat, lng = DISTRICT_CENTRES[district.name]
+        for name in MORE_VILLAGES[district.name]:
+            villages.append(Village.objects.get_or_create(name=name, district=district, defaults={
+                "lat": Decimal(str(round(lat + rng.uniform(-0.25, 0.25), 4))),
+                "lng": Decimal(str(round(lng + rng.uniform(-0.25, 0.25), 4))),
+            })[0])
+
+    first_phone = len(FARMERS) + len(OPERATOR_NAMES)
+    generated = []
+    for index in range(TOTAL_FARMERS - len(FARMERS)):
+        village = villages[6 + index % (len(villages) - 6)]
+        generated.append(Farmer(
+            name=f"{rng.choice(FIRST_NAMES)} {rng.choice(SURNAMES)}",
+            phone=DEMO_PHONES[first_phone + index],
+            village=village,
+            is_sarpanch=index < len(villages) - 6,  # the first farmer seeded in each new village
+            preferred_language=Farmer.Language.ENGLISH if index % 15 == 0 else Farmer.Language.HINDI,
+        ))
+    Farmer.objects.bulk_create(generated)
     return villages, farmers, group
 
 
@@ -165,12 +224,22 @@ def seed_fleet():
             ("Tractor 3", 0, 995, 905, Machine.Status.BROKEN),
             ("Seed drill 2", 1, 492, 350, Machine.Status.IN_SERVICE),
             ("Combine 2", 2, 990, 850, Machine.Status.AVAILABLE),
+            # Rest of the fleet: 8 tractors, 5 seed drills, 2 combines, 2 straw reapers in all.
+            ("Tractor 4", 0, 720, 600, Machine.Status.AVAILABLE),
+            ("Tractor 5", 0, 410, 300, Machine.Status.AVAILABLE),
+            ("Tractor 6", 0, 1120, 1000, Machine.Status.AVAILABLE),
+            ("Tractor 7", 0, 265, 150, Machine.Status.AVAILABLE),
+            ("Tractor 8", 0, 880, 700, Machine.Status.AVAILABLE),
+            ("Seed drill 3", 1, 350, 200, Machine.Status.AVAILABLE),
+            ("Seed drill 4", 1, 615, 500, Machine.Status.AVAILABLE),
+            ("Seed drill 5", 1, 180, 100, Machine.Status.AVAILABLE),
+            ("Straw reaper 2", 3, 402, 300, Machine.Status.AVAILABLE),
         ])
     ]
     operators = []
     for index, name in enumerate(OPERATOR_NAMES):
         operator = Operator.objects.create(name=name, phone=DEMO_PHONES[len(FARMERS) + index], hourly_pay=240 + index * 20)
-        operator.can_operate.add(kinds[index], kinds[(index + 1) % len(kinds)])
+        operator.can_operate.add(kinds[index % len(kinds)], kinds[(index + 1) % len(kinds)])
         operators.append(operator)
     return machines, operators
 
