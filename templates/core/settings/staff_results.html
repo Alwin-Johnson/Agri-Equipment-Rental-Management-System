@@ -1,0 +1,48 @@
+<section id="results" class="panel" aria-label="Staff login results" aria-live="polite">
+    {% if page.object_list %}
+        <table class="data-table">
+            <caption>Staff logins</caption>
+            <thead>
+                <tr>
+                    <th scope="col">Username</th>
+                    <th scope="col">Name</th>
+                    <th scope="col">Role</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Last sign-in</th>
+                    <th scope="col">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in page %}
+                    {% with staff_user=row.user %}
+                        <tr>
+                            <td data-label="Username">
+                                {% if staff_user.is_superuser %}
+                                    <strong>{{ staff_user.username }}</strong>
+                                {% else %}
+                                    <a href="{% url 'settings:staff-edit' staff_user.pk %}">{{ staff_user.username }}</a>
+                                {% endif %}
+                            </td>
+                            <td data-label="Name">{{ staff_user.get_full_name|default:"—" }}</td>
+                            <td data-label="Role">{{ row.role }}</td>
+                            <td data-label="Status">
+                                <span class="status{% if staff_user.is_active %} status--leaf{% endif %}">
+                                    {% if staff_user.is_active %}Active{% else %}Inactive{% endif %}
+                                </span>
+                            </td>
+                            <td data-label="Last sign-in">{{ staff_user.last_login|date:"j M Y, g:i A"|default:"Never" }}</td>
+                            <td data-label="Action">
+                                {% if staff_user.is_superuser %}
+                                    <span class="panel__secondary">Managed in raw records.</span>
+                                {% else %}
+                                    <a class="btn btn--action" href="{% url 'settings:staff-edit' staff_user.pk %}">Edit</a>
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% endwith %}
+                {% endfor %}
+            </tbody>
+        </table>
+        {% include "includes/pagination.html" %}
+    {% else %}{% include "includes/empty_results.html" %}{% endif %}
+</section>

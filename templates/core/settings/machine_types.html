@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% load ks %}
+{% block title %}{{ heading }} | KhetSaathi{% endblock %}
+{% block content %}
+<div class="page-stack">
+    {% include "includes/page_header.html" %}
+    <section class="panel" aria-label="Machine types and rates">
+        {% if machine_types %}
+            <table class="data-table">
+                <caption>Machine types</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">Type</th>
+                        <th scope="col">Code</th>
+                        <th scope="col" class="data-table__number">Rate</th>
+                        <th scope="col">Unit</th>
+                        <th scope="col">Rain rule</th>
+                        <th scope="col" class="data-table__number">Service interval</th>
+                        <th scope="col">Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for machine_type in machine_types %}
+                        <tr>
+                            <td data-label="Type"><a href="{% url 'settings:machine-type-edit' machine_type.pk %}">{{ machine_type.name }}</a></td>
+                            <td data-label="Code">{{ machine_type.code }}</td>
+                            <td data-label="Rate" class="data-table__number">{{ machine_type.rate|inr }}</td>
+                            <td data-label="Unit">{{ machine_type.get_billing_unit_display }}</td>
+                            <td data-label="Rain rule">{% if machine_type.needs_rain_to_open %}Waits for 100 mm{% else %}No{% endif %}</td>
+                            <td data-label="Service interval" class="data-table__number">{{ machine_type.service_interval_hours|floatformat:"-2" }} h</td>
+                            <td data-label="Action"><a class="btn btn--action" href="{% url 'settings:machine-type-edit' machine_type.pk %}">Edit</a></td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        {% else %}
+            {% include "includes/empty_results.html" %}
+        {% endif %}
+    </section>
+    <p><a class="btn btn--action" href="{% url 'settings:home' %}">Back to Settings</a></p>
+</div>
+{% endblock %}

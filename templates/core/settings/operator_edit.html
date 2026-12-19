@@ -1,0 +1,20 @@
+{% extends "includes/edit_page.html" %}
+{% load ks %}
+{% block form_fields %}
+    {% include "includes/fields.html" with skip_fields="is_active" %}
+    <div class="form-grid operator-edit__status">
+        <div class="form-field{% if form.is_active.errors %} form-field--error{% endif %}">
+            <label for="{{ form.is_active.id_for_label }}">{{ form.is_active.label }}</label>
+            {% form_input form.is_active %}
+            {% if form.is_active.errors %}<div class="form-field__errors" id="{{ form.is_active.auto_id }}_error">
+                {% for error in form.is_active.errors %}<p><span aria-hidden="true">⚠</span> {{ error }}</p>{% endfor %}
+            </div>{% endif %}
+        </div>
+        {% if operator %}
+            <dl class="operator-edit__telegram">
+                <dt>Telegram linked</dt>
+                <dd>{{ operator.telegram_chat_id|yesno:"Yes,No" }}</dd>
+            </dl>
+        {% endif %}
+    </div>
+{% endblock %}
