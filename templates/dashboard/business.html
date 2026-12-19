@@ -30,9 +30,17 @@
     <section aria-labelledby="overview-h"{% if tab != "overview" %} hidden{% endif %}>
         <h2 id="overview-h" class="visually-hidden">Overview</h2>
         <div class="stats">
-            <div class="stat"><span class="stat-label">Billed</span><span class="stat-value">{{ billed|inr }}</span></div>
-            <div class="stat"><span class="stat-label">Collected</span><span class="stat-value">{{ collected|inr }}</span></div>
+            <div class="stat"><span class="stat-label">Billed</span><span class="stat-value">{{ billed|inr }}</span>{% include "includes/change.html" with c=changes.billed %}</div>
+            <div class="stat"><span class="stat-label">Collected</span><span class="stat-value">{{ collected|inr }}</span>{% include "includes/change.html" with c=changes.collected %}</div>
             <div class="stat"><span class="stat-label">Still owed</span><span class="stat-value{% if owed %} danger-text{% endif %}">{{ owed|inr }}</span></div>
+        </div>
+        <div class="stats">
+            <div class="stat"><span class="stat-label">Fleet utilisation</span><span class="stat-value">{{ fleet_utilisation|pct }}</span>{% include "includes/change.html" with c=changes.utilisation %}</div>
+            <div class="stat"><span class="stat-label">Acres covered</span><span class="stat-value">{{ reach.acres|num }}</span>{% include "includes/change.html" with c=changes.acres %}</div>
+            <div class="stat"><span class="stat-label">Farmers served</span><span class="stat-value">{{ reach.farmers }}</span>{% include "includes/change.html" with c=changes.farmers %}</div>
+            <div class="stat"><span class="stat-label">Collection rate</span><span class="stat-value">{{ dues.collection_rate|pct }}</span>{% include "includes/change.html" with c=changes.collection_rate %}</div>
+            <div class="stat"><span class="stat-label">Cancellation rate</span><span class="stat-value">{{ demand.cancellation_rate|pct }}</span>{% include "includes/change.html" with c=changes.cancellation_rate %}</div>
+            <div class="stat"><span class="stat-label">Average wait</span><span class="stat-value">{% if demand.average_wait is None %}—{% else %}{{ demand.average_wait|num }} days{% endif %}</span>{% include "includes/change.html" with c=changes.average_wait %}</div>
         </div>
         <div class="sec-head"><h3 class="h2">Money owed by village</h3><a class="link" href="{% url 'billing:list' %}?view=dues">Open Money</a></div>
         <ul class="rows">
@@ -46,32 +54,125 @@
 
     <section aria-labelledby="machines-h"{% if tab != "machines" %} hidden{% endif %}>
         <div class="sec-head"><h2 id="machines-h" class="h2">Machines</h2></div>
+        <p class="help">Utilisation is booked hours over 6 am to 8 pm, for the {{ elapsed_days }} day{{ elapsed_days|pluralize }} of {{ period_label|lower }} so far. Profit is income less diesel, service and operator pay. Retired machines are left out.</p>
         <div class="tbox">
             <table class="t stack">
                 <thead><tr>
-                    <th scope="col">Machine</th><th scope="col" class="r">Income</th>
-                    <th scope="col" class="r">Running cost</th><th scope="col" class="r">Net</th>
-                    <th scope="col">How busy so far</th>
+                    <th scope="col">Machine</th><th scope="col" class="r">Utilisation</th><th scope="col" class="r">Booked hours</th>
+                    <th scope="col" class="r">Income</th><th scope="col" class="r">Diesel</th><th scope="col" class="r">Service</th>
+                    <th scope="col" class="r">Operator pay</th><th scope="col" class="r">Profit</th>
+                    <th scope="col" class="r">Litres per hour</th><th scope="col" class="r">Litres per acre</th>
+                    <th scope="col" class="r">Breakdowns</th><th scope="col" class="r">Hours between breakdowns</th>
                 </tr></thead>
                 <tbody>
-                {% for row in machines %}
+                {% for row in machine_rows %}
                     <tr>
                         <th scope="row" data-label="">{{ row.machine }}{% if row.idle %} <span class="tag">Sat idle</span>{% endif %}</th>
+                        <td data-label="Utilisation" class="r">{{ row.utilisation|pct }}</td>
+                        <td data-label="Booked hours" class="r">{{ row.booked|num }}</td>
                         <td data-label="Income" class="r">{{ row.income|inr }}</td>
-                        <td data-label="Running cost" class="r">{{ row.cost|inr }}</td>
-                        <td data-label="Net" class="r{% if row.net < 0 %} danger-text{% endif %}">{{ row.net|inr:"−" }}</td>
-                        <td data-label="How busy so far">
-                            <div class="meter-row">
-                                <span class="meter" role="img" aria-label="{{ row.machine }} {{ row.busy }}% busy"><span style="--used: {{ row.busy|stringformat:'s' }}%"></span></span>
-                                <span>{{ row.busy }}% · {{ row.hours|floatformat:"-2" }} of {{ row.available_hours }} h</span>
-                            </div>
-                        </td>
+                        <td data-label="Diesel" class="r">{{ row.diesel|inr }}</td>
+                        <td data-label="Service" class="r">{{ row.service|inr }}</td>
+                        <td data-label="Operator pay" class="r">{{ row.pay|inr }}</td>
+                        <td data-label="Profit" class="r{% if row.profit < 0 %} danger-text{% endif %}">{{ row.profit|inr:"−" }}</td>
+                        <td data-label="Litres per hour" class="r">{{ row.litres_per_hour|num }}</td>
+                        <td data-label="Litres per acre" class="r">{{ row.litres_per_acre|num }}</td>
+                        <td data-label="Breakdowns" class="r">{{ row.breakdowns }}</td>
+                        <td data-label="Hours between breakdowns" class="r">{{ row.hours_between_breakdowns|num }}</td>
                     </tr>
                 {% empty %}
-                    <tr><td colspan="5" class="muted">No machines have been added.</td></tr>
+                    <tr><td colspan="12" class="muted">No machines have been added.</td></tr>
                 {% endfor %}
                 </tbody>
             </table>
+        </div>
+
+        <div class="sec-head"><h3 class="h2">Utilisation</h3><span class="help">Fleet: {{ fleet_utilisation|pct }}. Under 20% counts as idle.</span></div>
+        <ul class="rows">
+            {% for row in machine_rows %}
+                <li class="row">
+                    <span class="row-main">{{ row.machine }}</span>
+                    <div class="meter-row">
+                        <span class="meter{% if row.idle %} soon{% endif %}" role="img" aria-label="{{ row.machine }} {{ row.utilisation|pct }} utilised"><span style="--used: {{ row.bar|stringformat:'s' }}%"></span></span>
+                        <span>{{ row.utilisation|pct }} · {{ row.booked|num }} of {{ row.available }} h</span>
+                    </div>
+                </li>
+            {% empty %}
+                <li class="row muted">No machines have been added.</li>
+            {% endfor %}
+        </ul>
+
+        <div class="sec-head"><h3 class="h2">Earnings by machine type</h3></div>
+        <div class="tbox">
+            <table class="t stack">
+                <thead><tr>
+                    <th scope="col">Machine type</th><th scope="col" class="r">Income</th><th scope="col" class="r">Quantity</th>
+                    <th scope="col" class="r">Earned per unit</th><th scope="col" class="r">Current rate</th>
+                </tr></thead>
+                <tbody>
+                {% for row in type_rows %}
+                    <tr>
+                        <th scope="row" data-label="">{{ row.type.name }}</th>
+                        <td data-label="Income" class="r">{{ row.income|inr }}</td>
+                        <td data-label="Quantity" class="r">{{ row.quantity|num }} {{ row.type.get_billing_unit_display|cut:"per " }}{{ row.quantity|pluralize:"s" }}</td>
+                        <td data-label="Earned per unit" class="r">{% if row.per_unit is None %}—{% else %}{{ row.per_unit|inr }} {{ row.type.get_billing_unit_display }}{% endif %}</td>
+                        <td data-label="Current rate" class="r">{{ row.type.rate|inr }} {{ row.type.get_billing_unit_display }}</td>
+                    </tr>
+                {% empty %}
+                    <tr><td colspan="5" class="muted">No machine types have been added.</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <section aria-labelledby="dues-h"{% if tab != "dues" %} hidden{% endif %}>
+        <div class="sec-head"><h2 id="dues-h" class="h2">Dues</h2><a class="link" href="{% url 'billing:list' %}?view=dues">Open Money</a></div>
+        <div class="stats">
+            <div class="stat"><span class="stat-label">Owed today</span><span class="stat-value">{{ dues.total|inr }}</span></div>
+            <div class="stat"><span class="stat-label">Collection rate</span><span class="stat-value">{{ dues.collection_rate|pct }}</span>{% include "includes/change.html" with c=changes.collection_rate %}</div>
+            <div class="stat"><span class="stat-label">Average days to get paid</span><span class="stat-value">{{ dues.average_days_to_pay|num }}</span><span class="help">{{ dues.paid_count }} bill{{ dues.paid_count|pluralize }} cleared</span></div>
+            <div class="stat"><span class="stat-label">Disputed and unpaid</span><span class="stat-value{% if dues.disputed %} danger-text{% endif %}">{{ dues.disputed|inr }}</span><span class="help">{{ dues.disputed_count }} bill{{ dues.disputed_count|pluralize }}</span></div>
+        </div>
+        <div class="sec-head"><h3 class="h2">How old the money owed is</h3><span class="help">Days since the bill was issued</span></div>
+        <ul class="rows">
+            {% for bucket in dues.buckets %}
+                <li class="row">
+                    <span class="row-main">{{ bucket.label }}</span>
+                    <div class="meter-row">
+                        <span class="meter{% if forloop.last and bucket.amount %} over{% endif %}" role="img" aria-label="{{ bucket.label }} {{ bucket.share|pct }} of the total"><span style="--used: {{ bucket.share|default_if_none:0|stringformat:'s' }}%"></span></span>
+                        <span>{{ bucket.share|pct }}</span>
+                    </div>
+                    <span class="num">{{ bucket.amount|inr }}</span>
+                </li>
+            {% endfor %}
+        </ul>
+        <p class="help">Collection rate is what came in during {{ period_label|lower }} over what was owed at its start plus what it billed ({{ dues.opening|inr }} owed at the start).</p>
+    </section>
+
+    <section aria-labelledby="demand-h"{% if tab != "demand" %} hidden{% endif %}>
+        <div class="sec-head"><h2 id="demand-h" class="h2">Demand</h2><a class="link" href="{% url 'bookings:list' %}">Open bookings</a></div>
+        <div class="stats">
+            <div class="stat"><span class="stat-label">Bookings taken</span><span class="stat-value">{{ demand.created }}</span></div>
+            <div class="stat"><span class="stat-label">Cancelled</span><span class="stat-value">{{ demand.cancelled }}</span><span class="help">{{ demand.cancellation_rate|pct }} of bookings taken</span>{% include "includes/change.html" with c=changes.cancellation_rate %}</div>
+            <div class="stat"><span class="stat-label">Average wait for a machine</span><span class="stat-value">{% if demand.average_wait is None %}—{% else %}{{ demand.average_wait|num }} days{% endif %}</span>{% include "includes/change.html" with c=changes.average_wait %}</div>
+            <div class="stat"><span class="stat-label">Median wait</span><span class="stat-value">{% if demand.median_wait is None %}—{% else %}{{ demand.median_wait|num }} days{% endif %}</span><span class="help">{{ demand.waited }} booking{{ demand.waited|pluralize }} assigned</span></div>
+            <div class="stat"><span class="stat-label">Waiting right now</span><span class="stat-value">{{ demand.queue }}</span><span class="help">Open, no machine yet</span></div>
+            <div class="stat"><span class="stat-label">Repeat farmers</span><span class="stat-value">{{ demand.repeat_share|pct }}</span><span class="help">{{ demand.returning_farmers }} of {{ demand.farmers }} had booked before</span></div>
+        </div>
+        <div class="sec-head"><h3 class="h2">Top villages by bookings</h3></div>
+        <ul class="rows">
+            {% for village, total in demand.top_villages %}
+                <li class="row"><span class="row-main">{{ village }}</span><span class="num">{{ total }}</span></li>
+            {% empty %}
+                <li class="row muted">No bookings were taken in this period.</li>
+            {% endfor %}
+        </ul>
+        <div class="sec-head"><h3 class="h2">Reach</h3></div>
+        <div class="stats">
+            <div class="stat"><span class="stat-label">Acres covered</span><span class="stat-value">{{ reach.acres|num }}</span>{% include "includes/change.html" with c=changes.acres %}</div>
+            <div class="stat"><span class="stat-label">Farmers served</span><span class="stat-value">{{ reach.farmers }}</span>{% include "includes/change.html" with c=changes.farmers %}</div>
+            <div class="stat"><span class="stat-label">Villages served</span><span class="stat-value">{{ reach.villages }}</span></div>
         </div>
     </section>
 

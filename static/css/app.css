@@ -573,3 +573,8 @@ dialog.dialog::backdrop { background: rgb(0 0 0 / 45%); }
     /* Toasts fade out before ksDismiss() removes them */
     .toast--leaving { opacity: 0; transform: translateY(4px); transition: opacity .18s ease-out, transform .18s ease-out; }
 }
+
+/* 22. Business analytics: change-against-last-period lines and the dues ageing bars */
+.ok-text { color: var(--ok); }
+.stat .help { white-space: nowrap; }
+.rows > li > .meter-row { flex: 1; justify-content: flex-end; }
