@@ -169,3 +169,20 @@ def test_telegram_confirm_records_telegram_as_the_source(completed_job):
     completed_job.refresh_from_db()
     assert completed_job.farmer_confirmation == Job.FarmerConfirmation.CONFIRMED
     assert completed_job.confirmed_via == Job.ConfirmedVia.TELEGRAM
+
+
+def test_bill_pdf_shows_the_phone_confirmation_with_signature(op_client, completed_job, settings, tmp_path):
+    pytest.importorskip("weasyprint")
+    from billing.pdf import bill_pdf
+    from billing.models import Bill as BillModel
+
+    settings.MEDIA_ROOT = tmp_path
+    op_client.post(url(completed_job), {"decision": "confirm", "signature": signature()})
+    completed_job.refresh_from_db()
+    bill = get_bill_for_job(completed_job)
+    from io import BytesIO
+
+    PdfReader = pytest.importorskip("pypdf").PdfReader
+    pdf = bill_pdf(BillModel.objects.get(pk=bill.pk))
+    assert pdf.startswith(b"%PDF")
+    assert "Confirmed by farmer on" in PdfReader(BytesIO(pdf)).pages[0].extract_text()
