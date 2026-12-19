@@ -17,7 +17,7 @@ from notifications.models import NotificationLog
 from operations.models import Breakdown, DieselFill, Job, ServiceLog, SparePart, Tool, ToolCheckout
 
 
-DEFAULT_DEMO_PASSWORD = "khetsaathi-demo"
+DEFAULT_DEMO_PASSWORD = "demo1234"
 LEGACY_DEMO_FARMER_PHONE = "9008100000"
 FARMERS = (
     "Savitri Bai Patidar", "Ramesh Patel", "Mahendra Singh Chouhan", "Meera Parmar",
