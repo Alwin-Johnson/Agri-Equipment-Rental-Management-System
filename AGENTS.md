@@ -68,7 +68,10 @@ Travel is the straight-line distance between two villages at 25 km/h, rounded up
 
 ### Double-booking is prevented in the database
 
-`Assignment` has two `ExclusionConstraint`s, `no_machine_double_booking` and `no_operator_double_booking`. Each uses `=` on machine or operator and `&&` on `slot`, with `condition is_active=True`. They need the `btree_gist` extension, which `bookings/migrations/0001_initial.py` creates with `BtreeGistExtension()`.
+`Assignment` has two `ExclusionConstraint`s, `no_machine_double_booking` and `no_operator_double_booking`, both with `condition is_active=True`. They need the `btree_gist` extension, which `bookings/migrations/0001_initial.py` creates with `BtreeGistExtension()`.
+
+- Machines are checked on occupancy: `=` on machine and `&&` on `ks_machine_occupancy(slot, travel_minutes)`, the `slot` extended back by `travel_minutes` (the same rule as `occupancy()` in `bookings/travel.py`). The immutable SQL function is created in `bookings/migrations/0005_machine_occupancy_constraint.py` and keeps the slot's own bounds.
+- Operators are checked on `slot` only: they are not busy while the machine travels.
 
 Re-planning means setting the old assignment's `is_active=False` and creating a new one. Never delete an assignment. Code that creates assignments should catch `IntegrityError`.
 
