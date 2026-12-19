@@ -1,0 +1,22 @@
+{% load ks %}
+<section id="results" class="panel" aria-label="Farmer results" aria-live="polite">
+    {% if page.object_list %}
+        <table class="data-table">
+            <caption>Farmer directory</caption>
+            <thead><tr><th scope="col">Farmer</th><th scope="col">Phone</th><th scope="col">Village</th><th scope="col">Telegram linked</th><th scope="col" class="data-table__number">Money owed</th></tr></thead>
+            <tbody>
+                {% for farmer in page %}
+                    <tr>
+                        <td data-label="Farmer"><a href="{% url 'core:farmer-detail' farmer.pk %}">{{ farmer }}</a>
+                            {% if farmer.is_sarpanch %}<span class="pill pill--ready">Sarpanch</span>{% endif %}</td>
+                        <td data-label="Phone" class="num"><a href="tel:{{ farmer.phone }}">{{ farmer.phone }}</a></td>
+                        <td data-label="Village">{{ farmer.village.name }}</td>
+                        <td data-label="Telegram linked">{{ farmer.telegram_chat_id|yesno:"Yes,No" }}</td>
+                        <td data-label="Money owed" class="data-table__number">{{ farmer.owed|inr }}</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% include "includes/pagination.html" %}
+    {% else %}{% include "includes/empty_results.html" %}{% endif %}
+</section>

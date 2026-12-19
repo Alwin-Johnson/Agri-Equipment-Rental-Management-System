@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% load ks %}
+{% block title %}{{ farmer }} · KhetSaathi{% endblock %}
+{% block mobile_booking_class %} topbar__booking--duplicate{% endblock %}
+{% block content %}
+<div class="page-stack">
+    {% url 'bookings:new' as new_url %}
+    <header class="page-header">
+        <div><h1>{{ farmer }}</h1><p>Review contact details, rental work and bills.</p></div>
+        <a class="btn btn--primary" href="{{ new_url }}?farmer={{ farmer.pk }}">New booking for this farmer</a>
+    </header>
+    <section class="panel">
+        <h2 class="panel__title">Farmer details</h2>
+        <dl class="detail-grid">
+            <div><dt>Phone</dt><dd><a href="tel:{{ farmer.phone }}">{{ farmer.phone }}</a></dd></div>
+            <div><dt>Village</dt><dd>{{ farmer.village }}</dd></div>
+            <div><dt>Preferred language</dt><dd>{{ farmer.get_preferred_language_display }}</dd></div>
+            <div><dt>Telegram linked</dt><dd>{{ farmer.telegram_chat_id|yesno:"Yes,No" }}</dd></div>
+            {% if farmer.is_sarpanch %}<div><dt>Village role</dt><dd><span class="pill pill--ready">Sarpanch</span></dd></div>{% endif %}
+            <div><dt>Total owed</dt><dd class="num"><strong>{{ owed|inr }}</strong></dd></div>
+        </dl>
+        <a class="btn btn--action" href="{% url 'core:farmer-edit' farmer.pk %}">Edit</a>
+    </section>
+    <section class="panel">
+        <h2 class="panel__title">Bookings</h2>
+        <ul class="related-list">
+            {% for booking in bookings %}
+                <li><a href="{% url 'bookings:detail' booking.pk %}">{{ booking.machine_type }} · {{ booking.preferred_from|date:"j M Y" }}</a> {% include "includes/booking_status.html" %}</li>
+            {% empty %}<li>No bookings for this farmer yet.</li>{% endfor %}
+        </ul>
+    </section>
+    <section class="panel">
+        <h2 class="panel__title">Bills</h2>
+        <ul class="related-list">
+            {% for bill in bills %}
+                <li><a href="{% url 'billing:detail' bill.pk %}">{{ bill.number }}</a> <span class="num">{{ bill.outstanding|inr }} balance</span> {% include "includes/bill_status.html" %}</li>
+            {% empty %}<li>No bills for this farmer yet.</li>{% endfor %}
+        </ul>
+    </section>
+    <section class="panel" id="tools">
+        <h2 class="panel__title">Tool checkouts</h2>
+        <ul class="related-list">
+            {% for checkout in checkouts %}
+                <li><strong>{{ checkout.tool }}</strong> <span>Due {{ checkout.due_back|date:"j M Y" }} · {% if checkout.returned_at %}Returned{% elif checkout.is_overdue %}<span class="pill pill--overdue">Late</span>{% else %}Checked out{% endif %}</span></li>
+            {% empty %}<li>No tools checked out by this farmer yet.</li>{% endfor %}
+        </ul>
+    </section>
+</div>
+{% endblock %}

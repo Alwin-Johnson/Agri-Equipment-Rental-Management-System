@@ -1,0 +1,14 @@
+{% load l10n %}
+<div class="machine-row__service num">
+    <span>
+        {% if row.remaining < 0 %}Service overdue by {{ row.hours|floatformat:"-2" }} h
+        {% elif row.remaining == 0 %}Service due now
+        {% else %}Service in {{ row.remaining|floatformat:"-2" }} h{% endif %}
+    </span>
+    <div class="meter{% if row.remaining <= 0 %} meter--over{% elif row.remaining <= 20 %} meter--soon{% endif %}"
+         style="--used: {{ row.used_pct|unlocalize }}%" role="progressbar"
+         aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ row.used_pct|unlocalize }}"
+         aria-label="Service interval used for {{ row.machine }}">
+        <div class="meter__fill"></div>
+    </div>
+</div>
