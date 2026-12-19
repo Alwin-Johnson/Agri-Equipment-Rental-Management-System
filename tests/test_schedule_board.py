@@ -169,7 +169,7 @@ def test_hindi_contact_messages(calendar):
     assert parse_qs(link.query)["text"] == [confirmed]
 
 
-def test_reminder_and_upi(office, demo, settings, django_user_model):
+def test_reminder_and_upi(office, demo, settings, django_user_model, django_capture_on_commit_callbacks):
     bill = Bill.objects.get(farmer__name="Ramesh Patel")
     url = reverse("billing:detail", args=[bill.pk])
     reminder = reverse("billing:remind", args=[bill.pk])
@@ -182,7 +182,14 @@ def test_reminder_and_upi(office, demo, settings, django_user_model):
     listed = office.get(reverse("billing:list"))
     assert reminder.encode() in listed.content
     assert b"Add your UPI ID" not in office.get(url).content
-    redirect = office.post(reminder)
+    settings.NOTIFY_CHANNEL = "telegram"
+    bill.farmer.telegram_chat_id = None
+    bill.farmer.save(update_fields=["telegram_chat_id"])
+    with django_capture_on_commit_callbacks(execute=True):
+        assert office.post(reminder).url == url
+    assert b"Send on WhatsApp instead" in office.get(url).content
+    fallback = reverse("billing:remind-whatsapp", args=[bill.pk])
+    redirect = office.post(fallback)
     assert redirect.status_code == 302 and redirect.url.startswith("https://wa.me/")
     log = NotificationLog.objects.get(template_key="bill_reminder")
     assert log.farmer == bill.farmer and log.status == log.Status.SENT and log.channel == log.Channel.WHATSAPP
@@ -190,11 +197,11 @@ def test_reminder_and_upi(office, demo, settings, django_user_model):
     assert parse_qs(urlsplit(redirect.url).query)["text"] == [log.text]
     assert log.text == bill_reminder(bill, bill.balance, "")
     assert "UPI" not in log.text
-    assert b"Reminder opened in WhatsApp" in office.get(url).content
+    assert b"Last reminder: opened in WhatsApp" in office.get(url).content
     another_bill = Bill.objects.filter(status=Bill.Status.ISSUED).exclude(pk=bill.pk).first()
     another_bill.farmer = bill.farmer
     another_bill.save(update_fields=["farmer"])
-    assert b"Reminder opened in WhatsApp" not in office.get(reverse("billing:detail", args=[another_bill.pk])).content
+    assert b"Last reminder: opened in WhatsApp" not in office.get(reverse("billing:detail", args=[another_bill.pk])).content
     owner = django_user_model.objects.get(username="owner")
     office.force_login(owner)
     assert b"Add your UPI ID" in office.get(url).content
@@ -203,7 +210,7 @@ def test_reminder_and_upi(office, demo, settings, django_user_model):
         assert 'role="img" aria-label="UPI QR' in content and "<svg" in content
         assert "by UPI to demo@example" in content
         assert "Add your UPI ID" not in content
-        url = office.post(reminder).url
+        url = office.post(fallback).url
         assert "UPI से भुगतान करें: demo@example।" in parse_qs(urlsplit(url).query)["text"][0]
 
 
