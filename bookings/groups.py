@@ -106,7 +106,13 @@ def working_slot(candidate, duration):
     return start, start + duration
 
 
-def clash_message(booking, machine, operator, start, end):
+def clash_message(booking, machine, operator, start, end, travel=0):
+    busy = machine_busy_clash(machine, start, end, travel)
+    if busy is not None and busy.kind != "slot":
+        return (
+            f"Booking {booking.pk} for {booking.farmer} can't be scheduled: "
+            f"{describe_machine_clash(machine, busy, start, travel)} Nothing was scheduled."
+        )
     resource, clash = machine, Assignment.objects.filter(is_active=True, machine=machine, slot__overlap=DateTimeTZRange(start, end)).select_related("booking__farmer").first()
     if clash is None:
         resource = operator
@@ -190,7 +196,7 @@ def assign_group(group, *, machine, operator, start, travel_minutes=None, hours_
                     "no_machine_double_booking", "no_operator_double_booking",
                 ):
                     raise
-                raise ValidationError(clash_message(booking, machine, operator, cursor, end)) from error
+                raise ValidationError(clash_message(booking, machine, operator, cursor, end, travel)) from error
             transition(booking, Booking.Status.SCHEDULED)
             notifications.append(partial(
                 notify, farmer=booking.farmer, template_key=f"booking_confirmed:{assignment.pk}",

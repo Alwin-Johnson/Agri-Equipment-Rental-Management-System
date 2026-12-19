@@ -233,6 +233,15 @@ def handle_assignment_integrity_error(form, error):
             return
         raise error
     resource = form.cleaned_data[field]
+    if field == "machine":
+        # The database also counts travel time, which a plain slot overlap lookup misses.
+        busy = machine_busy_clash(
+            resource, form.cleaned_data["start"], form.cleaned_data["end"], form.cleaned_data["travel_minutes"],
+            exclude_booking=form.instance.booking,
+        )
+        if busy is not None:
+            add_clash_error(form, field, busy.assignment, busy.kind)
+            return field
     clash = Assignment.objects.filter(
         is_active=True, slot__overlap=form.instance.slot, **{field: resource},
     ).first()
