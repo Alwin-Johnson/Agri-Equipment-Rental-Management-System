@@ -98,7 +98,7 @@ def record_loan_payment(request, pk):
         payment = form.save(commit=False)
         payment.loan = loan
         payment.save()
-        messages.success(request, f"Recorded {inr(payment.amount)} for the {loan.lender} loan on {payment.paid_on:%-d %b %Y}.")
+        messages.success(request, f"Recorded {inr(payment.amount)} for the {loan.lender} loan on {payment.paid_on.day} {payment.paid_on:%b %Y}.")
     else:
         detail = " ".join(error for errors in form.errors.values() for error in errors)
         messages.error(request, f"The payment was not saved. {detail}")
