@@ -301,3 +301,12 @@ def test_empty_business_page_shows_dashes(client, django_user_model, db):
     for tab in ("overview", "machines", "dues", "demand"):
         assert client.get(f"/business/?period=today&tab={tab}").status_code == 200
     assert "—" in client.get("/business/?tab=overview").content.decode()
+
+
+def test_hours_between_breakdowns_is_a_dash_when_no_hours_were_worked(db):
+    machine = Machine.objects.create(
+        name="Broken one", machine_type=MachineType.objects.create(name="Tractor", code="t", billing_unit="HOUR", rate=700),
+    )
+    Breakdown.objects.create(machine=machine, reported_at=at(7, 9), description="Stopped")
+    (row,) = business_analytics(TODAY, "week")["machine_rows"]
+    assert (row["breakdowns"], row["hours"], row["hours_between_breakdowns"]) == (1, D("0"), None)

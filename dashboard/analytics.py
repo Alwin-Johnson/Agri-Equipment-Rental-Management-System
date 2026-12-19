@@ -135,7 +135,7 @@ def machine_rows(window, lines, booked, machines):
             "litres_per_hour": ratio(litres.get(pk, ZERO), hours[pk]),
             "litres_per_acre": ratio(litres.get(pk, ZERO), acres[pk]),
             "breakdowns": count,
-            "hours_between_breakdowns": ratio(hours[pk], count),
+            "hours_between_breakdowns": ratio(hours[pk], count) if hours[pk] else None,
         })
     return sorted(rows, key=lambda row: (-row["profit"], row["machine"].name, row["machine"].pk))
 
