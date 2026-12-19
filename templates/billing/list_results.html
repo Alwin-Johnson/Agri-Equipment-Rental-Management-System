@@ -1,4 +1,4 @@
-{% load ks contact %}
+{% load ks %}
 <section id="results" class="panel" aria-label="Bill results" aria-live="polite">
     {% if page.object_list %}
         <table class="data-table data-table--compact">
@@ -25,7 +25,7 @@
                             {% else %}
                                 {% include "includes/bill_status.html" %}
                             {% endif %}
-                            {% if bill.can_collect and bill.farmer.phone|valid_contact_phone %}
+                            {% if bill.can_collect %}
                                 <form method="post" action="{% url 'billing:remind' bill.pk %}">
                                     {% csrf_token %}
                                     <button class="btn btn--action" type="submit" aria-label="Remind {{ bill.farmer }} about bill {{ bill.number }}">Remind</button>

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load ks %}
+{% load ks contact %}
 {% block title %}{{ bill }} | KhetSaathi{% endblock %}
 {% block content %}
 <div class="page-stack">
@@ -29,25 +29,31 @@
             <div><dt>Balance</dt><dd><strong>{{ bill.outstanding|inr }}</strong></dd></div>
         </dl>
     </section>
-    {% if can_collect %}
-        <section class="panel panel--flat bill-contact" aria-label="UPI and reminders">
-            {% if qr_svg %}
-                <div class="bill-contact__upi">
-                    <h2>Pay {{ bill.outstanding|inr }} by UPI to {{ upi_vpa }}</h2>
-                    <div role="img" aria-label="UPI QR for {{ bill.outstanding|inr }}, bill {{ bill.number }}">{{ qr_svg }}</div>
-                </div>
-            {% elif office_role == "Owner" %}
-                <p>Add your UPI ID (UPI_VPA) in settings to show a pay QR on bills.</p>
-            {% endif %}
-            {% if can_remind %}
+    <section class="panel panel--flat bill-contact" aria-label="UPI and reminders">
+        {% if qr_svg %}
+            <div class="bill-contact__upi">
+                <h2>Pay {{ bill.outstanding|inr }} by UPI to {{ upi_vpa }}</h2>
+                <div role="img" aria-label="UPI QR for {{ bill.outstanding|inr }}, bill {{ bill.number }}">{{ qr_svg }}</div>
+            </div>
+        {% elif can_collect and office_role == "Owner" %}
+            <p>Add your UPI ID (UPI_VPA) in settings to show a pay QR on bills.</p>
+        {% endif %}
+        {% if can_collect %}
+            <div class="reminder-actions">
                 <form method="post" action="{% url 'billing:remind' bill.pk %}">
                     {% csrf_token %}
-                    <button class="btn btn--action" type="submit">Send reminder on WhatsApp</button>
+                    <button class="btn btn--secondary" type="submit">Send reminder</button>
                 </form>
-            {% endif %}
-            {% if reminder_at %}<p>Reminder opened in WhatsApp {{ reminder_at|timesince }} ago</p>{% endif %}
-        </section>
-    {% endif %}
+                {% if can_use_fallback %}
+                    <form method="post" action="{% url 'billing:remind-whatsapp' bill.pk %}">
+                        {% csrf_token %}
+                        <button class="btn btn--secondary" type="submit">Send on WhatsApp instead</button>
+                    </form>
+                {% endif %}
+            </div>
+        {% endif %}
+        <p class="reminder-meta">{% if last_reminder %}Last reminder: {{ last_reminder_label }} {{ last_reminder.contacted_at|reminder_time }}{% else %}No reminder sent yet{% endif %}</p>
+    </section>
     <section class="panel panel--flat">
         <table class="data-table">
             <caption>Bill lines</caption>

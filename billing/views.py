@@ -2,6 +2,7 @@ from django.conf import settings
 from django.contrib import messages
 from django.db import transaction
 from django.db.models import Q
+from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods, require_POST, require_safe
@@ -11,6 +12,9 @@ from core.roles import staff_required
 from dashboard.templatetags.ks import inr
 from notifications.messages import bill_reminder, normalize_phone, whatsapp_url
 from notifications.models import NotificationLog
+from notifications.presentation import is_whatsapp_handoff
+from notifications.reminders import due_reminder_count, run_due_reminders
+from notifications.service import bill_handoff, notify
 from .forms import BillFilters, PaymentForm
 from .models import Bill
 from .queries import UNPAID, collection_summary, with_balances
@@ -42,8 +46,12 @@ def bills(request):
     can_collect = Q(status__in=UNPAID, outstanding__gt=0)
     queryset = queryset.annotate(can_collect=can_collect, overdue=can_collect & Q(due_date__lt=today))
     empty_message = "No bills match these filters." if Bill.objects.exists() else "Bills appear here once jobs are billed."
-    return list_page(request, "billing/list", queryset, filters, heading="Money",
-                     money=collection_summary(unpaid, today), empty_message=empty_message)
+    partial = request.headers.get("HX-Request") == "true" and not request.headers.get("HX-History-Restore-Request")
+    return list_page(
+        request, "billing/list", queryset, filters, heading="Money",
+        money=collection_summary(unpaid, today), empty_message=empty_message,
+        due_count=None if partial else due_reminder_count(),
+    )
 
 
 @staff_required
@@ -70,22 +78,50 @@ def bill_detail(request, pk):
     can_collect = bill.status in UNPAID and bill.outstanding > 0
     if form is None and can_collect:
         form = PaymentForm(balance=bill.outstanding, initial={"amount": bill.outstanding, "paid_at": timezone.localtime()})
-    reminder_at = None
-    if can_collect:
-        # The existing log has no bill FK. The exact bill number and delimiter
-        # identify this bill even across payments and multiple bills per farmer.
-        reminder_at = NotificationLog.objects.filter(
-            farmer=bill.farmer, channel=NotificationLog.Channel.WHATSAPP, template_key="bill_reminder",
-            status=NotificationLog.Status.SENT, text__contains=f"बिल {bill.number} के ₹", sent_at__isnull=False,
-        ).order_by("-sent_at").values_list("sent_at", flat=True).first()
+    reminders = NotificationLog.objects.filter(farmer_id=bill.farmer_id).filter(
+        Q(template_key=f"bill_reminder:{bill.pk}") | bill_handoff(bill)
+    )
+    latest_attempt = reminders.first()
+    last_reminder = (
+        reminders.filter(status=NotificationLog.Status.SENT)
+        .annotate(contacted_at=Coalesce("sent_at", "created_at"))
+        .order_by("-contacted_at", "-pk")
+        .first()
+    )
+    last_reminder_label = ""
+    if last_reminder:
+        if is_whatsapp_handoff(last_reminder):
+            last_reminder_label = "opened in WhatsApp"
+        elif latest_attempt.status in (NotificationLog.Status.NO_CHANNEL, NotificationLog.Status.FAILED):
+            last_reminder_label = f"previously sent via {last_reminder.get_channel_display()}"
+        else:
+            last_reminder_label = f"sent on {last_reminder.get_channel_display()}"
     return render(request, "billing/detail.html", {
         "bill": bill, "form": form, "lines": bill.lines.select_related("job__assignment"),
         "payments": bill.payments.all(), "can_collect": can_collect,
-        "can_remind": can_collect and normalize_phone(bill.farmer.phone),
-        "reminder_at": reminder_at, "upi_vpa": settings.UPI_VPA,
+        "can_use_fallback": (
+            can_collect and latest_attempt and latest_attempt.status in (NotificationLog.Status.NO_CHANNEL, NotificationLog.Status.FAILED)
+            and normalize_phone(bill.farmer.phone)
+        ),
+        "last_reminder": last_reminder, "last_reminder_label": last_reminder_label, "upi_vpa": settings.UPI_VPA,
         "qr_svg": payment_qr(bill) if can_collect and settings.UPI_VPA else "",
         "overdue": can_collect and bill.due_date < timezone.localdate(),
     })
+
+
+def send_bill_reminder(request, bill, text):
+    log = notify(farmer=bill.farmer, template_key=f"bill_reminder:{bill.pk}", text=text)
+    channel = log.get_channel_display()
+    if log.status == NotificationLog.Status.SENT:
+        messages.success(request, f"Reminder sent on {channel} to {bill.farmer}.")
+    elif log.error == "Farmer has not linked Telegram":
+        messages.warning(request, f"{bill.farmer} hasn't linked Telegram.")
+    elif log.error == "Farmer has no valid Indian mobile number":
+        messages.warning(request, f"{bill.farmer} doesn't have a valid Indian mobile number.")
+    elif log.status == NotificationLog.Status.NO_CHANNEL:
+        messages.warning(request, f"{channel} is unavailable. {log.error}.")
+    else:
+        messages.warning(request, f"Couldn't send the reminder on {channel} to {bill.farmer}.")
 
 
 @staff_required
@@ -97,12 +133,32 @@ def remind(request, pk):
         if bill.status not in UNPAID or balance <= 0:
             return redirect("billing:detail", pk=pk)
         text = bill_reminder(bill, balance, settings.UPI_VPA)
+        transaction.on_commit(lambda: send_bill_reminder(request, bill, text))
+    return redirect("billing:detail", pk=pk)
+
+
+@staff_required
+@require_POST
+def remind_whatsapp(request, pk):
+    with transaction.atomic():
+        bill = get_object_or_404(Bill.objects.select_for_update(), pk=pk)
+        balance = bill.balance
+        if bill.status not in UNPAID or balance <= 0:
+            return redirect("billing:detail", pk=pk)
+        text = bill_reminder(bill, balance, settings.UPI_VPA)
         url = whatsapp_url(bill.farmer.phone, text)
         if not url:
-            messages.error(request, "Add a valid Indian mobile number before opening WhatsApp.")
+            messages.warning(request, "Add a valid Indian mobile number before opening WhatsApp.")
             return redirect("billing:detail", pk=pk)
         NotificationLog.objects.create(
             farmer=bill.farmer, channel=NotificationLog.Channel.WHATSAPP,
             template_key="bill_reminder", text=text, status=NotificationLog.Status.SENT, sent_at=timezone.now(),
         )
     return redirect(url)
+
+
+@staff_required
+@require_POST
+def remind_due(request):
+    transaction.on_commit(lambda: messages.info(request, run_due_reminders()))
+    return redirect("billing:list")

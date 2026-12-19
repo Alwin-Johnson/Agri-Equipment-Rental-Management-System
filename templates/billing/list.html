@@ -3,6 +3,10 @@
 {% block overview %}
     <section class="panel">
         <p class="money-summary num"><strong>{{ money.total|inr }}</strong> to collect from {{ money.farmer_count }} farmer{{ money.farmer_count|pluralize }}. <strong{% if money.overdue %} class="money-summary__overdue"{% endif %}>{{ money.overdue|inr }}</strong> of it is overdue.</p>
+        <form class="panel__actions" method="post" action="{% url 'billing:remind-due' %}">
+            {% csrf_token %}
+            <button class="btn btn--secondary" type="submit"{% if not due_count %} disabled{% endif %}>Send due reminders now ({{ due_count }})</button>
+        </form>
     </section>
 {% endblock %}
 {% block results %}{% include "billing/list_results.html" %}{% endblock %}
