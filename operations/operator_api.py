@@ -21,7 +21,7 @@ from bookings.models import Assignment, Booking
 from core.models import Farmer, Machine, Operator
 from core.phones import matching_mobile_numbers, normalize_indian_phone
 from notifications.reminders import send_overdue_tool_reminder
-from .models import Job, Tool, ToolCheckout
+from .models import Breakdown, DieselFill, Job, Tool, ToolCheckout
 from .services import complete_job, notify_completed_job, record_diesel_fill, report_breakdown, set_job_location, start_job
 from .tool_services import active_checkouts, available_tools, checkout_tool, overdue_checkouts, return_preview, return_tool
 
@@ -124,6 +124,16 @@ def own_job(operator, pk):
     ).first()
 
 
+def own_job_for_assignment(operator, assignment):
+    return Job.objects.filter(assignment=assignment).select_related(
+        "assignment__booking__farmer", "assignment__booking__village", "assignment__machine"
+    ).first() if assignment.operator_id == operator.pk else None
+
+
+def completion_data(job, bill, **extra):
+    return {"job_id": job.pk, "status": "COMPLETED", "bill": {"number": bill.number, "total": str(bill.total)}, **extra}
+
+
 def job_data(assignment):
     booking = assignment.booking
     job = getattr(assignment, "job", None)
@@ -215,10 +225,21 @@ def start(request, pk):
         return error("Provide both latitude and longitude.", 400)
     if not confirmed(data):
         return JsonResponse({"preview": {"assignment_id": pk, "reading": str(reading), "has_photo": bool(upload), "latitude": lat, "longitude": lng}})
-    with transaction.atomic():
-        job = start_job(assignment, reading, photo=upload)
-        if lat is not None:
-            set_job_location(job, lat, lng)
+    # A queued start can reach the server twice (a reply lost on a bad connection): answer with the job
+    # that already exists instead of failing or writing a second reading.
+    replay = own_job_for_assignment(request.operator, assignment)
+    if replay is not None:
+        return JsonResponse({"job": job_data(replay.assignment), "replayed": True})
+    try:
+        with transaction.atomic():
+            job = start_job(assignment, reading, photo=upload)
+            if lat is not None:
+                set_job_location(job, lat, lng)
+    except ValidationError:
+        replay = own_job_for_assignment(request.operator, assignment)
+        if replay is None:
+            raise
+        return JsonResponse({"job": job_data(replay.assignment), "replayed": True})
     return JsonResponse({"job": job_data(own_job(request.operator, job.pk).assignment)}, status=201)
 
 
@@ -234,15 +255,38 @@ def complete(request, pk):
     end_photo = photo(request, "end_photo")
     field_photo = photo(request, "field_photo")
     stoppage = int(data.get("stoppage_minutes") or 0)
+    lat, lng = data.get("latitude"), data.get("longitude")
+    if (lat in (None, "")) != (lng in (None, "")):
+        return error("Provide both latitude and longitude.", 400)
     if not confirmed(data):
         return JsonResponse({"preview": {"job_id": pk, "end_reading": str(reading), "acres": str(acres), "stoppage_minutes": stoppage, "has_end_photo": bool(end_photo), "has_field_photo": bool(field_photo)}})
-    with transaction.atomic():
-        completed = complete_job(job, reading, acres, photo=end_photo, field_photo=field_photo, stoppage_minutes=stoppage)
-        bill = get_bill_for_job(completed)
+    # A replayed complete (queued offline, reply lost) answers with the bill already issued.
+    bill = completed_bill(job)
+    if bill is not None:
+        return JsonResponse(completion_data(job, bill, replayed=True))
+    try:
+        with transaction.atomic():
+            if lat not in (None, "") and job.lat is None:
+                # The start position wins; this only fills a job that was started without a fix.
+                set_job_location(job, lat, lng)
+            completed = complete_job(job, reading, acres, photo=end_photo, field_photo=field_photo, stoppage_minutes=stoppage)
+            bill = get_bill_for_job(completed)
+            if bill is None:
+                raise ValidationError("The completed job has no bill.")
+            transaction.on_commit(lambda: notify_completed_job(completed, bill))
+    except ValidationError:
+        job = own_job(request.operator, pk)
+        bill = completed_bill(job) if job is not None else None
         if bill is None:
-            raise ValidationError("The completed job has no bill.")
-        transaction.on_commit(lambda: notify_completed_job(completed, bill))
-    return JsonResponse({"job_id": completed.pk, "status": "COMPLETED", "bill": {"number": bill.number, "total": str(bill.total)}, "notification": "attempted_after_commit"})
+            raise
+        return JsonResponse(completion_data(job, bill, replayed=True))
+    return JsonResponse(completion_data(completed, bill, notification="attempted_after_commit"))
+
+
+def completed_bill(job):
+    if job is None or job.ended_at is None:
+        return None
+    return get_bill_for_job(job)
 
 
 @operator_required
@@ -288,10 +332,19 @@ def diesel(request):
     if job_id and (job is None or job.assignment.machine_id != machine_id):
         return error("Job not found for this machine.", 404)
     when = datetime.fromisoformat(data["filled_at"]) if data.get("filled_at") else timezone.now()
-    fill = record_diesel_fill(machine=machine, job=job, operator=request.operator,
-                              litres=required(data, "litres"), cost=required(data, "cost"), filled_at=when)
-    return JsonResponse({"id": fill.pk, "machine_id": fill.machine_id, "job_id": fill.job_id,
-                         "litres": str(fill.litres), "cost": str(fill.cost), "filled_at": fill.filled_at.isoformat()}, status=201)
+    litres, cost = required(data, "litres"), required(data, "cost")
+    if data.get("filled_at"):
+        # A queued fill carries its own timestamp, so the same fill sent twice is recognised and not recorded twice.
+        same = DieselFill.objects.filter(machine=machine, job=job, filled_at=when, litres=Decimal(str(litres)), cost=Decimal(str(cost))).first()
+        if same is not None:
+            return JsonResponse(diesel_data(same, replayed=True))
+    fill = record_diesel_fill(machine=machine, job=job, operator=request.operator, litres=litres, cost=cost, filled_at=when)
+    return JsonResponse(diesel_data(fill), status=201)
+
+
+def diesel_data(fill, **extra):
+    return {"id": fill.pk, "machine_id": fill.machine_id, "job_id": fill.job_id,
+            "litres": str(fill.litres), "cost": str(fill.cost), "filled_at": fill.filled_at.isoformat(), **extra}
 
 
 @operator_required
@@ -305,6 +358,10 @@ def breakdown(request):
     fault = str(required(data, "description")).strip()
     if len(fault) > 500:
         return error("Description is too long.", 400)
+    # The same report sent twice (queued offline) is answered with the open breakdown, not an error.
+    open_report = Breakdown.objects.filter(machine=machine, resolved_at__isnull=True, reported_by=request.operator, description=fault).first()
+    if open_report is not None:
+        return JsonResponse({"id": open_report.pk, "machine_id": machine.pk, "status": "BROKEN", "replayed": True})
     item = report_breakdown(machine, fault, reported_by=request.operator)
     return JsonResponse({"id": item.pk, "machine_id": machine.pk, "status": "BROKEN"}, status=201)
 
