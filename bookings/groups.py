@@ -15,6 +15,7 @@ from notifications.messages import booking_message
 from notifications.service import notify
 from .estimates import estimate_price
 from .models import Assignment, Booking
+from .rain import apply_override, group_waiting_message, rain_waiting
 from .scheduling import CLOSE_HOUR, OPEN_HOUR, day_label, day_window, time_label
 from .status import transition
 
@@ -117,12 +118,15 @@ def clash_message(booking, machine, operator, start, end):
     )
 
 
-def assign_group(group, *, machine, operator, start, travel_minutes=0, hours_per_acre=None):
+def assign_group(group, *, machine, operator, start, travel_minutes=0, hours_per_acre=None, rain_override_by=None):
     """Schedule every open member booking back to back on one machine and operator.
 
     Slots stay inside working hours (OPEN_HOUR to CLOSE_HOUR, local time): a start before opening moves to
     opening time, and a slot that would run past closing moves to the next day's opening time. A booking
     longer than one working day raises ValidationError rather than being split.
+
+    Rain: bookings that need rain and are still short of 100 mm refuse the whole run. Passing ``rain_override_by``
+    (the username) schedules them anyway and notes the override on each booking.
 
     All or nothing: if any slot clashes, the whole call is rolled back and ValidationError is raised.
     """
@@ -137,6 +141,11 @@ def assign_group(group, *, machine, operator, start, travel_minutes=0, hours_per
         )
         if not open_bookings:
             raise ValidationError("There are no open bookings in this group to schedule.")
+        waiting = rain_waiting(open_bookings)
+        if waiting and rain_override_by is None:
+            raise ValidationError(group_waiting_message(waiting))
+        for booking, status in waiting:
+            apply_override(booking, rain_override_by, status)
         for booking in open_bookings:
             duration = slot_length(booking, hours_per_acre)
             if duration > WORKING_DAY:

@@ -4,13 +4,15 @@ from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.db.models import Q
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods, require_POST, require_safe
 
 from core.roles import is_owner, staff_required
 from .forms import AddMemberForm, AssignGroupForm, GroupForm
-from .groups import add_member_booking, assign_group, group_bookings, group_summary
+from .groups import OPEN_BOOKING_STATUSES, add_member_booking, assign_group, group_bookings, group_summary
 from .models import BookingGroup
+from .rain import rain_totals, rain_waiting
 from .scheduling import CLOSE_HOUR, OPEN_HOUR
 
 
@@ -59,13 +61,19 @@ def member_initial(group):
     }
 
 
+def open_rain_waiting(group):
+    return rain_waiting(list(group_bookings(group).filter(status__in=OPEN_BOOKING_STATUSES).filter(~Q(assignments__is_active=True))))
+
+
 def render_group_detail(request, group, member_form=None, assign_form=None):
     if member_form is None:
         member_form = AddMemberForm(initial=member_initial(group))
     if assign_form is None:
-        assign_form = AssignGroupForm(group=group)
+        assign_form = AssignGroupForm(group=group, rain_waiting=bool(open_rain_waiting(group)))
+    summary = group_summary(group)
     return render(request, "bookings/group_detail.html", {
-        "group": group, "summary": group_summary(group),
+        "group": group, "summary": summary,
+        "rain_by_village": rain_totals(list({booking.village_id for booking, _ in summary["members"]})),
         "member_form": member_form, "assign_form": assign_form,
         "open_hour": OPEN_HOUR, "close_hour": CLOSE_HOUR,
     })
@@ -102,13 +110,14 @@ def group_add_member(request, pk):
 @require_POST
 def group_assign(request, pk):
     group = get_object_or_404(BookingGroup, pk=pk)
-    form = AssignGroupForm(request.POST, group=group)
+    form = AssignGroupForm(request.POST, group=group, rain_waiting=bool(open_rain_waiting(group)))
     if form.is_valid():
         data = form.cleaned_data
         try:
             assignments = assign_group(
                 group, machine=data["machine"], operator=data["operator"],
                 start=data["start"], travel_minutes=data["travel_minutes"],
+                rain_override_by=request.user.get_username() if data.get("rain_override") else None,
             )
         except ValidationError as error:
             form.add_error(None, error)
