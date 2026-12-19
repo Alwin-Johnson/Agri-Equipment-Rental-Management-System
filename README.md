@@ -42,7 +42,10 @@ For daily runs at 08:00 IST, use an IST cron schedule and replace the path with 
 ```cron
 CRON_TZ=Asia/Kolkata
 0 8 * * * cd /path/to/KhetSaathi && uv run python manage.py send_due_reminders
+30 7 * * * cd /path/to/KhetSaathi && uv run python manage.py fetch_rainfall
 ```
+
+The Rainfall page (`/bookings/rain/`, staff only) lists each village's season rain and lets staff record a manual reading. Manual readings are never overwritten by `fetch_rainfall`.
 
 ## Book from Telegram
 
