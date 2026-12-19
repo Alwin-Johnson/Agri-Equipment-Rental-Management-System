@@ -5,11 +5,15 @@ from io import BytesIO
 import pytest
 from asgiref.sync import async_to_sync
 from django.contrib.auth.models import Group, User
+from django.core.exceptions import ImproperlyConfigured
+from django.template.loader import render_to_string
+from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
 
 from billing.models import Bill, BillLine, Payment
 from billing.pdf import bill_pdf
+from config.gstin import clean_gstin
 from core.models import Farmer, Village
 from tests.test_bot_e2e import FakeTelegramRequest, _drive_app, _inline_callbacks, _inline_labels, _UpdateFactory
 
@@ -48,6 +52,80 @@ def test_bill_pdf_text_has_number_and_total(bill):
     text = PdfReader(BytesIO(bill_pdf(bill))).pages[0].extract_text()
     assert bill.number in text
     assert "₹22,550" in text.replace(" ", "")
+
+
+GSTIN = "23ABCDE1234F1Z5"
+
+
+def _capture_html(bill, monkeypatch):
+    seen = {}
+    real = render_to_string
+
+    def spy(name, context=None, *args, **kwargs):
+        html = real(name, context, *args, **kwargs)
+        seen["html"] = html
+        seen["context"] = context
+        return html
+
+    monkeypatch.setattr("billing.pdf.render_to_string", spy)
+    assert bill_pdf(bill).startswith(b"%PDF")
+    return seen
+
+
+def test_with_gstin_it_is_a_bill_of_supply(bill, monkeypatch):
+    with override_settings(BUSINESS_GSTIN=GSTIN):
+        seen = _capture_html(bill, monkeypatch)
+    assert "Bill of Supply" in seen["html"]
+    assert f"GSTIN: {GSTIN}" in seen["html"]
+    assert "Not registered under GST" not in seen["html"]
+
+
+def test_without_gstin_it_is_a_plain_bill(bill, monkeypatch):
+    with override_settings(BUSINESS_GSTIN=""):
+        seen = _capture_html(bill, monkeypatch)
+    assert "Bill of Supply" not in seen["html"]
+    assert "GSTIN:" not in seen["html"]
+    assert "Not registered under GST" in seen["html"]
+
+
+def test_bill_shows_sac_words_place_of_supply_and_signature(bill, monkeypatch):
+    seen = _capture_html(bill, monkeypatch)
+    html = seen["html"]
+    assert html.count("9986") == 3
+    assert "Rupees Twenty-Two Thousand Five Hundred Fifty Only" in html
+    assert "Place of supply: Madhya Pradesh (23)" in html
+    assert "Sl. No. 54(d)" in html
+    assert "Authorised signatory" in html
+    assert "computer-generated bill" in html
+
+
+@override_settings(BUSINESS_NAME="Test Rentals", BUSINESS_ADDRESS="1 Main Rd\nIndore", BUSINESS_PHONE="9111111111")
+def test_supplier_block_prints_what_is_set(bill, monkeypatch):
+    html = _capture_html(bill, monkeypatch)["html"]
+    assert "Test Rentals" in html and "1 Main Rd" in html and "Indore" in html and "9111111111" in html
+
+
+@override_settings(BUSINESS_ADDRESS="", BUSINESS_PHONE="")
+def test_empty_supplier_details_are_not_printed(bill, monkeypatch):
+    assert "Phone:" not in _capture_html(bill, monkeypatch)["html"]
+
+
+def test_bill_pdf_renders_with_and_without_gstin(bill):
+    for gstin in (GSTIN, ""):
+        with override_settings(BUSINESS_GSTIN=gstin):
+            assert bill_pdf(bill).startswith(b"%PDF")
+
+
+def test_clean_gstin_uppercases_and_strips():
+    assert clean_gstin("  23abcde1234f1z5 ") == GSTIN
+    assert clean_gstin("") == ""
+    assert clean_gstin("   ") == ""
+
+
+@pytest.mark.parametrize("bad", ["23ABCDE1234F1Z", "23ABCDE1234F1Z55", "ABABCDE1234F1Z5", "23ABCDE1234F1X5", "23ABCDE12345F1Z5", "23ABCDE1234F0Z5", "23-ABCDE1234F1Z5"])
+def test_clean_gstin_rejects_malformed(bad):
+    with pytest.raises(ImproperlyConfigured):
+        clean_gstin(bad)
 
 
 def test_staff_gets_inline_pdf(client, bill):
