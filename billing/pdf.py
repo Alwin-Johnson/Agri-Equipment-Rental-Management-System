@@ -5,7 +5,6 @@ from types import SimpleNamespace
 from django.conf import settings
 from django.template.loader import render_to_string
 from django.utils import timezone
-from weasyprint import HTML
 
 from .models import Bill, BillLine
 from .queries import in_dispute
@@ -30,6 +29,8 @@ METHOD_LABELS = {"CASH": "नकद / Cash", "UPI": "UPI", "OTHER": "अन्�
 
 
 def bill_pdf(bill) -> bytes:
+    from weasyprint import HTML  # ponytail: imported here so the app still starts on machines without Pango
+
     lines = [
         {
             "line": line,
