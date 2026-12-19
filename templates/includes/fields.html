@@ -1,10 +1,11 @@
+{% load ks %}
 {% if form.errors %}
     <div class="form-errors" role="alert">
         <strong><span aria-hidden="true">⚠</span> Check the information below.</strong>
         <ul>
             {% for error in form.non_field_errors %}<li>{{ error }}</li>{% endfor %}
             {% for field in form %}{% for error in field.errors %}
-                <li><a href="#{{ field.id_for_label|default:field.auto_id }}">{{ field.label }}</a> · {{ error }}</li>
+                <li><a href="#{{ field.id_for_label|default:field.auto_id }}">{{ field.label }}</a> — {{ error }}</li>
             {% endfor %}{% endfor %}
         </ul>
     </div>
@@ -15,12 +16,12 @@
         <div class="form-field{% if field.errors %} form-field--error{% endif %}">
             {% if field.use_fieldset %}
                 <fieldset id="{{ field.auto_id }}" aria-describedby="{{ field.aria_describedby }}">
-                    <legend>{{ field.label }}{% if field.field.required %} <span class="form-field__required">Required</span>{% endif %}</legend>
-                    {{ field }}
+                    <legend>{{ field.label }}{% if not field.field.required %} <span class="form-field__optional">(optional)</span>{% endif %}</legend>
+                    {% form_input field %}
                 </fieldset>
             {% else %}
-                <label for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %} <span class="form-field__required">Required</span>{% endif %}</label>
-                {{ field }}
+                <label for="{{ field.id_for_label }}">{{ field.label }}{% if not field.field.required %} <span class="form-field__optional">(optional)</span>{% endif %}</label>
+                {% form_input field %}
             {% endif %}
             {% if field.help_text %}<p class="form-field__hint" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</p>{% endif %}
             {% if field.errors %}<div class="form-field__errors" id="{{ field.auto_id }}_error">
