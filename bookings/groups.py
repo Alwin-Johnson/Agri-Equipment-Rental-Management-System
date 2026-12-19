@@ -15,11 +15,12 @@ from notifications.messages import booking_message
 from notifications.service import notify
 from .estimates import estimate_price
 from .models import Assignment, Booking
-from .scheduling import day_label, time_label
+from .scheduling import CLOSE_HOUR, OPEN_HOUR, day_label, day_window, time_label
 from .status import transition
 
 OPEN_BOOKING_STATUSES = (Booking.Status.REQUESTED, Booking.Status.QUEUED)
 SLOT_STEP_MINUTES = 15
+WORKING_DAY = timedelta(hours=CLOSE_HOUR - OPEN_HOUR)
 
 
 def group_bookings(group):
@@ -89,6 +90,20 @@ def slot_length(booking, hours_per_acre=None):
     return timedelta(minutes=int(steps) * SLOT_STEP_MINUTES)
 
 
+def working_slot(candidate, duration):
+    """Place a slot of ``duration`` at or after ``candidate``, inside working hours (OPEN_HOUR to CLOSE_HOUR).
+
+    A start before opening moves to opening time that day. A slot that would end after closing moves to
+    the next day's opening time. Slots are never split.
+    """
+    day = timezone.localtime(candidate).date()
+    open_at, close_at = day_window(day)
+    start = max(candidate, open_at)
+    if start + duration > close_at:
+        start = day_window(day + timedelta(days=1))[0]
+    return start, start + duration
+
+
 def clash_message(booking, machine, operator, start, end):
     resource, clash = machine, Assignment.objects.filter(is_active=True, machine=machine, slot__overlap=DateTimeTZRange(start, end)).select_related("booking__farmer").first()
     if clash is None:
@@ -105,6 +120,10 @@ def clash_message(booking, machine, operator, start, end):
 def assign_group(group, *, machine, operator, start, travel_minutes=0, hours_per_acre=None):
     """Schedule every open member booking back to back on one machine and operator.
 
+    Slots stay inside working hours (OPEN_HOUR to CLOSE_HOUR, local time): a start before opening moves to
+    opening time, and a slot that would run past closing moves to the next day's opening time. A booking
+    longer than one working day raises ValidationError rather than being split.
+
     All or nothing: if any slot clashes, the whole call is rolled back and ValidationError is raised.
     """
     assignments = []
@@ -119,7 +138,15 @@ def assign_group(group, *, machine, operator, start, travel_minutes=0, hours_per
         if not open_bookings:
             raise ValidationError("There are no open bookings in this group to schedule.")
         for booking in open_bookings:
-            end = cursor + slot_length(booking, hours_per_acre)
+            duration = slot_length(booking, hours_per_acre)
+            if duration > WORKING_DAY:
+                raise ValidationError(
+                    f"Booking {booking.pk} for {booking.farmer} needs {duration.total_seconds() / 3600:g} hours, "
+                    f"which is longer than one working day ({OPEN_HOUR}:00 to {CLOSE_HOUR}:00). "
+                    "Schedule it by hand instead."
+                )
+            slot_start, end = working_slot(cursor, duration)
+            cursor = slot_start
             try:
                 with transaction.atomic():
                     assignment = Assignment.objects.create(

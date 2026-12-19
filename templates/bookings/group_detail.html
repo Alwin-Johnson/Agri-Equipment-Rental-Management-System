@@ -66,6 +66,7 @@
     <section class="panel panel--flat" id="assign-all">
         <h2 class="panel__title">Assign all open bookings</h2>
         <p class="panel__note">Open bookings (requested or queued) are scheduled one after another on the machine and operator below. If any slot clashes, nothing is saved.</p>
+        <p class="panel__note">Slots stay between {{ open_hour }}:00 and {{ close_hour }}:00. A booking that would run past closing starts at {{ open_hour }}:00 the next day.</p>
         {% if group.machine_type %}
             <form method="post" action="{% url 'bookings:group-assign' group.pk %}#assign-all">
                 {% csrf_token %}

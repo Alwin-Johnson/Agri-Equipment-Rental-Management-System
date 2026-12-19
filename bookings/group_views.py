@@ -11,6 +11,7 @@ from core.roles import is_owner, staff_required
 from .forms import AddMemberForm, AssignGroupForm, GroupForm
 from .groups import add_member_booking, assign_group, group_bookings, group_summary
 from .models import BookingGroup
+from .scheduling import CLOSE_HOUR, OPEN_HOUR
 
 
 @staff_required
@@ -66,6 +67,7 @@ def render_group_detail(request, group, member_form=None, assign_form=None):
     return render(request, "bookings/group_detail.html", {
         "group": group, "summary": group_summary(group),
         "member_form": member_form, "assign_form": assign_form,
+        "open_hour": OPEN_HOUR, "close_hour": CLOSE_HOUR,
     })
 
 

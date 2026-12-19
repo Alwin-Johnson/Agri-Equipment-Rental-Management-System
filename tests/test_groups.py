@@ -8,6 +8,7 @@ from django.contrib.auth.models import Group
 from django.core.exceptions import ValidationError
 from django.test import Client
 from django.urls import reverse
+from django.utils.timezone import localtime
 
 from bookings.forms import GroupForm
 from bookings.groups import add_member_booking, assign_group, group_summary
@@ -329,3 +330,32 @@ def test_assign_all_post_works_outside_an_outer_transaction(office, group, membe
     })
     assert response.status_code == 302
     assert Booking.objects.filter(group=group, status=Booking.Status.SCHEDULED).count() == 3
+
+
+def test_back_to_back_run_wraps_to_next_morning(group, members, machine, operator):
+    bookings = [add_open_member(group, farmer, acres="6.00") for farmer in members]
+    assign_group(group, machine=machine, operator=operator, start=datetime(2026, 7, 1, 14, tzinfo=IST))
+    slots = [
+        (localtime(a.slot.lower), localtime(a.slot.upper))
+        for a in Assignment.objects.filter(booking__in=bookings).order_by("slot")
+    ]
+    assert slots == [
+        (datetime(2026, 7, 1, 14, tzinfo=IST), datetime(2026, 7, 1, 20, tzinfo=IST)),
+        (datetime(2026, 7, 2, 6, tzinfo=IST), datetime(2026, 7, 2, 12, tzinfo=IST)),
+        (datetime(2026, 7, 2, 12, tzinfo=IST), datetime(2026, 7, 2, 18, tzinfo=IST)),
+    ]
+
+
+def test_start_before_opening_moves_to_six(group, members, machine, operator):
+    add_open_member(group, members[0])
+    (assignment,) = assign_group(group, machine=machine, operator=operator, start=datetime(2026, 7, 1, 5, tzinfo=IST))
+    assert localtime(assignment.slot.lower) == datetime(2026, 7, 1, 6, tzinfo=IST)
+
+
+def test_booking_longer_than_a_working_day_is_refused(group, members, machine, operator):
+    booking = add_open_member(group, members[0], acres="15.00")
+    with pytest.raises(ValidationError, match=f"Booking {booking.pk} .*longer than one working day"):
+        assign_group(group, machine=machine, operator=operator, start=START)
+    assert not Assignment.objects.exists()
+    booking.refresh_from_db()
+    assert booking.status == Booking.Status.REQUESTED
