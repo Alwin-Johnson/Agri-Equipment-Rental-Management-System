@@ -12,5 +12,5 @@ def clean_gstin(value: str) -> str:
     """Uppercase and strip; empty stays empty; a malformed value raises ImproperlyConfigured."""
     value = (value or "").strip().upper()
     if value and not GSTIN_RE.match(value):
-        raise ImproperlyConfigured("BUSINESS_GSTIN must be a 15-character GSTIN, for example 22AAAAA0000A1Z5 shape")
+        raise ImproperlyConfigured("BUSINESS_GSTIN must be a 15-character GSTIN, like 22AAAAA0000A1Z5")
     return value

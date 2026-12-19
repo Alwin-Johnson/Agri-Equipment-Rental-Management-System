@@ -3,7 +3,7 @@ from pathlib import Path
 import environ
 from django.core.exceptions import ImproperlyConfigured
 
-from .gstin import clean_gstin
+from config.gstin import clean_gstin
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
