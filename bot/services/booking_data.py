@@ -5,7 +5,7 @@ from decimal import Decimal
 
 from bookings.models import Booking
 from bookings.services import create_booking_from_bot
-from core.models import District, Farmer, Machine, MachineType, TelegramBookingLimits, Village
+from core.models import District, FarmField, Farmer, Machine, MachineType, TelegramBookingLimits, Village
 
 
 def active_machine_types() -> list[MachineType]:
@@ -33,6 +33,15 @@ def village_choices(farmer_id: int, district_id: int | None = None) -> tuple[lis
         villages.sort(key=lambda item: (item.pk != farmer.village_id, item.name, item.pk))
     has_other_districts = District.objects.count() > 1
     return villages, has_other_districts
+
+
+def saved_fields(farmer_id: int) -> list[FarmField]:
+    """The farmer's saved fields, newest first."""
+    return list(FarmField.objects.filter(farmer_id=farmer_id).select_related("village")[:6])
+
+
+def get_saved_field(farmer_id: int, field_id: int) -> FarmField | None:
+    return FarmField.objects.filter(farmer_id=farmer_id, pk=field_id).first()
 
 
 def all_districts() -> list[District]:

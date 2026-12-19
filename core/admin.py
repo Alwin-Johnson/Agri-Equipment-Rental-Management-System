@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import District, Farmer, Machine, MachineType, Operator, Village
+from .models import District, FarmField, Farmer, Machine, MachineType, Operator, Village
 
 
 @admin.register(District)
@@ -22,6 +22,12 @@ class FarmerAdmin(admin.ModelAdmin):
     list_display = ("name", "phone", "village", "preferred_language", "is_sarpanch")
     list_filter = ("preferred_language", "is_sarpanch", "village__district")
     search_fields = ("name", "phone", "village__name")
+
+
+@admin.register(FarmField)
+class FarmFieldAdmin(admin.ModelAdmin):
+    list_display = ("farmer", "village", "area_value", "area_unit", "area_acres")
+    search_fields = ("farmer__name", "farmer__phone", "village__name")
 
 
 @admin.register(MachineType)

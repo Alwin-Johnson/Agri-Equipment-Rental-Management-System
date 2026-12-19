@@ -607,6 +607,45 @@ def test_booking_conversation_district_switch_custom_date_and_change(monkeypatch
 
 
 @pytest.mark.django_db(transaction=True)
+def test_returning_farmer_picks_a_saved_field_instead_of_retyping_it(monkeypatch, farmer, machine_type):
+    farmer.telegram_chat_id = 111
+    farmer.preferred_language = Farmer.Language.ENGLISH
+    farmer.save(update_fields=["telegram_chat_id", "preferred_language"])
+    Machine.objects.create(name="Seed drill 1", machine_type=machine_type)
+    old = Booking.objects.create(
+        farmer=farmer, machine_type=machine_type, village=farmer.village, area_value=Decimal("12"),
+        area_unit=Booking.AreaUnit.BIGHA, preferred_from=date(2026, 6, 1), preferred_to=date(2026, 6, 2),
+    )
+
+    monkeypatch.setattr(CallbackQuery, "answer", AsyncMock())
+    application = build_application("123:dummy")
+    ctx = make_context()
+
+    def send(update):
+        async_to_sync(dispatch_update)(application, update, ctx)
+        return ctx.bot.send_message.call_args.kwargs
+
+    send(make_callback_update("menu:book", 1))
+    prompt = send(make_callback_update(f"book:mt:{machine_type.pk}", 2))
+    assert "saved fields" in prompt["text"]
+    buttons = [b.text for row in prompt["reply_markup"].inline_keyboard for b in row]
+    assert "Simrol · 12 bigha" in buttons and "➕ New field" in buttons
+
+    # The saved field skips the village and area steps.
+    assert "crop" in send(make_callback_update(f"book:field:{old.field_id}", 3))["text"]
+    send(make_update(text="Soybean"))
+    summary = send(make_callback_update("book:when:tomorrow", 4))["text"]
+    assert "12 Bigha (7.44 acres)" in summary
+
+    # Back from the village step after New field returns to the saved fields.
+    send(make_callback_update("book:change", 5))
+    send(make_callback_update("book:edit:back", 6))
+    send(make_callback_update("menu:book", 7))
+    send(make_callback_update(f"book:mt:{machine_type.pk}", 8))
+    assert "village" in send(make_callback_update("book:field:new", 9))["text"]
+    assert "saved fields" in send(make_callback_update("book:back", 10))["text"]
+
+
 def test_booking_edit_one_field_returns_to_summary_and_keeps_the_rest(monkeypatch, farmer, machine_type):
     farmer.telegram_chat_id = 111
     farmer.preferred_language = Farmer.Language.ENGLISH

@@ -22,7 +22,9 @@ from operations.proof import job_proof
 from .estimates import estimate_price
 from .groups import slot_length
 from .missed_calls import mark_booked
-from .forms import AcresPreview, AssignmentForm, AssignmentPrefill, BookingFilters, BookingForm, calculate_acres
+from .forms import (
+    AcresPreview, AssignmentForm, AssignmentPrefill, BookingFilters, BookingForm, calculate_acres, saved_field_choices,
+)
 from .models import Assignment, Booking
 from .queue import queue_position
 from .rain import RAIN_THRESHOLD_MM, apply_override, rain_line, rain_status, rain_totals, waiting_message
@@ -104,6 +106,13 @@ def farmer_options(request):
             match |= Q(pk=selected)
         farmers = farmers.filter(match)
     return render(request, "bookings/farmer_options.html", {"farmers": farmers, "selected": selected})
+
+
+@staff_required
+@require_safe
+def saved_field_options(request):
+    choices = saved_field_choices(request.GET.get("farmer", ""), request.GET.get("machine_type", ""))
+    return render(request, "bookings/saved_field_options.html", {"choices": choices})
 
 
 @staff_required

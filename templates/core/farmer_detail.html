@@ -75,6 +75,14 @@
                 <dt>Total owed</dt><dd class="total">{{ owed|inr }}</dd>
             </dl>
         </section>
+        <section aria-labelledby="ff-h">
+            <div class="sec-head"><h2 id="ff-h" class="h2">Saved fields</h2></div>
+            <ul class="rows">
+                {% for field in farmer.fields.all %}
+                    <li class="row"><span class="row-main">{{ field.village.name }}<span class="sub">{{ field.area_value|floatformat:"-2" }} {{ field.get_area_unit_display|lower }} ({{ field.area_acres|floatformat:"-2" }} ac)</span></span><a class="link" href="{% url 'bookings:new' %}?farmer={{ farmer.pk }}&amp;village={{ field.village_id }}&amp;area_value={{ field.area_value|stringformat:'s' }}&amp;area_unit={{ field.area_unit }}">Book</a></li>
+                {% empty %}<li class="empty">Saved automatically with the farmer's first booking.</li>{% endfor %}
+            </ul>
+        </section>
         <section id="tools" aria-labelledby="tools-h">
             <div class="sec-head"><h2 id="tools-h" class="h2">Tools out</h2></div>
             <ul class="rows">

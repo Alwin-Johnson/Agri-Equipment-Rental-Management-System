@@ -1,5 +1,6 @@
 import json
 from decimal import Decimal
+from urllib.parse import urlencode
 
 from django import forms
 from django.db.backends.postgresql.psycopg_any import DateTimeTZRange
@@ -7,7 +8,8 @@ from django.db.models import F
 from django.urls import reverse
 from django.utils import timezone
 
-from core.models import District, Farmer, Machine, MachineType, Operator, Village
+from core.formatting import format_decimal
+from core.models import District, FarmField, Farmer, Machine, MachineType, Operator, Village
 from .assign_options import assign_options
 from .models import Assignment, Booking, BookingGroup
 from .rain import OVERRIDE_LABEL
@@ -32,8 +34,26 @@ class BookingFilters(forms.Form):
     waiting_rain = forms.BooleanField(label="Waiting for rain", required=False)
 
 
+def saved_field_choices(farmer_id, machine_type_id=""):
+    """Options for the saved-field picker. Each value is a new-booking link with that field filled in."""
+    choices = [("", "Choose a saved field")]
+    if not str(farmer_id).isdigit():
+        return choices
+    for field in FarmField.objects.filter(farmer_id=farmer_id).select_related("village"):
+        query = {"farmer": farmer_id, "village": field.village_id, "area_value": field.area_value, "area_unit": field.area_unit}
+        if str(machine_type_id).isdigit():
+            query["machine_type"] = machine_type_id
+        choices.append((f"{reverse('bookings:new')}?{urlencode(query)}", f"{field} ({format_decimal(field.area_acres)} acres)"))
+    return choices
+
+
 class BookingForm(forms.ModelForm):
     farmer_search = forms.CharField(label="Find a farmer", required=False, help_text="Type a name or phone number to narrow the farmer list.")
+    # Only fills the form in: picking one reloads the page with that field's village and area.
+    saved_field = forms.CharField(
+        label="Saved field", required=False, widget=forms.Select,
+        help_text="Fields this farmer booked before. Pick one to fill in the village and area.",
+    )
 
     area_unit = forms.ChoiceField(
         label="Area unit", choices=Booking.AreaUnit.choices, widget=forms.RadioSelect,
@@ -41,7 +61,7 @@ class BookingForm(forms.ModelForm):
 
     class Meta:
         model = Booking
-        fields = ["farmer_search", "farmer", "machine_type", "village", "area_value", "area_unit",
+        fields = ["farmer_search", "farmer", "saved_field", "machine_type", "village", "area_value", "area_unit",
                   "preferred_from", "preferred_to", "source", "group", "notes"]
         labels = {"group": "Booking group", "area_value": "Field area"}
         widgets = {
@@ -59,6 +79,16 @@ class BookingForm(forms.ModelForm):
             "hx-trigger": "input changed delay:300ms", "hx-include": "#id_farmer",
             "hx-target": "#id_farmer", "hx-sync": "this:replace",
         })
+        if self.instance._state.adding:
+            farmer_id = self.data.get("farmer") if self.is_bound else self.initial.get("farmer", "")
+            machine_type_id = self.data.get("machine_type") if self.is_bound else self.initial.get("machine_type", "")
+            self.fields["saved_field"].widget.choices = saved_field_choices(farmer_id or "", machine_type_id or "")
+            self.fields["saved_field"].widget.attrs.update({
+                "hx-get": reverse("bookings:saved-field-options"), "hx-trigger": "change from:#id_farmer",
+                "hx-include": "#id_farmer, #id_machine_type", "onchange": "if (this.value) location.href = this.value",
+            })
+        else:
+            del self.fields["saved_field"]
         self.fields["machine_type"].disabled = locked_type
         if locked_type:
             self.fields["machine_type"].help_text = "Re-plan the current assignment before changing the machine type."

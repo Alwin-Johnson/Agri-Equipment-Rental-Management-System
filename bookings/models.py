@@ -60,6 +60,7 @@ class Booking(models.Model):
     farmer = models.ForeignKey("core.Farmer", on_delete=models.PROTECT)
     machine_type = models.ForeignKey("core.MachineType", on_delete=models.PROTECT)
     village = models.ForeignKey("core.Village", on_delete=models.PROTECT)
+    field = models.ForeignKey("core.FarmField", on_delete=models.SET_NULL, null=True, blank=True, related_name="bookings")
     group = models.ForeignKey(BookingGroup, on_delete=models.PROTECT, null=True, blank=True)
     follow_up_of = models.ForeignKey(
         "self", on_delete=models.PROTECT, null=True, blank=True, related_name="follow_up_bookings",
@@ -119,12 +120,23 @@ class Booking(models.Model):
         area_fields = {"area_value", "area_unit", "village", "village_id", "area_acres"}
         if update_fields is None or area_fields.intersection(update_fields):
             self.area_acres = self.calculate_acres(self.area_value, self.area_unit, self.village)
+            self.field = self.remember_field()
             if update_fields is not None:
-                update_fields = set(update_fields) | {"area_acres"}
+                update_fields = set(update_fields) | {"area_acres", "field"}
 
         super().save(
             force_insert=force_insert, force_update=force_update, using=using, update_fields=update_fields,
         )
+
+    def remember_field(self):
+        """The farmer's saved field for this village and area, created on first use."""
+        from core.models import FarmField
+
+        field, _ = FarmField.objects.get_or_create(
+            farmer_id=self.farmer_id, village_id=self.village_id, area_value=self.area_value, area_unit=self.area_unit,
+            defaults={"area_acres": self.area_acres},
+        )
+        return field
 
     @property
     def active_assignment(self):
