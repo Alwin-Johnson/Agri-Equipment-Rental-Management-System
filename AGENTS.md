@@ -86,8 +86,9 @@ Never commit or push directly to `main`. Every task, however small, goes through
 4. Before opening the PR, run `uv run pytest -q` and `uv run python manage.py makemigrations --check --dry-run`. Both must pass. If you changed models, commit the migration in the same PR.
 5. Push the branch: `git push -u origin <branch>`.
 6. Open the PR against main: `gh pr create --base main --title "<conventional-commit title>" --body "<what changed, why, and how it was tested>"`.
-7. Don't merge your own PR unless the person you're working for asks. Don't push to someone else's branch.
+7. PRs are merged with **squash merge only**, so `main` gets one commit per PR: `gh pr merge <number> --squash --delete-branch --subject "<PR title> (#<number>)" --body ""`. The PR title becomes the commit on main, so keep it a conventional-commit title. Don't merge your own PR unless the person you're working for asks. Don't push to someone else's branch.
 8. If main moved on while you worked, rebase your branch on `origin/main`. Force-push only your own feature branch, with `--force-with-lease`, and never `main`.
+9. After a squash merge, your local branch is not an ancestor of main any more. Delete it (`git branch -D <branch>`) and start the next task from a fresh `git switch main && git pull --ff-only`. Never build new work on top of an already-merged branch.
 
 Keep PRs small and about one thing. One person's feature area (see Apps and owners) per PR makes reviews and merges painless during the hackathon.
 
