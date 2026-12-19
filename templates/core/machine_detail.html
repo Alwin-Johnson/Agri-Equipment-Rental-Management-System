@@ -11,7 +11,7 @@
     <div class="head-actions">
         <a class="btn" href="{% url 'core:machine-edit' machine.pk %}">Edit machine</a>
         <button type="button" class="btn" onclick="document.getElementById('breakdown-dialog').showModal()">Report breakdown</button>
-        {% if can_fix %}<form method="post" action="{% url 'operations:mark-fixed' machine.pk %}">{% csrf_token %}<button class="btn" type="submit">Mark fixed</button></form>{% endif %}
+        {% if can_fix %}<button type="button" class="btn" onclick="document.getElementById('mark-fixed-dialog').showModal()">Mark fixed</button>{% endif %}
         <button type="button" class="btn btn-primary" onclick="document.getElementById('service-dialog').showModal()">Record service</button>
     </div>
 </header>
@@ -77,8 +77,8 @@
                 {% empty %}<li class="empty">No service recorded yet.</li>{% endfor %}
             </ul>
         </section>
-        <section aria-labelledby="diesel-h">
-            <div class="sec-head"><h2 id="diesel-h" class="h2">Diesel fills</h2></div>
+        <section id="diesel" aria-labelledby="diesel-h">
+            <div class="sec-head"><h2 id="diesel-h" class="h2">Diesel fills</h2><button type="button" class="link-btn" onclick="document.getElementById('diesel-dialog').showModal()">Record a fill</button></div>
             <ul class="rows">
                 {% for fill in diesel %}
                     <li class="row"><span class="row-main">{{ fill.filled_at|date:"j M Y" }}<span class="sub">{{ fill.litres|floatformat:"-2" }} L</span></span><span>{{ fill.cost|inr }}</span></li>
@@ -90,6 +90,10 @@
 
 {% url 'operations:service' machine.pk as service_action %}
 {% include "includes/form_dialog.html" with id="service-dialog" action=service_action title="Record service" text=machine.name dialog_form=service_form save_label="Save service" %}
+{% url 'operations:diesel' machine.pk as diesel_action %}
+{% include "includes/form_dialog.html" with id="diesel-dialog" action=diesel_action title="Record diesel fill" text=machine.name dialog_form=diesel_form save_label="Save diesel fill" %}
+{% url 'operations:mark-fixed' machine.pk as mark_fixed_action %}
+{% include "includes/form_dialog.html" with id="mark-fixed-dialog" action=mark_fixed_action title="Mark fixed" text="Tick any spare parts you fitted. Stock is taken out and linked to this breakdown." dialog_form=mark_fixed_form save_label="Mark fixed" %}
 {% url 'operations:breakdown' machine.pk as breakdown_action %}
 {% include "includes/form_dialog.html" with id="breakdown-dialog" action=breakdown_action title="Report breakdown" text="The machine is marked broken until you mark it fixed." dialog_form=breakdown_form save_label="Save breakdown" %}
 {% endblock %}

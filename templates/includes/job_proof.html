@@ -1,0 +1,8 @@
+{% load ks %}
+<dl class="dl">
+    <dt>Start meter photo</dt><dd>{% if proof.start_photo %}<a href="{{ proof.start_photo }}" target="_blank" rel="noopener"><img src="{{ proof.start_photo }}" alt="Start hour-meter photo" loading="lazy" style="width: 120px; height: 90px; object-fit: cover; border-radius: 6px"></a>{% else %}<span class="help">No photo on file</span>{% endif %}</dd>
+    <dt>End meter photo</dt><dd>{% if proof.end_photo %}<a href="{{ proof.end_photo }}" target="_blank" rel="noopener"><img src="{{ proof.end_photo }}" alt="End hour-meter photo" loading="lazy" style="width: 120px; height: 90px; object-fit: cover; border-radius: 6px"></a>{% else %}<span class="help">No photo on file</span>{% endif %}</dd>
+    <dt>Field photo</dt><dd>{% if proof.field_photo %}<a href="{{ proof.field_photo }}" target="_blank" rel="noopener"><img src="{{ proof.field_photo }}" alt="Field photo" loading="lazy" style="width: 120px; height: 90px; object-fit: cover; border-radius: 6px"></a>{% else %}<span class="help">No photo on file</span>{% endif %}</dd>
+    <dt>Stoppage</dt><dd>{{ proof.stoppage_minutes }} min<span class="sub">Not billed</span></dd>
+    <dt>Location</dt><dd>{% if proof.location_url %}<a class="link" href="{{ proof.location_url }}" target="_blank" rel="noopener">Open in map</a>{% else %}<span class="help">Not recorded</span>{% endif %}</dd>
+</dl>

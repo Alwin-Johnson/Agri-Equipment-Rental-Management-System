@@ -3,6 +3,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
+from django.db.models import Q
 from django.utils import timezone
 
 
@@ -128,6 +129,32 @@ class SparePart(models.Model):
     @property
     def is_low(self):
         return self.stock_qty < self.min_qty
+
+
+class SparePartUsage(models.Model):
+    """One line of spare parts fitted during a service or a breakdown repair. Stock is deducted with it."""
+
+    spare_part = models.ForeignKey(SparePart, on_delete=models.PROTECT, related_name="usages")
+    machine = models.ForeignKey("core.Machine", on_delete=models.PROTECT)
+    quantity = models.PositiveIntegerField(validators=[MinValueValidator(1)])
+    service_log = models.ForeignKey(ServiceLog, on_delete=models.PROTECT, null=True, blank=True)
+    breakdown = models.ForeignKey(Breakdown, on_delete=models.PROTECT, null=True, blank=True)
+    used_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ("-used_at", "-pk")
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    Q(service_log__isnull=False, breakdown__isnull=True)
+                    | Q(service_log__isnull=True, breakdown__isnull=False)
+                ),
+                name="spare_usage_one_source",
+            ),
+        ]
+
+    def __str__(self):
+        return f"Spare part usage {self.pk or '(new)'}"
 
 
 class Tool(models.Model):

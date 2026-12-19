@@ -62,6 +62,18 @@
             </div>
         </section>
 
+        {% if proof_items %}
+            <section aria-labelledby="proof-h">
+                <div class="sec-head"><h2 id="proof-h" class="h2">Job proof</h2></div>
+                {% for item in proof_items %}
+                    <div class="stack-sm" style="margin-bottom: 16px">
+                        <p><a class="link" href="{% url 'bookings:detail' item.job.assignment.booking_id %}">Booking #{{ item.job.assignment.booking_id }}, {{ item.job.assignment.machine.name }}</a></p>
+                        {% with proof=item.proof %}{% include "includes/job_proof.html" %}{% endwith %}
+                    </div>
+                {% endfor %}
+            </section>
+        {% endif %}
+
         <section aria-labelledby="pay-h">
             <div class="sec-head"><h2 id="pay-h" class="h2">Payments</h2></div>
             {% if payments %}

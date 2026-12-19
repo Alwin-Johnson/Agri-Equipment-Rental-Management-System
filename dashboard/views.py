@@ -3,7 +3,7 @@ from datetime import datetime, time, timedelta
 from decimal import Decimal
 
 from django.db.backends.postgresql.psycopg_any import DateTimeTZRange
-from django.db.models import DateTimeField, Func
+from django.db.models import DateTimeField, F, Func
 from django.shortcuts import render
 from django.urls import reverse
 from django.utils import timezone
@@ -16,7 +16,7 @@ from core.machine_status import machine_row
 from core.models import Farmer, Machine, Operator, Village
 from core.roles import owner_required, staff_required
 from dashboard.templatetags.ks import inr
-from operations.models import Breakdown, ToolCheckout
+from operations.models import Breakdown, SparePart, ToolCheckout
 
 from .analytics import business_analytics
 from .business import PERIODS, business_report
@@ -130,6 +130,14 @@ def home(request):
     for bill in Bill.objects.filter(in_dispute()).select_related("farmer").order_by("issued_on", "pk"):
         urgent.append((
             f"{bill.farmer} disputed bill {bill.number}.", "Resolve", reverse("billing:detail", args=[bill.pk]),
+        ))
+
+    low_spares = list(SparePart.objects.filter(stock_qty__lt=F("min_qty")).order_by("name", "pk"))
+    if low_spares:
+        names = ", ".join(part.name for part in low_spares)
+        soon.append((
+            f"{len(low_spares)} spare part{'s' if len(low_spares) != 1 else ''} running low: {names}.",
+            "Open spares", reverse("operations:spares"),
         ))
 
     money = money_to_collect(today)

@@ -1,2 +1,3 @@
 {% extends "includes/list_page.html" %}
+{% block head_actions %}<a class="btn" href="{% url 'operations:spares' %}">Spare parts</a>{% endblock %}
 {% block results %}{% include "core/machines_results.html" %}{% endblock %}

@@ -64,6 +64,8 @@
                     <dt>Farmer confirmation</dt><dd>{{ job.get_farmer_confirmation_display }}</dd>
                     {% if job.notes %}<dt>Notes</dt><dd>{{ job.notes|linebreaksbr }}</dd>{% endif %}
                 </dl>
+                <div class="sec-head" style="margin-top: 16px"><h3 class="h2">Job proof</h3></div>
+                {% include "includes/job_proof.html" %}
             {% else %}
                 <p class="empty">The job starts when the operator sends the start meter reading on Telegram.</p>
             {% endif %}

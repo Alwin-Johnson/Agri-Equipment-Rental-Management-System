@@ -17,6 +17,7 @@ from notifications.presentation import is_whatsapp_handoff
 from notifications.reminders import due_reminder_count, run_due_reminders
 from notifications.service import bill_handoff, notify
 from operations.models import Job
+from operations.proof import job_proof
 from .forms import BillFilters, DisputeForm, PaymentForm
 from .models import Bill
 from .pdf import bill_pdf
@@ -156,8 +157,14 @@ def detail_page(request, pk, form=None, dispute_form=None):
             last_reminder_label = f"previously sent via {last_reminder.get_channel_display()}"
         else:
             last_reminder_label = f"sent on {last_reminder.get_channel_display()}"
+    lines = list(bill.lines.select_related("job__assignment__booking"))
+    proof_items, seen_jobs = [], set()
+    for line in lines:
+        if line.job_id and line.job_id not in seen_jobs:
+            seen_jobs.add(line.job_id)
+            proof_items.append({"job": line.job, "proof": job_proof(line.job)})
     return render(request, "billing/detail.html", {
-        "bill": bill, "form": form, "lines": bill.lines.select_related("job__assignment"),
+        "bill": bill, "form": form, "lines": lines, "proof_items": proof_items,
         "payments": bill.payments.all(), "can_collect": can_collect,
         "can_remind": can_collect and not bill.disputed,
         "dispute_form": dispute_form, "dispute_job": dispute_job,

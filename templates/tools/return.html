@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% load ks %}
+{% block title %}Return {{ checkout.tool.name }} | KhetSaathi{% endblock %}
+{% block content %}
+<header class="head">
+    <div>
+        <nav class="crumb" aria-label="Breadcrumb"><a href="{% url 'tools:list' %}">Tools</a><span aria-hidden="true">/</span><span>Return</span></nav>
+        <h1 class="h1">Return {{ checkout.tool.name }}</h1>
+        <p class="head-sub"><span>{{ checkout.farmer.name }} · taken {{ checkout.checked_out_at|date:"j M Y" }} · due {{ checkout.due_back|date:"j M Y" }}</span></p>
+    </div>
+</header>
+
+<div class="cols">
+    <div class="col-main">
+        <form class="form form-narrow" method="post" action="{% url 'tools:return' checkout.pk %}"
+              hx-get="{% url 'tools:return-preview' checkout.pk %}" hx-trigger="input changed delay:300ms, change"
+              hx-target="#return-preview" hx-sync="this:replace">
+            {% csrf_token %}
+            {% include "includes/fields.html" %}
+            <div class="form-foot">
+                <button class="btn btn-primary" type="submit">Record return</button>
+                <a class="btn" href="{% url 'tools:list' %}">Cancel</a>
+            </div>
+        </form>
+    </div>
+    <aside class="col-side" style="flex-basis: 340px">
+        <section aria-labelledby="settle-h">
+            <div class="sec-head"><h2 id="settle-h" class="h2">Settlement</h2></div>
+            <div id="return-preview" aria-live="polite">
+                {% include "tools/return_preview.html" with preview=preview error=preview_error %}
+            </div>
+        </section>
+    </aside>
+</div>
+{% endblock %}

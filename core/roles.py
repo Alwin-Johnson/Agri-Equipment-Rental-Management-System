@@ -65,6 +65,7 @@ NAV = (
     ("Schedule", "schedule:board", "M3 5h18v16H3zM3 10h18M8 3v4m8-4v4M7 14h4m2 3h4"),
     ("Money", "billing:list", "M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M9 8h6m-6 3h6m-4-3c3 0 3 6-2 6l5 3"),
     ("Machines", "core:machines", "M3 17a4 4 0 1 0 8 0a4 4 0 1 0-8 0M16 18a3 3 0 1 0 6 0a3 3 0 1 0-6 0M7 13V5h6l2 7h5v3m-9 3h5"),
+    ("Tools", "tools:list", "M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"),
     ("Farmers", "core:farmers", "M6 8a3 3 0 1 0 6 0a3 3 0 1 0-6 0M3 20v-2a6 6 0 0 1 12 0v2m2-14a3 3 0 0 1 0 6m4 8v-2a5 5 0 0 0-3-4"),
     ("Settings", "settings:home", "M9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0M12 2v3m0 14v3M4.9 4.9 7 7m10 10 2.1 2.1M2 12h3m14 0h3M4.9 19.1 7 17M17 7l2.1-2.1"),
 )
@@ -83,7 +84,7 @@ def current_section(match):
         return "Farmers" if name.startswith("farmer") or name.startswith("message") else "Machines"
     return {
         "bookings": "Bookings", "schedule": "Schedule", "billing": "Money",
-        "operations": "Machines", "settings": "Settings",
+        "operations": "Machines", "tools": "Tools", "settings": "Settings",
     }.get(namespace, "")
 
 

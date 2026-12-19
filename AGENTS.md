@@ -150,8 +150,10 @@ Both office roles use `/login/`. The `Owner` group and superusers land on `/busi
 - **(built)** Cancel a booking, with confirmation.
 - **(built)** Add and edit farmers and select a `BookingGroup` on a booking. **(built)** Group or sarpanch bookings at the agreed rate: staff add each member's field and assign all open bookings to one machine and operator in one go (`bookings/groups.py`). Only Owners set `agreed_rate`.
 - **(built)** See machine status, record a service, report a breakdown and mark a machine fixed.
-- **(planned)** Check small tools out and in, with condition, late days and deposit refund.
-- **(planned)** Record diesel fills against a machine and job.
+- **(built)** Check small tools out and in at `/tools/`: check out with the farmer’s deposit, return with a live settlement preview (late days, late fee, damage deduction, refund), send overdue reminders, and mark a damaged tool repaired. A damaged return sends the tool to `REPAIR` and issues the bill.
+- **(built)** Record diesel fills against a machine, optionally linked to one of its jobs (machine page, “Record a fill”).
+- **(built)** Spare parts at `/machines/spares/`: restock, edit the warn-below level, and see recent use. Parts used on a service log or on a breakdown repair (Mark fixed) are deducted in the same transaction as the record, and a shortfall refuses the whole save. Low stock appears under Needs attention on Today.
+- **(built)** Job proof on the booking and bill pages: start, end and field photos (missing files show “No photo on file”), stoppage minutes and an OpenStreetMap link when the job has a location.
 - **(built)** See bills and record payments by cash, UPI or other method.
 - **(built)** Send Hindi confirmations and reminders through the bot.
 
@@ -176,7 +178,8 @@ Both office roles use `/login/`. The `Owner` group and superusers land on `/busi
 | Business (`/business/`) | Home | 403 |
 | Bookings and actions (`/bookings/`, `bookings`) | Yes | Yes |
 | Machines and Farmers (`/machines/`, `/farmers/`, `core`) | Yes | Yes |
-| Service and breakdown actions (`/machines/<id>/…`, `operations`) | Yes | Yes |
+| Service, breakdown, diesel and spare-part actions (`/machines/<id>/…`, `/machines/spares/`, `operations`) | Yes | Yes |
+| Tools (`/tools/`, `operations`) | Yes | Yes |
 | Money and payments (`/money/`, `billing`) | Yes | Yes |
 | Settings (`/settings/`, `settings`) | Yes | 403 |
 | All records (`/admin/`, `admin`) | With `is_staff=True` | Admin sign-in redirect |
