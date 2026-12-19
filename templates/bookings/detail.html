@@ -56,6 +56,7 @@
     {% elif form %}
         <section class="panel panel--flat" id="assignment">
             <h2 class="panel__title">Assign machine and operator</h2>
+            <p class="panel__actions"><a class="btn btn--secondary" href="{% url 'bookings:suggest' booking.pk %}">Suggest best slot</a></p>
             {% if travel_line %}<p class="panel__note">{{ travel_line }}</p>{% endif %}
             <form method="post" action="{% url 'bookings:assign' booking.pk %}#assignment">
                 {% csrf_token %}
