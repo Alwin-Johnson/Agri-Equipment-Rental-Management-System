@@ -46,16 +46,17 @@ From the README ownership table:
 - B owns `bot` and `operations`.
 - C owns `ai`, `billing`, `notifications` and `dashboard`.
 
-`bot` and `ai` are still skeletons (`apps.py` only, no models).
-- `bot` (planned): python-telegram-bot in polling mode, run as a management command.
-- `ai` (planned): Gemini free tier with Groq as fallback, for voice note → booking and hour-meter photo → number. Every AI step has a manual fallback.
+`ai` is still a skeleton (`apps.py` only, no models).
+- `bot`: python-telegram-bot in polling mode, run via `uv run python manage.py run_telegram_bot`. Linked farmers can choose Hindi/English, book equipment by buttons or voice note, list or cancel their bookings, view unpaid bills, and confirm or dispute completed jobs. Linked operators can view today's jobs, start and complete jobs (with hour-meter photos or typed readings), and report breakdowns.
+- `ai`: Gemini free tier with Groq as fallback, for voice note → booking (`ai.ai.voice_to_booking`) and hour-meter photo → number (`ai.ai.read_hour_meter`). Every AI step has a manual fallback.
 
 ### Booking lifecycle
 
 `Booking` (bookings) → `Assignment` (bookings; machine + operator + `slot` DateTimeRange) → `Job` (operations; meter readings, acres, farmer confirmation) → `BillLine` → `Bill` (billing).
 
 - A `Booking` can have many assignments, with history retained and at most one active assignment enforced by `one_active_assignment_per_booking`. `Job` is one-to-one with `Assignment`.
-- `Booking.Status` has the choices only. No transition rules are enforced in code yet.
+- Status transitions are enforced in `bookings/status.py` (`ALLOWED`, `can_transition`, `allowed_next`, `transition`, `InvalidTransition`): `REQUESTED → {QUEUED, SCHEDULED, CANCELLED}`, `QUEUED → {SCHEDULED, CANCELLED}`, `SCHEDULED → {IN_PROGRESS, QUEUED, CANCELLED}`, `IN_PROGRESS → {COMPLETED}`, with `COMPLETED` and `CANCELLED` terminal. `transition()` locks the row with `select_for_update()` inside `transaction.atomic()` and updates only `status` and `updated_at`.
+- Job execution and breakdown logic lives in `operations/services.py` (`start_job`, `complete_job`, `report_breakdown`), and automatic bill creation on job completion lives in `billing/services.py` (`create_bill_for_job`). Completing a job saves the end reading, photo, and acres, transitions the booking to `COMPLETED`, and creates an `ISSUED` bill in one transaction.
 
 ### Double-booking is prevented in the database
 
@@ -92,6 +93,22 @@ Server-rendered Django templates, with the Tailwind v4 browser CDN and HTMX 2 lo
 ## Roles and what each can do
 
 Both office roles use `/login/`. The `Owner` group and superusers land on `/business/`. The `Admin` group, renamed from `Manager` in `core/migrations/0003_rename_manager_to_admin.py`, lands on Today and uses `is_staff=False`. Owners with `is_staff=True` can use All records. The `Operator` and `Mechanic` groups remain for the Telegram bot, and `Operator.user` links an operator to a login. Signed-in users outside the office roles receive a 403 on staff pages.
+
+**Farmer (Telegram bot)**
+
+- **(built)** Link a phone number via `/start` and shared contact card, and switch between Hindi and English (`/language` or Language menu button).
+- **(built)** Book equipment step by step (machine type, village/district, bigha or acre area with Devanagari/decimal digits, optional crop note, date window, confirmation summary with estimate) or by sending a Hindi/Hinglish voice note (prefills matched fields and falls back to buttons for anything unclear).
+- **(built)** View recent bookings (`My Bookings`) and cancel `REQUESTED` or `QUEUED` bookings with confirmation.
+- **(built)** View unpaid bills and the configured UPI ID (`Bills and Payments`, read-only).
+- **(built)** Confirm or dispute a completed job and bill from the completion message buttons.
+
+**Operator (Telegram bot)**
+
+- **(built)** Link a phone number via `/start` and shared contact card, and switch Hindi/English for the session.
+- **(built)** See today's assigned jobs (`Today's Jobs`) with farmer phone numbers, villages, machines, and status.
+- **(built)** Start a scheduled job (`Start Job`) with an hour-meter photo (AI OCR with confirmation) or typed reading.
+- **(built)** Complete an in-progress job (`Complete Job`) with an end meter photo or typed reading and acres covered; this creates the bill and notifies the farmer to confirm or dispute.
+- **(built)** Report a machine breakdown (`Report Breakdown`) from Telegram, marking the machine broken.
 
 **Admin (office manager): runs the day**
 

@@ -13,7 +13,9 @@ from .models import NotificationLog
 logger = logging.getLogger(__name__)
 
 
-def notify(*, farmer, template_key, text, channel=None) -> NotificationLog:
+def notify(
+    *, farmer, template_key, text, channel=None, reply_markup: dict | None = None
+) -> NotificationLog:
     name = channel or settings.NOTIFY_CHANNEL
     status = NotificationLog.Status
     log = NotificationLog(farmer=farmer, template_key=template_key, text=text, channel=name.upper())
@@ -40,7 +42,10 @@ def notify(*, farmer, template_key, text, channel=None) -> NotificationLog:
             outcome, error = status.NO_CHANNEL, missing_recipient
         else:
             options = {}
-            if name == "whatsapp":
+            if name == "telegram":
+                if reply_markup is not None:
+                    options["reply_markup"] = reply_markup
+            else:
                 templates = settings.WHATSAPP_TEMPLATES
                 template = templates.get(template_key) or templates.get(template_key.partition(":")[0])
                 if template:

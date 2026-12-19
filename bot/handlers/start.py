@@ -64,32 +64,52 @@ async def send_menu(
     )
 
 
+async def send_onboarding(
+    context: ContextTypes.DEFAULT_TYPE,
+    chat_id: int,
+    language_code: str | None,
+) -> None:
+    """Ask an unlinked user to share their contact (with language buttons)."""
+    await context.bot.send_message(
+        chat_id=chat_id,
+        text=pick(language_code, CONTACT_REQUEST_HI, CONTACT_REQUEST_EN),
+        reply_markup=share_contact_keyboard(language_code),
+    )
+
+
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    for key in ("booking", "op_start", "op_complete", "op_breakdown"):
+        context.user_data.pop(key, None)
     chat_id = update.effective_chat.id
     user = update.effective_user
     telegram_language = user.language_code if user else None
+    explicit_language = context.user_data.get("lang_explicit")
 
     account = await identity.get_linked_account(chat_id)
     if account is None:
-        await context.bot.send_message(
-            chat_id=chat_id,
-            text=pick(telegram_language, CONTACT_REQUEST_HI, CONTACT_REQUEST_EN),
-            reply_markup=share_contact_keyboard(telegram_language),
+        await send_onboarding(
+            context, chat_id, explicit_language or telegram_language
         )
         return
 
     role, record = account
-    # Farmers have a stored preference; operators fall back to Telegram's language.
-    language = record.preferred_language if role == "farmer" else telegram_language
+    # Explicit in-bot choice wins, then the farmer's stored preference,
+    # then Telegram's language.
+    language = (
+        explicit_language
+        or (record.preferred_language if role == "farmer" else None)
+        or telegram_language
+    )
     await send_menu(context, chat_id, role, language)
 
 
 async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     user = update.effective_user
+    language = context.user_data.get("lang") or (user.language_code if user else None)
     await context.bot.send_message(
         chat_id=update.effective_chat.id,
-        text=welcome_text(user.language_code if user else None),
+        text=welcome_text(language),
     )
 
 
-__all__ = ["start", "help_command", "send_menu", "welcome_text"]
+__all__ = ["start", "help_command", "send_menu", "send_onboarding", "welcome_text"]

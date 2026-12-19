@@ -46,7 +46,7 @@
                 <div><dt>End</dt><dd>{{ assignment.slot.upper|date:"j M Y, g:i A"|default:"Open" }}</dd></div>
                 <div><dt>Travel</dt><dd>{{ assignment.travel_minutes }} min</dd></div>
             </dl>
-            {% if booking.status != 'CANCELLED' %}
+            {% if can_replan %}
                 <form method="post" action="{% url 'bookings:replan' booking.pk %}">
                     {% csrf_token %}
                     <button type="submit" class="btn btn--action">Re-plan</button>
@@ -78,6 +78,6 @@
             {% for bill in bills %}<a class="btn btn--action" href="{% url 'billing:detail' bill.pk %}">Open bill {{ bill.number }}</a>{% endfor %}
         </section>
     {% endif %}
-    {% if booking.status != 'CANCELLED' %}<div><a class="btn btn--danger" href="{% url 'bookings:cancel' booking.pk %}">Cancel booking</a></div>{% endif %}
+    {% if can_cancel %}<div><a class="btn btn--danger" href="{% url 'bookings:cancel' booking.pk %}">Cancel booking</a></div>{% endif %}
 </div>
 {% endblock %}

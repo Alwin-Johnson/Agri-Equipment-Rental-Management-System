@@ -123,6 +123,30 @@ def test_notify_creates_one_log(farmer, result, monkeypatch, settings, messaging
     assert recently_notified(farmer, log.template_key, timedelta(minutes=1))
 
 
+def test_notify_telegram_reply_markup(farmer, messaging):
+    farmer.telegram_chat_id = 123
+    markup = {"inline_keyboard": [[{"text": "Confirm", "callback_data": "job:ok:1"}]]}
+
+    notify(farmer=farmer, template_key="job_completed:1", text="नमस्ते", reply_markup=markup)
+    with_markup = json.loads(messaging[0].content)
+    assert with_markup == {"chat_id": 123, "text": "नमस्ते", "reply_markup": markup}
+
+    notify(farmer=farmer, template_key="job_completed:2", text="नमस्ते")
+    without_markup = json.loads(messaging[1].content)
+    assert without_markup == {"chat_id": 123, "text": "नमस्ते"}
+    assert "reply_markup" not in without_markup
+
+    notify(
+        farmer=farmer,
+        template_key="job_completed:3",
+        text="नमस्ते",
+        channel="whatsapp",
+        reply_markup=markup,
+    )
+    wa_payload = json.loads(messaging[2].content)
+    assert "reply_markup" not in wa_payload
+
+
 def test_notify_does_not_send_when_log_cannot_be_created(farmer, monkeypatch, messaging):
     farmer.telegram_chat_id = 123
 

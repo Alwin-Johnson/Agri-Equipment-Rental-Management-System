@@ -1,7 +1,8 @@
 import asyncio
 import logging
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal
 from threading import Barrier
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
@@ -10,13 +11,18 @@ import pytest
 from asgiref.sync import async_to_sync
 from django.core.management.base import CommandError
 from django.db import connections
-from telegram import CallbackQuery, Chat, Contact, Message, Update, User
+from telegram import CallbackQuery, Chat, Contact, Message, MessageEntity, Update, User, Voice
 from telegram.error import InvalidToken
-from telegram.ext import CallbackQueryHandler, CommandHandler
+from telegram.ext import CallbackQueryHandler, CommandHandler, ConversationHandler, MessageHandler
 
+from ai import ai
+from billing.models import Bill, BillLine, Payment
+from bookings.models import Booking
 from bot.app import build_application, on_error
+from bot.handlers import booking as booking_handlers
+from bot.handlers.booking import booking_cancel_action
 from bot.handlers.contact import handle_contact
-from bot.handlers.menu import COMING_SOON_EN, COMING_SOON_HI
+from bot.handlers.menu import COMING_SOON_EN, COMING_SOON_HI, menu_action
 from bot.handlers.start import (
     CONTACT_REQUEST_EN,
     CONTACT_REQUEST_HI,
@@ -30,7 +36,7 @@ from bot.handlers.start import (
 from bot.keyboards import FARMER_BUTTONS, OPERATOR_BUTTONS
 from bot.management.commands import run_telegram_bot as command_module
 from bot.services import identity
-from core.models import Farmer, Operator
+from core.models import District, Farmer, Machine, MachineType, Operator, Village
 
 
 def make_update(chat_type="private", language_code="en", text="/start", contact=None):
@@ -150,11 +156,13 @@ def test_contact_not_found_masks_number_and_directs_to_office(monkeypatch, langu
 
 
 @pytest.mark.parametrize("language", ["en", "hi"])
-@pytest.mark.parametrize("payload", sorted({entry[2] for entry in FARMER_BUTTONS + OPERATOR_BUTTONS}))
+@pytest.mark.parametrize("payload", ["menu:help", "menu:language", "menu:unknown"])
 def test_registered_menu_button_answers_and_replies(monkeypatch, language, payload):
     application = build_application("123:dummy")
     handler = next(
-        item for item in application.handlers[0] if isinstance(item, CallbackQueryHandler)
+        item
+        for item in application.handlers[0]
+        if isinstance(item, CallbackQueryHandler) and item.callback is menu_action
     )
     message = make_update().message
     query = CallbackQuery("button", message.from_user, "chat", message=message, data=payload)
@@ -168,6 +176,11 @@ def test_registered_menu_button_answers_and_replies(monkeypatch, language, paylo
     asyncio.run(handler.handle_update(update, application, True, context))
 
     answer.assert_awaited_once_with()
+    if payload == "menu:language":
+        kwargs = context.bot.send_message.call_args.kwargs
+        assert kwargs["chat_id"] == 111
+        assert kwargs["reply_markup"].inline_keyboard[0][0].callback_data == "lang:en"
+        return
     if payload == "menu:help":
         expected = WELCOME_HI if language == "hi" else WELCOME_EN
     else:
@@ -261,12 +274,23 @@ def test_build_application_registers_start_and_help_restricted_to_private_chats(
     application = build_application("123:dummy")
 
     handlers = application.handlers[0]
-    assert len(handlers) == 4  # start, help, contact message, menu callbacks
+    conv_indices = [i for i, h in enumerate(handlers) if isinstance(h, ConversationHandler)]
+    cb_indices = [i for i, h in enumerate(handlers) if isinstance(h, CallbackQueryHandler)]
+    menu_index = next(
+        i for i, h in enumerate(handlers)
+        if isinstance(h, CallbackQueryHandler) and h.callback is menu_action
+    )
+    msg_indices = [i for i, h in enumerate(handlers) if isinstance(h, MessageHandler)]
+    assert len(conv_indices) == 4
+    assert max(conv_indices) < min(cb_indices)
+    assert all(i < menu_index for i in cb_indices if i != menu_index)
+    assert menu_index < min(msg_indices)
+
     command_handlers = [
         handler for handler in handlers if isinstance(handler, CommandHandler)
     ]
     commands = {handler.commands for handler in command_handlers}
-    assert commands == {frozenset({"start"}), frozenset({"help"})}
+    assert commands == {frozenset({"start"}), frozenset({"help"}), frozenset({"language"})}
 
     private_update = make_update(chat_type="private")
     group_update = make_update(chat_type="supergroup")
@@ -374,3 +398,468 @@ def test_error_handler_logs_exception_type_only(caplog):
     assert "RuntimeError" in caplog.text
     assert "SECRET" not in caplog.text
     assert "9000000001" not in caplog.text
+
+
+# --- booking flow, my bookings, bills ---------------------------------------
+
+
+def make_callback_update(data: str, update_id: int = 10, chat_id: int = 111, language_code: str = "hi"):
+    chat = Chat(id=chat_id, type="private")
+    user = User(id=555, is_bot=False, first_name="Test", language_code=language_code)
+    message = Message(
+        message_id=update_id, date=datetime.now(timezone.utc), chat=chat, from_user=user, text="btn",
+    )
+    query = CallbackQuery(f"cb-{update_id}", user, "chat", message=message, data=data)
+    return Update(update_id=update_id, callback_query=query)
+
+
+def make_command_update(command: str = "/cancel", chat_id: int = 111, language_code: str = "hi"):
+    chat = Chat(id=chat_id, type="private")
+    user = User(id=555, is_bot=False, first_name="Test", language_code=language_code)
+    message = Message(
+        message_id=2,
+        date=datetime.now(timezone.utc),
+        chat=chat,
+        from_user=user,
+        text=command,
+        entities=[MessageEntity(MessageEntity.BOT_COMMAND, 0, len(command))],
+    )
+    return Update(update_id=2, message=message)
+
+
+async def dispatch_update(application, update, context):
+    if update.message is not None:
+        update.message.set_bot(SimpleNamespace(username="khetsaathi_bot"))
+    for handler in application.handlers[0]:
+        check = handler.check_update(update)
+        if check is not None and check is not False:
+            return await handler.handle_update(update, application, check, context)
+    return None
+
+
+@pytest.mark.django_db(transaction=True)
+def test_booking_conversation_full_flow_with_devanagari_and_invalid_area(monkeypatch, farmer, machine_type):
+    farmer.telegram_chat_id = 111
+    farmer.preferred_language = Farmer.Language.HINDI
+    farmer.save(update_fields=["telegram_chat_id", "preferred_language"])
+
+    MachineType.objects.filter(pk=machine_type.pk).update(
+        name="Tractor + Rotavator", billing_unit=MachineType.BillingUnit.HOUR, rate=Decimal("1000.00"),
+    )
+    machine_type.refresh_from_db()
+    Machine.objects.create(name="Tractor 1", machine_type=machine_type)
+    other_village = Village.objects.create(name="Mhow", district=farmer.village.district)
+    other_district = District.objects.create(name="Dewas", bigha_to_acre=Decimal("0.5000"))
+    Village.objects.create(name="Sonkatch", district=other_district)
+
+    monkeypatch.setattr(CallbackQuery, "answer", AsyncMock())
+    application = build_application("123:dummy")
+    context = make_context()
+
+    # Step 1: menu:book -> machine types
+    async_to_sync(dispatch_update)(application, make_callback_update("menu:book", 1), context)
+    mt_reply = context.bot.send_message.call_args.kwargs
+    mt_labels = [btn.text for row in mt_reply["reply_markup"].inline_keyboard for btn in row]
+    assert any("Tractor + Rotavator: ₹1,000/hour" in label for label in mt_labels)
+
+    # Step 2: pick machine type -> farmer's own village appears first + Change district button
+    async_to_sync(dispatch_update)(application, make_callback_update(f"book:mt:{machine_type.pk}", 2), context)
+    vil_reply = context.bot.send_message.call_args.kwargs
+    vil_labels = [btn.text for row in vil_reply["reply_markup"].inline_keyboard for btn in row]
+    assert vil_labels[0] == farmer.village.name
+    assert other_village.name in vil_labels
+    assert any("Change district" in label for label in vil_labels)
+
+    # Step 3: pick village -> area unit -> enter invalid areas -> Devanagari २,५
+    async_to_sync(dispatch_update)(application, make_callback_update(f"book:vil:{farmer.village_id}", 3), context)
+    unit_labels = [btn.text for row in context.bot.send_message.call_args.kwargs["reply_markup"].inline_keyboard for btn in row]
+    assert "बीघा / Bigha" in unit_labels and "एकड़ / Acre" in unit_labels
+
+    async_to_sync(dispatch_update)(application, make_callback_update("book:unit:BIGHA", 4), context)
+    for bad in ("0", "-3", "abc"):
+        context.bot.send_message.reset_mock()
+        async_to_sync(dispatch_update)(application, make_update(text=bad), context)
+        assert "नंबर" in context.bot.send_message.call_args.kwargs["text"]
+
+    async_to_sync(dispatch_update)(application, make_update(text="२,५"), context)
+    crop_reply = context.bot.send_message.call_args.kwargs
+    crop_buttons = [btn.callback_data for row in crop_reply["reply_markup"].inline_keyboard for btn in row]
+    assert "book:crop:skip" in crop_buttons
+
+    async_to_sync(dispatch_update)(application, make_update(text="गेहूँ"), context)
+    when_labels = [btn.text for row in context.bot.send_message.call_args.kwargs["reply_markup"].inline_keyboard for btn in row]
+    assert "आज / Today" in when_labels and "तारीख लिखें / Type a date" in when_labels
+
+    # Step 4: choose Tomorrow -> summary with acres + rate
+    async_to_sync(dispatch_update)(application, make_callback_update("book:when:tomorrow", 5), context)
+    summary_call = context.bot.send_message.call_args.kwargs
+    assert "1.55 एकड़" in summary_call["text"]
+    assert "₹1,000" in summary_call["text"]
+    assert "गेहूँ" in summary_call["text"]
+
+    # Step 5: confirm -> booking created + Hindi & English confirmation + farmer menu shown
+    context.bot.send_message.reset_mock()
+    async_to_sync(dispatch_update)(application, make_callback_update("book:confirm", 6), context)
+
+    booking = Booking.objects.get()
+    assert booking.farmer == farmer
+    assert booking.area_unit == Booking.AreaUnit.BIGHA
+    assert booking.area_value == Decimal("2.50")
+    assert booking.area_acres == Decimal("1.55")
+    assert booking.notes == "फसल / Crop: गेहूँ"
+    assert booking.source == Booking.Source.TELEGRAM_BUTTONS
+    assert booking.status == Booking.Status.REQUESTED
+
+    assert context.bot.send_message.call_count == 2
+    confirm_text = context.bot.send_message.call_args_list[0].kwargs["text"]
+    assert f"बुकिंग मिल गई! नंबर #{booking.pk}। ऑफिस मशीन तय करके आपको संदेश भेजेगा।" in confirm_text
+    assert f"Booking received! Number #{booking.pk}." in confirm_text
+    menu_call = context.bot.send_message.call_args_list[1].kwargs
+    assert menu_call["reply_markup"].inline_keyboard
+
+
+@pytest.mark.django_db(transaction=True)
+def test_booking_conversation_cancel_command_and_unlinked_chat(monkeypatch, farmer, machine_type):
+    Machine.objects.create(name="Seed drill 1", machine_type=machine_type)
+    monkeypatch.setattr(CallbackQuery, "answer", AsyncMock())
+    application = build_application("123:dummy")
+
+    # Unlinked chat cannot book; gets share-contact flow.
+    unlinked_ctx = make_context()
+    async_to_sync(dispatch_update)(application, make_callback_update("menu:book", 1), unlinked_ctx)
+    assert unlinked_ctx.bot.send_message.call_args.kwargs["reply_markup"].keyboard[0][0].request_contact is True
+    assert not Booking.objects.exists()
+
+    # Linked operator also cannot book as a farmer; gets share-contact flow.
+    Operator.objects.create(name="Op", phone="9000000088", hourly_pay=200, telegram_chat_id=222)
+    op_ctx = make_context()
+    async_to_sync(dispatch_update)(application, make_callback_update("menu:book", 10, chat_id=222), op_ctx)
+    assert op_ctx.bot.send_message.call_args.kwargs["reply_markup"].keyboard[0][0].request_contact is True
+    assert not Booking.objects.exists()
+
+    # Linked farmer starts booking then sends /cancel.
+    farmer.telegram_chat_id = 111
+    farmer.save(update_fields=["telegram_chat_id"])
+    ctx = make_context()
+    async_to_sync(dispatch_update)(application, make_callback_update("menu:book", 2), ctx)
+    assert "booking" in ctx.user_data
+
+    async_to_sync(dispatch_update)(application, make_command_update("/cancel"), ctx)
+    assert "booking" not in ctx.user_data
+    assert "रद्द" in ctx.bot.send_message.call_args.kwargs["text"]
+    assert not Booking.objects.exists()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_booking_conversation_district_switch_custom_date_and_change(monkeypatch, farmer, machine_type):
+    farmer.telegram_chat_id = 111
+    farmer.preferred_language = Farmer.Language.ENGLISH
+    farmer.save(update_fields=["telegram_chat_id", "preferred_language"])
+    Machine.objects.create(name="Seed drill 1", machine_type=machine_type)
+    dewas = District.objects.create(name="Dewas", bigha_to_acre=Decimal("0.5000"))
+    sonkatch = Village.objects.create(name="Sonkatch", district=dewas)
+
+    monkeypatch.setattr(CallbackQuery, "answer", AsyncMock())
+    application = build_application("123:dummy")
+    ctx = make_context()
+
+    async_to_sync(dispatch_update)(application, make_callback_update("menu:book", 1), ctx)
+    async_to_sync(dispatch_update)(application, make_callback_update(f"book:mt:{machine_type.pk}", 2), ctx)
+    async_to_sync(dispatch_update)(application, make_callback_update("book:districts", 3), ctx)
+    async_to_sync(dispatch_update)(application, make_callback_update(f"book:dist:{dewas.pk}", 4), ctx)
+    async_to_sync(dispatch_update)(application, make_callback_update(f"book:vil:{sonkatch.pk}", 5), ctx)
+    async_to_sync(dispatch_update)(application, make_callback_update("book:unit:ACRE", 6), ctx)
+    async_to_sync(dispatch_update)(application, make_update(text="4"), ctx)
+    async_to_sync(dispatch_update)(application, make_callback_update("book:crop:skip", 7), ctx)
+    async_to_sync(dispatch_update)(application, make_callback_update("book:when:custom", 8), ctx)
+
+    # Invalid date re-asks
+    async_to_sync(dispatch_update)(application, make_update(text="31-02"), ctx)
+    assert "valid date" in ctx.bot.send_message.call_args.kwargs["text"]
+
+    # Valid custom date within 60 days
+    from django.utils import timezone as dj_tz
+    target_date = dj_tz.localdate(dj_tz.now(), dj_tz.get_default_timezone()) + timedelta(days=5)
+    async_to_sync(dispatch_update)(application, make_update(text=target_date.strftime("%d/%m")), ctx)
+    assert "Sonkatch" in ctx.bot.send_message.call_args.kwargs["text"]
+
+    # Tap Change -> restarts at machine type step
+    async_to_sync(dispatch_update)(application, make_callback_update("book:change", 8), ctx)
+    assert "Which equipment" in ctx.bot.send_message.call_args.kwargs["text"]
+
+    # Tap inline Cancel button -> ends conversation
+    async_to_sync(dispatch_update)(application, make_callback_update("book:cancel", 9), ctx)
+    assert "booking" not in ctx.user_data
+    assert "cancelled" in ctx.bot.send_message.call_args.kwargs["text"].lower()
+    assert not Booking.objects.exists()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_my_bookings_lists_and_cancels_with_confirmation(monkeypatch, farmer, machine_type):
+    farmer.telegram_chat_id = 111
+    farmer.save(update_fields=["telegram_chat_id"])
+    other = Farmer.objects.create(name="Other", phone="9000000098", village=farmer.village)
+
+    own_open = Booking.objects.create(
+        farmer=farmer, machine_type=machine_type, village=farmer.village,
+        area_value=Decimal("2"), area_unit=Booking.AreaUnit.ACRE,
+        preferred_from=date(2026, 12, 20), preferred_to=date(2026, 12, 20),
+        status=Booking.Status.REQUESTED,
+    )
+    own_scheduled = Booking.objects.create(
+        farmer=farmer, machine_type=machine_type, village=farmer.village,
+        area_value=Decimal("3"), area_unit=Booking.AreaUnit.ACRE,
+        preferred_from=date(2026, 12, 21), preferred_to=date(2026, 12, 21),
+        status=Booking.Status.SCHEDULED,
+    )
+    other_open = Booking.objects.create(
+        farmer=other, machine_type=machine_type, village=farmer.village,
+        area_value=Decimal("4"), area_unit=Booking.AreaUnit.ACRE,
+        preferred_from=date(2026, 12, 22), preferred_to=date(2026, 12, 22),
+        status=Booking.Status.REQUESTED,
+    )
+
+    monkeypatch.setattr(CallbackQuery, "answer", AsyncMock())
+    application = build_application("123:dummy")
+    context = make_context()
+
+    async_to_sync(dispatch_update)(application, make_callback_update("menu:bookings", 1), context)
+    reply = context.bot.send_message.call_args.kwargs
+    assert f"#{own_open.pk}" in reply["text"]
+    assert f"#{own_scheduled.pk}" in reply["text"]
+    assert f"#{other_open.pk}" not in reply["text"]
+    button_callbacks = [btn.callback_data for row in reply["reply_markup"].inline_keyboard for btn in row]
+    assert button_callbacks == [f"bk:cancel:{own_open.pk}"]
+
+    # Cannot cancel another farmer's booking ID even if forged.
+    async_to_sync(dispatch_update)(application, make_callback_update(f"bk:cancel_yes:{other_open.pk}", 2), context)
+    other_open.refresh_from_db()
+    assert other_open.status == Booking.Status.REQUESTED
+
+    # Confirming own booking cancel asks Yes/No, then cancels on Yes.
+    async_to_sync(dispatch_update)(application, make_callback_update(f"bk:cancel:{own_open.pk}", 3), context)
+    confirm_buttons = [btn.callback_data for row in context.bot.send_message.call_args.kwargs["reply_markup"].inline_keyboard for btn in row]
+    assert confirm_buttons == [f"bk:cancel_yes:{own_open.pk}", f"bk:cancel_no:{own_open.pk}"]
+
+    async_to_sync(dispatch_update)(application, make_callback_update(f"bk:cancel_yes:{own_open.pk}", 4), context)
+    own_open.refresh_from_db()
+    assert own_open.status == Booking.Status.CANCELLED
+
+
+@pytest.mark.django_db(transaction=True)
+def test_bills_menu_lists_unpaid_bills_and_upi_vpa(monkeypatch, farmer, settings):
+    farmer.telegram_chat_id = 111
+    farmer.save(update_fields=["telegram_chat_id"])
+    settings.UPI_VPA = "dharti@upi"
+
+    unpaid = Bill.objects.create(
+        farmer=farmer, issued_on=date(2026, 12, 10), due_date=date(2026, 12, 25), status=Bill.Status.PARTLY_PAID,
+    )
+    BillLine.objects.create(
+        bill=unpaid, description="Seed drill", quantity=Decimal("4"), unit=BillLine.Unit.ACRE, rate=Decimal("500"),
+    )
+    Payment.objects.create(
+        bill=unpaid, amount=Decimal("500"), method=Payment.Method.CASH, paid_at=datetime(2026, 12, 11, tzinfo=timezone.utc),
+    )
+
+    paid = Bill.objects.create(
+        farmer=farmer, issued_on=date(2026, 12, 1), due_date=date(2026, 12, 5), status=Bill.Status.PAID,
+    )
+    BillLine.objects.create(
+        bill=paid, description="Old work", quantity=Decimal("1"), unit=BillLine.Unit.ACRE, rate=Decimal("500"),
+    )
+
+    monkeypatch.setattr(CallbackQuery, "answer", AsyncMock())
+    application = build_application("123:dummy")
+    context = make_context()
+
+    async_to_sync(dispatch_update)(application, make_callback_update("menu:bills", 1), context)
+    text = context.bot.send_message.call_args.kwargs["text"]
+    assert unpaid.number in text
+    assert "₹1,500" in text
+    assert "25/12/2026" in text
+    assert "dharti@upi" in text
+    assert paid.number not in text
+
+
+# --- language selection, book:start, /start escape, voice booking -----------
+
+
+@pytest.mark.django_db(transaction=True)
+def test_language_command_and_menus_show_language_and_help(monkeypatch, farmer):
+    farmer.telegram_chat_id = 111
+    farmer.preferred_language = Farmer.Language.HINDI
+    farmer.save(update_fields=["telegram_chat_id", "preferred_language"])
+
+    monkeypatch.setattr(CallbackQuery, "answer", AsyncMock())
+    application = build_application("123:dummy")
+    ctx = make_context()
+
+    # Farmer menu includes Language and Help buttons.
+    async_to_sync(dispatch_update)(application, make_command_update("/start"), ctx)
+    menu_callbacks = [
+        btn.callback_data
+        for row in ctx.bot.send_message.call_args.kwargs["reply_markup"].inline_keyboard
+        for btn in row
+    ]
+    assert "menu:language" in menu_callbacks
+    assert "menu:help" in menu_callbacks
+
+    # /language shows English and हिन्दी options; picking English saves to Farmer.
+    async_to_sync(dispatch_update)(application, make_command_update("/language"), ctx)
+    lang_buttons = [
+        btn.callback_data
+        for row in ctx.bot.send_message.call_args.kwargs["reply_markup"].inline_keyboard
+        for btn in row
+    ]
+    assert lang_buttons == ["lang:en", "lang:hi"]
+
+    async_to_sync(dispatch_update)(application, make_callback_update("lang:en", 2), ctx)
+    farmer.refresh_from_db()
+    assert farmer.preferred_language == Farmer.Language.ENGLISH
+    assert ctx.user_data["lang"] == "en"
+
+    # Operator menu also includes Language and Help; choice stays in user_data.
+    Operator.objects.create(name="Op", phone="9000000077", hourly_pay=200, telegram_chat_id=222)
+    op_ctx = make_context()
+    async_to_sync(dispatch_update)(application, make_command_update("/start", chat_id=222), op_ctx)
+    op_callbacks = [
+        btn.callback_data
+        for row in op_ctx.bot.send_message.call_args.kwargs["reply_markup"].inline_keyboard
+        for btn in row
+    ]
+    assert "menu:language" in op_callbacks and "menu:help" in op_callbacks
+    async_to_sync(dispatch_update)(application, make_callback_update("lang:en", 3, chat_id=222), op_ctx)
+    assert op_ctx.user_data["lang"] == "en"
+
+    # Unlinked onboarding text button "English" updates onboarding view.
+    unlinked_ctx = make_context()
+    async_to_sync(dispatch_update)(application, make_update(text="English"), unlinked_ctx)
+    # make_update uses chat_id=111 (farmer); use an unlinked chat_id=333:
+    chat = Chat(id=333, type="private")
+    user = User(id=777, is_bot=False, first_name="New", language_code="hi")
+    msg = Message(message_id=5, date=datetime.now(timezone.utc), chat=chat, from_user=user, text="English")
+    async_to_sync(dispatch_update)(application, Update(update_id=5, message=msg), unlinked_ctx)
+    assert unlinked_ctx.user_data["lang"] == "en"
+
+
+@pytest.mark.django_db(transaction=True)
+def test_book_start_entry_and_start_command_mid_conversation_ends_flow(monkeypatch, farmer, machine_type):
+    farmer.telegram_chat_id = 111
+    farmer.save(update_fields=["telegram_chat_id"])
+    Machine.objects.create(name="Seed drill 1", machine_type=machine_type)
+
+    monkeypatch.setattr(CallbackQuery, "answer", AsyncMock())
+    application = build_application("123:dummy")
+    ctx = make_context()
+
+    async_to_sync(dispatch_update)(application, make_callback_update("book:start", 1), ctx)
+    assert "booking" in ctx.user_data
+    assert "मशीन" in ctx.bot.send_message.call_args.kwargs["text"]
+
+    # /start mid-conversation ends the booking flow and shows the menu.
+    ctx.bot.send_message.reset_mock()
+    async_to_sync(dispatch_update)(application, make_command_update("/start"), ctx)
+    assert "booking" not in ctx.user_data
+    assert ctx.bot.send_message.call_count == 2
+    assert ctx.bot.send_message.call_args_list[1].kwargs["reply_markup"].inline_keyboard
+
+    # After ending, tapping menu:help works normally instead of being trapped in conversation.
+    ctx.bot.send_message.reset_mock()
+    async_to_sync(dispatch_update)(application, make_callback_update("menu:help", 2), ctx)
+    assert WELCOME_HI in ctx.bot.send_message.call_args.kwargs["text"]
+
+
+def make_voice_update(chat_id: int = 111, language_code: str = "hi") -> Update:
+    chat = Chat(id=chat_id, type="private")
+    user = User(id=555, is_bot=False, first_name="Test", language_code=language_code)
+    voice = Voice(file_id="voice-1", file_unique_id="vu-1", duration=3)
+    msg = Message(
+        message_id=20, date=datetime.now(timezone.utc), chat=chat, from_user=user, voice=voice,
+    )
+    return Update(update_id=20, message=msg)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_voice_booking_prefills_partial_and_full_and_falls_back_on_error(monkeypatch, farmer, machine_type):
+    farmer.telegram_chat_id = 111
+    farmer.save(update_fields=["telegram_chat_id"])
+    Machine.objects.create(name="Seed drill 1", machine_type=machine_type)
+
+    fake_file = MagicMock()
+    fake_file.download_as_bytearray = AsyncMock(return_value=bytearray(b"ogg-bytes"))
+    monkeypatch.setattr(Voice, "get_file", AsyncMock(return_value=fake_file))
+    monkeypatch.setattr(CallbackQuery, "answer", AsyncMock())
+
+    application = build_application("123:dummy")
+    from django.utils import timezone as dj_tz
+    today = dj_tz.localdate(dj_tz.now(), dj_tz.get_default_timezone())
+
+    # Case 1: Full match (Hindi village name + machine name) lands directly on CONFIRM.
+    monkeypatch.setattr(
+        booking_handlers,
+        "voice_to_booking",
+        lambda audio: {
+            "machine_type_code": "seed-drill",
+            "area_value": Decimal("4"),
+            "area_unit": "BIGHA",
+            "village_name": "सिमरोल",
+            "preferred_from": today + timedelta(days=1),
+            "preferred_to": today + timedelta(days=1),
+            "raw_message": "कल सिमरोल में 4 बीघा सीड ड्रिल",
+        },
+    )
+    ctx = make_context()
+    async_to_sync(dispatch_update)(application, make_voice_update(), ctx)
+    summary_kwargs = ctx.bot.send_message.call_args.kwargs
+    assert "Seed drill" in summary_kwargs["text"]
+    assert "Simrol" in summary_kwargs["text"]
+    assert any(
+        btn.callback_data == "book:confirm"
+        for row in summary_kwargs["reply_markup"].inline_keyboard
+        for btn in row
+    )
+
+    async_to_sync(dispatch_update)(application, make_callback_update("book:confirm", 21), ctx)
+    booking = Booking.objects.get()
+    assert booking.source == Booking.Source.TELEGRAM_VOICE
+    assert booking.raw_message == "कल सिमरोल में 4 बीघा सीड ड्रिल"
+
+    # Case 2: Partial match (missing dates) lands directly on WHEN step.
+    monkeypatch.setattr(
+        booking_handlers,
+        "voice_to_booking",
+        lambda audio: {
+            "machine_type_code": "Seed drill",
+            "area_value": Decimal("2"),
+            "area_unit": "ACRE",
+            "village_name": "simrol",
+            "preferred_from": None,
+            "preferred_to": None,
+            "raw_message": "दो एकड़ सीड ड्रिल सिमरोल",
+        },
+    )
+    ctx2 = make_context()
+    async_to_sync(dispatch_update)(application, make_voice_update(), ctx2)
+    when_buttons = [
+        btn.callback_data
+        for row in ctx2.bot.send_message.call_args.kwargs["reply_markup"].inline_keyboard
+        for btn in row
+    ]
+    assert "book:when:today" in when_buttons
+
+    # Case 3: AIUnavailable falls back to Hindi+English message and normal button flow.
+    def fail_ai(_audio):
+        raise ai.AIUnavailable("down")
+
+    monkeypatch.setattr(booking_handlers, "voice_to_booking", fail_ai)
+    ctx3 = make_context()
+    async_to_sync(dispatch_update)(application, make_voice_update(), ctx3)
+    assert ctx3.bot.send_message.call_count == 2
+    assert "आवाज़ समझ नहीं आई" in ctx3.bot.send_message.call_args_list[0].kwargs["text"]
+    mt_buttons = [
+        btn.callback_data
+        for row in ctx3.bot.send_message.call_args_list[1].kwargs["reply_markup"].inline_keyboard
+        for btn in row
+    ]
+    assert f"book:mt:{machine_type.pk}" in mt_buttons
