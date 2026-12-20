@@ -491,7 +491,8 @@ def test_booking_conversation_full_flow_with_devanagari_and_invalid_area(monkeyp
     async_to_sync(dispatch_update)(application, make_update(text="२,५"), context)
     crop_reply = context.bot.send_message.call_args.kwargs
     crop_buttons = [btn.callback_data for row in crop_reply["reply_markup"].inline_keyboard for btn in row]
-    assert "book:crop:skip" in crop_buttons
+    assert "book:crop:skip" in crop_buttons and "book:crop:pick:0" in crop_buttons
+    assert "सोयाबीन" in [btn.text for row in crop_reply["reply_markup"].inline_keyboard for btn in row]
 
     async_to_sync(dispatch_update)(application, make_update(text="गेहूँ"), context)
     when_labels = [btn.text for row in context.bot.send_message.call_args.kwargs["reply_markup"].inline_keyboard for btn in row]
@@ -712,7 +713,7 @@ def test_booking_edit_one_field_returns_to_summary_and_keeps_the_rest(monkeypatc
     send(make_callback_update(f"book:vil:{farmer.village.pk}", 3))
     send(make_callback_update("book:unit:ACRE", 4))
     send(make_update(text="4"))
-    send(make_update(text="Wheat"))
+    send(make_callback_update("book:crop:pick:1", 8))  # Wheat button
     summary = send(make_callback_update("book:when:tomorrow", 5))
     assert "4 Acre (4 acres)" in summary and "₹2,000" in summary
 
@@ -1019,3 +1020,10 @@ def test_voice_booking_prefills_partial_and_full_and_falls_back_on_error(monkeyp
         for btn in row
     ]
     assert f"book:mt:{machine_type.pk}" in mt_buttons
+
+
+def test_crop_label_is_hindi_only_for_known_crops():
+    from bookings.models import crop_label
+    assert crop_label("Soybean", hindi=True) == "सोयाबीन"
+    assert crop_label("Soybean", hindi=False) == "Soybean"
+    assert crop_label("Cotton", hindi=True) == "Cotton"

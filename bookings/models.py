@@ -37,6 +37,19 @@ class BookingGroup(models.Model):
         return f"Booking group {self.pk or '(new)'}"
 
 
+# Common crops around Indore, offered as one-tap choices (English is stored, Hindi is shown to Hindi users).
+# Any other crop can still be typed.
+COMMON_CROPS = (
+    ("Soybean", "सोयाबीन"), ("Wheat", "गेहूँ"), ("Gram", "चना"),
+    ("Maize", "मक्का"), ("Garlic", "लहसुन"), ("Onion", "प्याज़"),
+)
+
+
+def crop_label(crop, hindi):
+    """A stored crop in the farmer's language: the Hindi name for a common crop, else as typed."""
+    return dict(COMMON_CROPS).get(crop, crop) if hindi else crop
+
+
 class Booking(models.Model):
     class AreaUnit(models.TextChoices):
         ACRE = "ACRE", "Acre"

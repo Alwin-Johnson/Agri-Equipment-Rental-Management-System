@@ -121,7 +121,14 @@ def confirm_booking_keyboard(language_code: str | None) -> InlineKeyboardMarkup:
 
 
 def crop_keyboard(language_code: str | None) -> InlineKeyboardMarkup:
+    from bookings.models import COMMON_CROPS
+
+    buttons = [
+        InlineKeyboardButton(pick(language_code, hi, en), callback_data=f"book:crop:pick:{index}")
+        for index, (en, hi) in enumerate(COMMON_CROPS)
+    ]
     return InlineKeyboardMarkup([
+        *(buttons[i:i + 3] for i in range(0, len(buttons), 3)),
         [InlineKeyboardButton(pick(language_code, "कोई फसल नहीं", "No crop"), callback_data="book:crop:skip")],
         [cancel_button(language_code)],
     ])
