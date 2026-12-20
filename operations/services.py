@@ -17,7 +17,7 @@ from billing.services import create_bill_for_job
 from bookings.follow_up import offer_for_job
 from bookings.models import Assignment, Booking
 from bookings.status import InvalidTransition, transition
-from core.models import Machine, Operator
+from core.models import Machine, MachineType, Operator
 from notifications.models import NotificationLog
 from notifications.farmer_updates import work_started
 from notifications.messages import job_completed, job_confirmation_markup
