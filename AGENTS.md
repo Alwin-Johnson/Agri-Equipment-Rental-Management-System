@@ -82,6 +82,10 @@ When a machine has an open breakdown, the machine page shows **Re-plan affected 
 
 `MachineType.follow_up_type` (nullable, `SET_NULL`, related name `offered_after`; editable in Settings → Machine types) names the machine type offered to the farmer after a job of this type completes. `core/migrations/0007` links a type whose name contains "combine" to the single type whose name contains "straw reaper", and `seed_demo` links Combine to Straw reaper. In `bookings/follow_up.py`, `offer_for_job` uses the acres covered (booked area as fallback) and a window of tomorrow to seven days ahead. The job-completed Telegram message then has one more button (`job:follow:<job id>`, Hindi or English by the farmer's language; no button on WhatsApp). Tapping it shows a confirm screen as a new message with Back (`job:follow_yes:<id>` confirms), and `book_follow_up` creates a `REQUESTED` booking (crop "Straw management after combine harvest", `Booking.follow_up_of` set). Only the job's own farmer can book, and only once: a unique constraint on `follow_up_of` backs the check.
 
+### Diesel loss check
+
+`operations/diesel_check.py` compares diesel filled with the engine hours the work took. Each machine type has a diesel norm in litres per engine hour (`MachineType.expected_litres_per_hour`, set in Settings → Machine types; blank means no check). The diesel the work can explain is norm × hours of finished jobs whose start and end overlap the window × `DIESEL_TOLERANCE` (default 1.30, from settings). Litres above that, by at least 10 L, are flagged, with the excess priced at the window's average ₹/L. Fills with no finished work at all are flagged as "filled but no work recorded". A fill linked to a job with recorded hours is also flagged on its own. The check runs over the last 7 days. It shows under Needs attention on Today, as a summary and "⚠ Check" badges on the machine page, and as an "Over norm" mark on the Business machine table (litres per hour against the norm). Machines with no norm are never flagged.
+
 ### Travel time and the scheduler
 
 Travel is the straight-line distance between two villages at 25 km/h, rounded up to the next 5 minutes (`bookings/travel.py`). A machine leaves from the village of its previous job that day, or from `Machine.base_village` for the first job. Blank travel on assign and assign-group is worked out this way. `bookings/scheduler.py` (`propose`, `next_in_queue`) only proposes the earliest free slot in queue order (`propose` takes `exclude_machine` for re-plans). A person confirms it through the normal assign form, so the rain rule, clash checks and notifications still apply. The scheduler never creates an assignment itself.
@@ -188,7 +192,7 @@ Both office roles use `/login/`. The `Owner` group and superusers land on `/busi
 - **(built)** Add and edit farmers and select a `BookingGroup` on a booking. **(built)** Group or sarpanch bookings at the agreed rate: staff add each member's field and assign all open bookings to one machine and operator in one go (`bookings/groups.py`). Only Owners set `agreed_rate`.
 - **(built)** See machine status, record a service, report a breakdown and mark a machine fixed.
 - **(built)** Check small tools out and in at `/tools/`: check out with the farmer’s deposit, return with a live settlement preview (late days, late fee, damage deduction, refund), record actual partial or full refunds as `billing.ToolDepositRefund` entries at return or later from Tools, send overdue reminders, and mark a damaged tool repaired. A damaged return sends the tool to `REPAIR` and issues the bill.
-- **(built)** Record diesel fills against a machine, optionally linked to one of its jobs (machine page, “Record a fill”).
+- **(built)** Record diesel fills against a machine, optionally linked to one of its jobs (machine page, “Record a fill”). Possible diesel loss (see Diesel loss check) shows under Needs attention on Today.
 - **(built)** Spare parts at `/machines/spares/`: restock, edit the warn-below level, and see recent use. Parts used on a service log or on a breakdown repair (Mark fixed) are deducted in the same transaction as the record, and a shortfall refuses the whole save. Low stock appears under Needs attention on Today.
 - **(built)** Job proof on the booking and bill pages: start, end and field photos (missing files show “No photo on file”), stoppage minutes and an OpenStreetMap link when the job has a location.
 - **(built)** See bills and record payments by cash, UPI or other method.
@@ -198,7 +202,7 @@ Both office roles use `/login/`. The `Owner` group and superusers land on `/busi
 
 - **(built)** Business overview for today, this week and this season:
   - **(built)** income
-  - **(built)** running cost per machine (diesel + service)
+  - **(built)** running cost per machine (diesel + service); litres per hour is shown against each machine's diesel norm, with over-norm machines marked
   - **(built)** how busy each machine is (booked hours)
   - **(built)** money owed by village
 - **(built)** Tractor loan EMIs: what is due this month and what has been paid.

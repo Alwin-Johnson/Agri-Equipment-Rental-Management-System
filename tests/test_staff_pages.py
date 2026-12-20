@@ -237,8 +237,8 @@ def test_seed_demo_runs_twice(demo):
     call_command("seed_demo")
     for model, count in [
         (District, 2), (Village, 40), (MachineType, 4), (Machine, 17), (Operator, 10), (Farmer, 1200),
-        (BookingGroup, 1), (Booking, 30), (Job, 12), (Bill, 12), (BillLine, 12), (Payment, 6),
-        (Tool, 3), (ToolCheckout, 1), (ServiceLog, 17), (Breakdown, 1), (DieselFill, 8), (RainfallReading, 560),
+        (BookingGroup, 1), (Booking, 31), (Job, 13), (Bill, 12), (BillLine, 12), (Payment, 6),
+        (Tool, 3), (ToolCheckout, 1), (ServiceLog, 17), (Breakdown, 1), (DieselFill, 10), (RainfallReading, 560),
     ]:
         assert model.objects.count() == count, model.__name__
     assert set(Booking.objects.values_list("status", flat=True)) == set(Booking.Status.values)

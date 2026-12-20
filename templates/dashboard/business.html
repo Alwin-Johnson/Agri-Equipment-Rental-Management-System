@@ -76,7 +76,7 @@
                         <td data-label="Service" class="r">{{ row.service|inr }}</td>
                         <td data-label="Operator pay" class="r">{{ row.pay|inr }}</td>
                         <td data-label="Profit" class="r{% if row.profit < 0 %} danger-text{% endif %}">{{ row.profit|inr:"−" }}</td>
-                        <td data-label="Litres per hour" class="r">{{ row.litres_per_hour|num }}</td>
+                        <td data-label="Litres per hour" class="r">{{ row.litres_per_hour|num }}{% if row.norm %}<span class="sub">norm {{ row.norm|num }}</span>{% endif %}{% if row.over_norm %} <span class="tag tag-danger">Over norm</span>{% endif %}</td>
                         <td data-label="Litres per acre" class="r">{{ row.litres_per_acre|num }}</td>
                         <td data-label="Breakdowns" class="r">{{ row.breakdowns }}</td>
                         <td data-label="Hours between breakdowns" class="r">{{ row.hours_between_breakdowns|num }}</td>

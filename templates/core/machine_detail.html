@@ -80,9 +80,20 @@
         </section>
         <section id="diesel" aria-labelledby="diesel-h">
             <div class="sec-head"><h2 id="diesel-h" class="h2">Diesel fills</h2><button type="button" class="link-btn" onclick="document.getElementById('diesel-dialog').showModal()">Record a fill</button></div>
+            {% if diesel_check.norm is None %}
+                <p class="help">No diesel norm for this machine type yet, so fills are not checked. Set one in Settings → Machine types.</p>
+            {% else %}
+                <p class="help">Last 7 days: {{ diesel_check.litres|floatformat:"-2" }} L filled for {{ diesel_check.hours|floatformat:"1" }} h of work (norm {{ diesel_check.norm|floatformat:"-2" }} L/h).
+                    {% if diesel_check.flagged %}
+                        <span class="tag tag-danger">⚠ {% if diesel_check.no_work %}Filled but no work recorded{% else %}{{ diesel_check.excess|floatformat:"-2" }} L unexplained (≈ {{ diesel_check.excess_cost|inr }}){% endif %}</span>
+                    {% else %}
+                        Within the norm.
+                    {% endif %}
+                </p>
+            {% endif %}
             <ul class="rows">
-                {% for fill in diesel %}
-                    <li class="row"><span class="row-main">{{ fill.filled_at|date:"j M Y" }}<span class="sub">{{ fill.litres|floatformat:"-2" }} L</span></span><span>{{ fill.cost|inr }}</span></li>
+                {% for fill, reason in diesel %}
+                    <li class="row"><span class="row-main">{{ fill.filled_at|date:"j M Y" }}<span class="sub">{{ fill.litres|floatformat:"-2" }} L{% if reason %} · {{ reason }}{% endif %}</span></span><span>{% if reason %}<span class="tag tag-danger">⚠ Check</span> {% endif %}{{ fill.cost|inr }}</span></li>
                 {% empty %}<li class="empty">No diesel fills recorded yet.</li>{% endfor %}
             </ul>
         </section>

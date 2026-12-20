@@ -7,7 +7,7 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.core.management.base import BaseCommand, CommandError
-from django.db import connection, transaction
+from django.db import IntegrityError, connection, transaction
 from django.utils import timezone
 
 from billing.models import Bill, BillLine, Loan, LoanPayment, Payment, SubsidyClaim
@@ -115,6 +115,7 @@ class Command(BaseCommand):
                 f"{len(machines)} machines, {len(operators)} operators, 30 bookings and 12 bills."
             ))
 
+        seed_diesel_check(today)
         seed_group_terms()
         seed_base_villages()
         seed_financing(today)
@@ -272,11 +273,19 @@ def seed_farmers():
     return villages, farmers, group
 
 
+# Diesel norms (litres per engine hour) for the demo types. Only used when a type is created.
+DIESEL_NORMS = {
+    "tractor": Decimal("5.00"), "seed-drill": Decimal("4.50"), "combine": Decimal("12.00"), "straw-reaper": Decimal("5.00"),
+}
+DIESEL_PRICE = Decimal("90.00")  # rupees per litre in the demo
+DIESEL_DEMO_NOTE = "Demo diesel check: a 60 L fill against a 2 h job."
+
+
 def seed_fleet():
     kinds = [
         MachineType.objects.get_or_create(code=code, defaults={
             "name": name, "billing_unit": unit, "rate": rate, "needs_rain_to_open": rain,
-            "voice_aliases": MACHINE_VOICE_ALIASES.get(code, ""),
+            "voice_aliases": MACHINE_VOICE_ALIASES.get(code, ""), "expected_litres_per_hour": DIESEL_NORMS.get(code),
         })[0]
         for code, name, unit, rate, rain in [
             ("tractor", "Tractor + Rotavator", MachineType.BillingUnit.HOUR, 1000, False),
@@ -390,6 +399,59 @@ def seed_bills(today, jobs):
 RAIN_SHORT_VILLAGE = "Barotha"
 
 
+def seed_diesel_check(today):
+    """Two suspicious fills for the diesel-loss check. Idempotent: the job note marks the scenario as seeded.
+
+    Tractor 1 gets a 60 L fill against a 2 h job this week (about 47 L over what the work explains), and
+    Tractor 2, which has no work at all, gets a 25 L fill with nothing recorded against it.
+    """
+    if Job.objects.filter(notes=DIESEL_DEMO_NOTE).exists():
+        return
+    tractor = Machine.objects.filter(name="Tractor 1").first()
+    idle = Machine.objects.filter(name="Tractor 2").first()
+    farmer = Farmer.objects.order_by("pk").first()
+    operator = Operator.objects.filter(is_active=True).order_by("pk").first()
+    if not (tractor and idle and farmer and operator):
+        return
+
+    tz = timezone.get_default_timezone()
+    booking = Booking.objects.create(
+        farmer=farmer, village=farmer.village, machine_type=tractor.machine_type,
+        preferred_from=today - timedelta(days=3), preferred_to=today - timedelta(days=3),
+        area_value=Decimal("4.00"), area_unit=Booking.AreaUnit.ACRE, source=Booking.Source.WALK_IN,
+        status=Booking.Status.COMPLETED, notes=DIESEL_DEMO_NOTE,
+    )
+    for days_back in range(1, 6):
+        start = datetime.combine(today - timedelta(days=days_back), time(8), tzinfo=tz)
+        try:
+            # A day the tractor and operator are free. Clashes raise IntegrityError and roll back this attempt only.
+            with transaction.atomic():
+                assignment = Assignment.objects.create(
+                    booking=booking, machine=tractor, operator=operator, slot=(start, start + timedelta(hours=2)),
+                )
+        except IntegrityError:
+            continue
+        reading = tractor.engine_hours
+        job = Job.objects.create(
+            assignment=assignment, started_at=start, ended_at=start + timedelta(hours=2),
+            start_hour_meter=reading, end_hour_meter=reading + 2, acres_covered=booking.area_acres,
+            farmer_confirmation=Job.FarmerConfirmation.CONFIRMED, confirmed_at=start + timedelta(hours=2),
+            notes=DIESEL_DEMO_NOTE,
+        )
+        litres = Decimal("60")
+        DieselFill.objects.create(machine=tractor, job=job, litres=litres, cost=litres * DIESEL_PRICE, filled_at=start)
+        break
+    else:
+        booking.delete()
+        return
+
+    idle_litres = Decimal("25")
+    DieselFill.objects.create(
+        machine=idle, litres=idle_litres, cost=idle_litres * DIESEL_PRICE,
+        filled_at=timezone.now() - timedelta(days=1),
+    )
+
+
 def seed_logs(today, villages, farmers, machines, jobs):
     for index, machine in enumerate(machines):
         ServiceLog.objects.create(
@@ -399,8 +461,11 @@ def seed_logs(today, villages, farmers, machines, jobs):
         )
     Breakdown.objects.create(machine=machines[5], description="Hydraulic hose leaking near the rear lift.")
     for job in jobs[:8]:
+        # About two hours of the type's norm, so these ordinary fills stay inside the diesel check's tolerance.
+        norm = job.assignment.machine.machine_type.expected_litres_per_hour or Decimal("5")
+        litres = min(Decimal("18"), norm * 2)
         DieselFill.objects.create(
-            machine=job.assignment.machine, job=job, litres=18, cost=1620, filled_at=job.started_at,
+            machine=job.assignment.machine, job=job, litres=litres, cost=litres * DIESEL_PRICE, filled_at=job.started_at,
         )
     sprayer = Tool.objects.create(name="Battery sprayer", kind=Tool.Kind.SPRAYER, status=Tool.Status.CHECKED_OUT)
     Tool.objects.create(name="Water pump", kind=Tool.Kind.PUMP)

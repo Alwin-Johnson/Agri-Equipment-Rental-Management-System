@@ -19,14 +19,19 @@ STAFF_ROLE_CHOICES = [(name, name) for name in STAFF_ROLE_NAMES]
 class MachineTypeForm(forms.ModelForm):
     class Meta:
         model = MachineType
-        fields = ["name", "code", "billing_unit", "rate", "needs_rain_to_open", "service_interval_hours", "follow_up_type", "voice_aliases"]
+        fields = ["name", "code", "billing_unit", "rate", "needs_rain_to_open", "service_interval_hours", "expected_litres_per_hour", "follow_up_type", "voice_aliases"]
         widgets = {"voice_aliases": forms.Textarea(attrs={"rows": 3})}
-        labels = {"service_interval_hours": "Service interval (hours)", "follow_up_type": "Offer afterwards"}
+        labels = {
+            "service_interval_hours": "Service interval (hours)",
+            "expected_litres_per_hour": "Diesel norm (litres per engine hour)",
+            "follow_up_type": "Offer afterwards",
+        }
         help_texts = {
             "code": "Short identifier used internally, for example seed-drill.",
             "rate": "A new rate applies to new bills only. Bills already issued keep their rate.",
             "needs_rain_to_open": "Sowing machines wait for 100 mm of rain.",
             "service_interval_hours": "Engine hours between scheduled services.",
+            "expected_litres_per_hour": "Litres a machine of this type should burn per engine hour. Fills well above this for the work done are flagged. Leave blank to skip the check.",
             "follow_up_type": "Offered to the farmer in Telegram after a job of this type completes, for example a straw reaper after a combine. Leave blank for none.",
         }
 

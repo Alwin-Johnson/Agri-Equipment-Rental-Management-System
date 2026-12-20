@@ -1,3 +1,4 @@
+from datetime import timedelta
 from decimal import Decimal
 
 from django.contrib import messages
@@ -19,6 +20,7 @@ from notifications.messages import normalize_phone, whatsapp_url
 from notifications.models import NotificationLog
 from notifications.presentation import HANDOFF_PREFIX
 from notifications.service import message_label
+from operations.diesel_check import check_machine, fill_reason
 from operations.forms import BreakdownForm, DieselFillForm, MarkFixedForm, ServiceForm
 from .forms import FarmerFilters, FarmerForm, MachineFilters, MachineForm
 from .machine_status import machine_row
@@ -71,11 +73,14 @@ def machine_edit(request, pk=None):
 def machine_detail(request, pk):
     machine = get_object_or_404(Machine.objects.select_related("machine_type"), pk=pk)
     out_of_action = machine.status == Machine.Status.BROKEN or machine.breakdown_set.filter(resolved_at__isnull=True).exists()
+    now = timezone.now()
+    fills = machine.dieselfill_set.select_related("job", "machine__machine_type")[:10]
     return render(request, "core/machine_detail.html", {
         "machine": machine, "row": machine_row(machine),
         "assignments": machine.assignment_set.select_related("booking__farmer", "operator").order_by("-slot", "-pk")[:10],
         "services": machine.servicelog_set.all()[:10], "breakdowns": machine.breakdown_set.all()[:10],
-        "diesel": machine.dieselfill_set.all()[:10],
+        "diesel": [(fill, fill_reason(fill)) for fill in fills],
+        "diesel_check": check_machine(machine, now - timedelta(days=7), now),
         "can_fix": out_of_action,
         "replan_count": len(affected_bookings(machine)) if out_of_action else 0,
         "service_form": ServiceForm(initial={"done_on": timezone.localdate(), "engine_hours_at_service": machine.engine_hours}),

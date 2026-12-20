@@ -297,7 +297,7 @@ def test_seed_demo_creates_portal_operator(django_user_model, monkeypatch, setti
     today = Assignment.objects.filter(operator=operator, is_active=True, slot__overlap=(start, start + timedelta(days=1)))
     assert today.exists()
     assert today.filter(booking__status=Booking.Status.IN_PROGRESS).exists()
-    assert Booking.objects.count() == 30
+    assert Booking.objects.count() == 31  # 30 demo bookings plus the diesel-check scenario
     client = Client()
     response = login_post(client, "operator", "demo1234")
     assert response.url == "/operator/"
@@ -307,7 +307,7 @@ def test_seed_demo_creates_portal_operator(django_user_model, monkeypatch, setti
     # running it again keeps the same operator, login and job
     call_command("seed_demo", stdout=StringIO())
     assert Operator.objects.filter(user=user).count() == 1
-    assert Booking.objects.count() == 30
+    assert Booking.objects.count() == 31
 
 
 # ---- JavaScript ----
