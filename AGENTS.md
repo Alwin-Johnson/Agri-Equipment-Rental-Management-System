@@ -17,6 +17,8 @@ uv run python manage.py runserver      # dashboard at /, admin at /admin/
 uv run python manage.py createsuperuser
 ```
 
+- `uv run python manage.py seed_season` runs after `seed_demo` and adds a season of history (1 June to yesterday: jobs, bills, payments, diesel, services, breakdowns, August tool rentals, daily rainfall) plus labelled live demo scenarios (`DEMO 1` to `DEMO 12` in booking notes: double-booking and travel refusals, rain rule, fair queue, breakdown re-plan, operator portal jobs, tools, missed calls, a sarpanch group). It ends by printing a demo cheat sheet with booking IDs and URLs. It is idempotent (everything is marked `[season]`; a second run prints "Season data already exists."), runs in one transaction, and never writes `NotificationLog` rows or sends messages. `--scale 0.1` generates a shorter history.
+- `seed_season` leaves Telegram-linked farmers and all logins alone. It does touch seed_demo's machines (`engine_hours`, `last_service_engine_hours`, so meters match the new history) and adds Combine to the demo `operator` login's operator so the in-progress combine job is valid.
 - If `migrate` reports InconsistentMigrationHistory for core after pulling main on 20 Dec, run `uv run python manage.py repair_migration_history` once, then `migrate`. Never rename or delete a migration that is already on main.
 - `createsuperuser` needs a real TTY. Without one: `DJANGO_SUPERUSER_PASSWORD=... uv run python manage.py createsuperuser --noinput --username ... --email ...`
 - The Postgres image mounts its volume at `/var/lib/postgresql`, so moving from the old 17 volume needs `compose down -v` (this deletes the data).
