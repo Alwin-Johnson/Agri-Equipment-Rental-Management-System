@@ -8,7 +8,7 @@ import re
 
 from asgiref.sync import sync_to_async
 from django.db import connection, transaction
-from core.models import Farmer, Operator
+from core.models import Farmer, Mechanic, Operator
 from core.phones import matching_mobile_numbers, normalize_indian_phone
 
 LINKED = "linked"
@@ -68,6 +68,40 @@ def _link_by_phone(chat_id: int, raw_phone: str) -> tuple[str, Farmer | Operator
         record.telegram_chat_id = chat_id
         record.save(update_fields=["telegram_chat_id"])
         return (LINKED, record)
+
+
+def _link_mechanic_by_phone(chat_id: int, raw_phone: str) -> tuple[str, Mechanic | None]:
+    """Link a chat to an active Mechanic with this phone. Runs alongside the farmer/operator link.
+
+    A mechanic's number may also be a farmer's or operator's, so this never changes that link.
+    """
+    phone = normalize_indian_phone(raw_phone)
+    if phone is None:
+        return (NOT_FOUND, None)
+    with transaction.atomic():
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT pg_advisory_xact_lock(%s)", [chat_id])
+        holder = Mechanic.objects.select_for_update().filter(telegram_chat_id=chat_id).first()
+        if holder is not None:
+            return (ALREADY_LINKED, holder) if holder.is_active else (IN_USE, None)
+        matches = list(
+            matching_mobile_numbers(Mechanic.objects.filter(is_active=True), phone)
+            .select_for_update().order_by("pk")[:2]
+        )
+        if len(matches) > 1:
+            return (AMBIGUOUS, None)
+        if not matches:
+            return (NOT_FOUND, None)
+        record = matches[0]
+        if record.telegram_chat_id not in (None, chat_id):
+            return (IN_USE, None)
+        record.telegram_chat_id = chat_id
+        record.save(update_fields=["telegram_chat_id", "updated_at"])
+        return (LINKED, record)
+
+
+async def link_mechanic_by_phone(chat_id: int, phone: str) -> tuple[str, Mechanic | None]:
+    return await sync_to_async(_link_mechanic_by_phone, thread_sensitive=True)(chat_id, phone)
 
 
 async def get_linked_account(chat_id: int) -> tuple[str, Farmer | Operator] | None:

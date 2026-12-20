@@ -19,6 +19,7 @@ from core.models import Machine, MachineType, Operator
 from notifications.models import NotificationLog
 from notifications.messages import job_completed, job_confirmation_markup
 from notifications.service import notify, notify_staff
+from .mechanic_alerts import active_mechanics_with_chat, alert_mechanics
 from .models import Breakdown, DieselFill, Job
 
 logger = logging.getLogger(__name__)
@@ -341,6 +342,31 @@ def report_breakdown(
         transaction.on_commit(
             lambda: notify_staff(template_key=f"breakdown_reported:{breakdown.pk}", text=staff_text)
         )
+
+        try:
+            with transaction.atomic():
+                if active_mechanics_with_chat().exists():
+                    # Sent after commit; alert_mechanics never raises, so a Telegram failure cannot undo this report.
+                    transaction.on_commit(lambda breakdown_id=breakdown.pk: alert_mechanics(breakdown_id))
+                else:
+                    NotificationLog.objects.create(
+                        farmer=None,
+                        operator=reported_by,
+                        channel=NotificationLog.Channel.TELEGRAM,
+                        template_key=f"breakdown_reported:{breakdown.pk}",
+                        text=(
+                            f"Machine {locked_machine.name} breakdown: {text}. "
+                            f"Operator: {reported_by.name if reported_by else 'unknown'}. "
+                            f"Active jobs: {', '.join(str(job.pk) for job in active_jobs) or 'none'}. "
+                            f"Affected bookings: {', '.join(str(row.booking_id) for row in affected) or 'none'}."
+                        ),
+                        status=NotificationLog.Status.NO_CHANNEL,
+                        error="No mechanic linked; link one in Settings → Mechanics so the alert reaches the workshop",
+                    )
+        except Exception:
+            logger.warning(
+                "Could not record mechanic alert for breakdown %s", breakdown.pk, exc_info=True
+            )
 
     return breakdown
 

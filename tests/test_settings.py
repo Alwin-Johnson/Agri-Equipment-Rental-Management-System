@@ -537,7 +537,7 @@ def test_render_settings_previews(django_user_model, settings, monkeypatch):
 
 TAB_LABELS = [
     "Overview", "Machine types and rates", "Districts and villages",
-    "Operators", "Staff logins", "Telegram booking limits",
+    "Operators", "Mechanics", "Staff logins", "Telegram booking limits",
 ]
 
 
@@ -557,6 +557,8 @@ def _settings_tabs(html):
     ("settings:village-new", [], "Districts and villages"),
     ("settings:operators", [], "Operators"),
     ("settings:operator-new", [], "Operators"),
+    ("settings:mechanics", [], "Mechanics"),
+    ("settings:mechanic-new", [], "Mechanics"),
     ("settings:staff", [], "Staff logins"),
     ("settings:staff-new", [], "Staff logins"),
     ("settings:telegram-booking-limits", [], "Telegram booking limits"),

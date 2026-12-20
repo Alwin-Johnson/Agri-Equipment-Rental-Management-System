@@ -7,13 +7,14 @@ from django.urls import reverse
 from django.views.decorators.http import require_POST, require_http_methods, require_safe
 
 from config.page_views import list_page
-from core.models import District, Machine, MachineType, Operator, TelegramBookingLimits, Village
+from core.models import District, Machine, MachineType, Mechanic, Operator, TelegramBookingLimits, Village
 from core.roles import owner_required
 from core.settings_forms import (
     PORTAL_FIELD_NAMES,
     STAFF_ROLE_NAMES,
     DistrictForm,
     MachineTypeForm,
+    MechanicForm,
     OperatorFilters,
     OperatorForm,
     StaffCreateForm,
@@ -47,6 +48,7 @@ def settings_home(request):
         "active_operator_count": Operator.objects.filter(is_active=True).count(),
         "staff_count": User.objects.count(),
         "machine_count": Machine.objects.count(),
+        "mechanic_count": Mechanic.objects.filter(is_active=True).count(),
     })
 
 
@@ -196,6 +198,46 @@ def operators(request):
         action_label="Add operator",
         empty_message="No operators match these filters." if Operator.objects.exists() else "No operators yet.",
     )
+
+
+@owner_required
+@require_safe
+def mechanics(request):
+    return render(request, "core/settings/mechanics.html", {
+        "heading": "Mechanics",
+        "action_url": reverse("settings:mechanic-new"),
+        "action_label": "Add mechanic",
+        "mechanics": Mechanic.objects.all(),
+        "empty_message": "No mechanics yet. Add one so breakdown alerts reach the workshop.",
+    })
+
+
+@owner_required
+@require_http_methods(["GET", "POST"])
+def mechanic_edit(request, pk=None):
+    mechanic = get_object_or_404(Mechanic, pk=pk) if pk is not None else Mechanic()
+    form = MechanicForm(request.POST if request.method == "POST" else None, instance=mechanic)
+    if form.is_valid():
+        try:
+            with transaction.atomic():
+                mechanic = form.save()
+        except IntegrityError as error:
+            if Mechanic.objects.filter(phone=form.cleaned_data["phone"]).exclude(pk=pk).exists():
+                form.add_error("phone", "A mechanic already uses this phone number.")
+            else:
+                raise error
+        else:
+            messages.success(
+                request,
+                f"Mechanic updated for {mechanic}." if pk else f"Mechanic added for {mechanic}.",
+            )
+            return redirect("settings:mechanics")
+    return render(request, "includes/edit_page.html", {
+        "form": form,
+        "heading": "Edit mechanic" if pk else "Add mechanic",
+        "save_label": "Save mechanic",
+        "cancel_url": reverse("settings:mechanics"),
+    })
 
 
 def _render_operator_edit(request, operator, form, reset_form=None):

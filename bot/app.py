@@ -22,6 +22,7 @@ from bot.handlers.language import (
     handle_language_choice,
     language_command,
 )
+from bot.handlers.mechanic import breakdown_ack_action
 from bot.handlers.menu import menu_action, operator_portal_action
 from bot.handlers.start import GREETING_FILTER, help_command, start
 from bot.services.screen import track_update
@@ -66,6 +67,7 @@ def build_application(token: str, request=None) -> Application:
     application.add_handler(
         CallbackQueryHandler(job_follow_up_action, pattern=r"^job:follow(?:_yes)?:\d+$")
     )
+    application.add_handler(CallbackQueryHandler(breakdown_ack_action, pattern=r"^brk:ack:\d+$"))
     # 4. Generic menu callbacks.
     application.add_handler(CallbackQueryHandler(menu_action, pattern=r"^menu:"))
     application.add_handler(CallbackQueryHandler(operator_portal_action, pattern=r"^(?:op:|dsl:|tool:|loc:)"))

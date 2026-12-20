@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% load ks %}
+{% block title %}{{ heading }} | KhetSaathi{% endblock %}
+{% block content %}
+{% include "includes/page_header.html" %}
+{% if mechanics %}
+    <div class="tbox">
+        <table class="t stack">
+            <thead><tr>
+                <th scope="col">Name</th><th scope="col">Phone</th><th scope="col">Telegram</th>
+                <th scope="col">Status</th><th scope="col"><span class="visually-hidden">Actions</span></th>
+            </tr></thead>
+            <tbody>
+                {% for mechanic in mechanics %}
+                    <tr>
+                        <th scope="row" data-label=""><a class="row-link" href="{% url 'settings:mechanic-edit' mechanic.pk %}">{{ mechanic.name }}</a></th>
+                        <td data-label="Phone"><a class="num link" href="tel:{{ mechanic.phone }}">{{ mechanic.phone }}</a></td>
+                        <td data-label="Telegram">{% if mechanic.telegram_linked %}Telegram linked ✓{% else %}Telegram not linked{% endif %}</td>
+                        <td data-label="Status"><span class="status"><span class="dot s-{{ mechanic.is_active|yesno:'active,idle' }}" aria-hidden="true"></span>{{ mechanic.is_active|yesno:"Active,Inactive" }}</span></td>
+                        <td class="actions"><a class="link" href="{% url 'settings:mechanic-edit' mechanic.pk %}">Edit</a></td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <p class="help">A mechanic links Telegram by sharing this phone number with the KhetSaathi bot. Breakdown alerts go to every active linked mechanic.</p>
+{% else %}
+    {% include "includes/empty_results.html" %}
+{% endif %}
+{% endblock %}

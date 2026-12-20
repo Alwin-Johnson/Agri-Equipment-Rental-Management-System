@@ -143,6 +143,7 @@ def test_contact_rejects_unverified_sender(monkeypatch, user_id):
 @pytest.mark.parametrize("language", ["en", "hi"])
 def test_contact_not_found_masks_number_and_directs_to_office(monkeypatch, language):
     monkeypatch.setattr(identity, "link_by_phone", AsyncMock(return_value=(identity.NOT_FOUND, None)))
+    monkeypatch.setattr(identity, "link_mechanic_by_phone", AsyncMock(return_value=(identity.NOT_FOUND, None)))
     update = make_update(
         language_code=language, contact=Contact("+91 98765-43210", "Test", user_id=555),
     )

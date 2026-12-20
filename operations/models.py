@@ -114,12 +114,36 @@ class Breakdown(models.Model):
     reported_at = models.DateTimeField(default=timezone.now)
     description = models.TextField()
     resolved_at = models.DateTimeField(null=True, blank=True)
+    acknowledged_by = models.ForeignKey(
+        "core.Mechanic", on_delete=models.SET_NULL, null=True, blank=True, related_name="+",
+        help_text="The first mechanic to tap On my way.",
+    )
+    acknowledged_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ("-reported_at", "-pk")
 
     def __str__(self):
         return f"Breakdown {self.pk or '(new)'}"
+
+    def mechanic_status_label(self) -> str:
+        """What the office sees about the mechanic alert for this breakdown."""
+        from django.utils import timezone
+
+        from notifications.models import NotificationLog
+
+        def clock(moment):
+            return timezone.localtime(moment).strftime("%H:%M")
+
+        if self.acknowledged_by_id:
+            return f"Acknowledged by {self.acknowledged_by.name} {clock(self.acknowledged_at)}"
+        logs = NotificationLog.objects.filter(template_key__startswith=f"breakdown_mechanic:{self.pk}:")
+        sent = logs.filter(status=NotificationLog.Status.SENT).order_by("sent_at").first()
+        if sent is not None:
+            return f"Mechanic alerted {clock(sent.sent_at)}"
+        if logs.exclude(status=NotificationLog.Status.SENT).exists():
+            return "Mechanic alert failed"
+        return "No mechanic linked"
 
 
 class SparePart(models.Model):

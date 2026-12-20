@@ -4,6 +4,7 @@
     <a href="{% url 'settings:machine-types' %}"{% if "machine-type" in name %} aria-current="page"{% endif %}>Machine types and rates</a>
     <a href="{% url 'settings:places' %}"{% if name == "places" or "district" in name or "village" in name %} aria-current="page"{% endif %}>Districts and villages</a>
     <a href="{% url 'settings:operators' %}"{% if "operator" in name %} aria-current="page"{% endif %}>Operators</a>
+    <a href="{% url 'settings:mechanics' %}"{% if "mechanic" in name %} aria-current="page"{% endif %}>Mechanics</a>
     <a href="{% url 'settings:staff' %}"{% if "staff" in name %} aria-current="page"{% endif %}>Staff logins</a>
     <a href="{% url 'settings:telegram-booking-limits' %}"{% if "telegram" in name %} aria-current="page"{% endif %}>Telegram booking limits</a>
 </nav>

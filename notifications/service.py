@@ -129,6 +129,48 @@ def notify_staff(*, template_key, text, repeat_after=None):
     return log
 
 
+def notify_mechanic(*, mechanic, template_key, text, reply_markup: dict | None = None) -> NotificationLog:
+    """Send one Telegram message to a mechanic and log it. Mechanics always use Telegram.
+
+    The log has no farmer or operator; the mechanic is part of the template key.
+    """
+    status = NotificationLog.Status
+    log = NotificationLog(template_key=template_key, text=text, channel=NotificationLog.Channel.TELEGRAM)
+    try:
+        with transaction.atomic():
+            log.save(force_insert=True)
+    except DatabaseError:
+        logger.error("Could not record a mechanic notification attempt")
+        log.status = status.FAILED
+        log.error = "The notification log is unavailable"
+        return log
+
+    sent_at = None
+    error = ""
+    try:
+        sender = get_channel("telegram")
+        options = {"reply_markup": reply_markup} if reply_markup is not None else {}
+        if sender.send(mechanic.telegram_chat_id, text, **options):
+            outcome, sent_at = status.SENT, timezone.now()
+        else:
+            outcome, error = status.FAILED, "The messaging provider rejected the message"
+    except ChannelNotConfigured as exc:
+        outcome, error = status.NO_CHANNEL, str(exc)
+    except Exception:
+        outcome, error = status.FAILED, "The messaging provider could not send the message"
+
+    for secret in (settings.TELEGRAM_BOT_TOKEN, settings.WHATSAPP_TOKEN):
+        if secret:
+            error = error.replace(secret, "[redacted]")
+    log.status, log.error, log.sent_at = outcome, error[:200], sent_at
+    try:
+        with transaction.atomic():
+            log.save(update_fields=["status", "error", "sent_at"])
+    except DatabaseError:
+        logger.error("Could not update the mechanic notification outcome")
+    return log
+
+
 def recently_notified(farmer, template_key, within):
     return NotificationLog.objects.filter(
         farmer=farmer, template_key=template_key, created_at__gte=timezone.now() - within,
