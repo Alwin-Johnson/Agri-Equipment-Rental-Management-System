@@ -81,8 +81,8 @@ def test_assigned_booking_shows_slot_and_status(client, farmer, machine_type):
     booking.status = Booking.Status.SCHEDULED
     booking.save(update_fields=["status"])
     html = client.get(reverse("public-queue")).content.decode()
-    assert "Booked slot" in html and "Scheduled" in html
-    assert "Op" not in html.split("Booked slot")[0].split("<tbody>")[-1]  # no operator names
+    assert "Confirmed assignment" in html and "Scheduled" in html
+    assert "Op" not in html.split("Confirmed assignment")[0].split("<tbody>")[-1]  # no operator names
 
 
 def test_completed_and_cancelled_bookings_are_not_listed(client, farmer, machine_type):
@@ -163,7 +163,7 @@ def test_fetch_latest_rain_button_saves_readings_and_reports(office, geo_village
     monkeypatch.setattr(httpx, "get", lambda *a, **k: FakeResponse(payload(*rows)))
     response = office.post(reverse("bookings:rain-fetch"), follow=True)
     text = " ".join(str(m) for m in response.context["messages"])
-    assert "Fetched 1 reading for 1 village; 1 village skipped; 1 manual reading kept." in text
+    assert "Fetched 1 reading for 1 village; 1 village skipped; 1 manual reading kept" in text
     assert RainfallReading.objects.get(village=geo_village, date=TODAY - timedelta(days=1)).mm == Decimal("5.0")
     assert RainfallReading.objects.get(village=geo_village, date=TODAY).source == "API"
 
