@@ -13,6 +13,11 @@ class Job(models.Model):
         CONFIRMED = "CONFIRMED", "Confirmed"
         DISPUTED = "DISPUTED", "Disputed"
 
+    class ConfirmedVia(models.TextChoices):
+        TELEGRAM = "TELEGRAM", "Telegram"
+        OPERATOR_PHONE = "OPERATOR_PHONE", "Operator's phone"
+        OFFICE = "OFFICE", "Office"
+
     assignment = models.OneToOneField("bookings.Assignment", on_delete=models.PROTECT)
     started_at = models.DateTimeField(null=True, blank=True)
     ended_at = models.DateTimeField(null=True, blank=True)
@@ -35,6 +40,8 @@ class Job(models.Model):
         max_length=9, choices=FarmerConfirmation, default=FarmerConfirmation.PENDING,
     )
     confirmed_at = models.DateTimeField(null=True, blank=True)
+    confirmed_via = models.CharField(max_length=16, choices=ConfirmedVia, blank=True)
+    farmer_signature = models.ImageField(upload_to="jobs/signatures/%Y/%m/", blank=True)
     notes = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 

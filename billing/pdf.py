@@ -1,10 +1,13 @@
 """Printable A4 bill PDF (WeasyPrint; needs the Pango system library, see README)."""
 
+from pathlib import Path
 from types import SimpleNamespace
 
 from django.conf import settings
 from django.template.loader import render_to_string
 from django.utils import timezone
+
+from operations.models import Job
 
 from .models import Bill, BillLine
 from .queries import in_dispute
@@ -48,6 +51,13 @@ def bill_pdf(bill) -> bytes:
     balance = total - paid
     farmer = bill.farmer
     disputed = Bill.objects.filter(in_dispute(), pk=bill.pk).exists()
+    confirmed_line = next((row["line"] for row in lines if row["line"].job and row["line"].job.confirmed_via == Job.ConfirmedVia.OPERATOR_PHONE
+                           and row["line"].job.farmer_confirmation == Job.FarmerConfirmation.CONFIRMED), None)
+    confirmed_job = confirmed_line.job if confirmed_line else None
+    signature_path = confirmed_job.farmer_signature.path if confirmed_job and confirmed_job.farmer_signature else ""
+    signature_uri = ""
+    if signature_path and Path(signature_path).is_file():
+        signature_uri = Path(signature_path).as_uri()
     show_upi = balance > 0 and bill.status != Bill.Status.CANCELLED and bool(settings.UPI_VPA)
     html = render_to_string("billing/bill_pdf.html", {
         "bill": bill, "farmer": farmer, "lines": lines, "payments": payments,
@@ -65,6 +75,8 @@ def bill_pdf(bill) -> bytes:
         "qr": payment_qr(SimpleNamespace(outstanding=balance, number=bill.number)) if show_upi else "",
         "disputed": disputed,
         "dispute_resolved": bool(bill.dispute_resolved_at),
+        "confirmed_on": timezone.localtime(confirmed_job.confirmed_at).strftime("%d %b %Y") if confirmed_job and confirmed_job.confirmed_at else "",
+        "signature_uri": signature_uri,
         "fonts_dir": (settings.BASE_DIR / "static" / "fonts").as_uri(),
     })
     return HTML(string=html, base_url=str(settings.BASE_DIR)).write_pdf()

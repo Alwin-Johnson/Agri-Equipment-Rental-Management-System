@@ -1,8 +1,7 @@
 """Farmer confirmation or dispute of a completed field job."""
 
 from asgiref.sync import sync_to_async
-from django.db import transaction
-from django.utils import timezone
+from django.core.exceptions import ValidationError
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import ContextTypes
 
@@ -15,28 +14,22 @@ from core.formatting import format_decimal
 from core.models import MachineType
 from dashboard.templatetags.ks import inr
 from operations.models import Job
+from operations.services import FarmerAlreadyAnswered, record_farmer_confirmation
 
 
 def _record_job_confirmation_sync(farmer_id: int, job_id: int, action: str) -> str:
-    with transaction.atomic():
-        job = (
-            Job.objects.select_for_update()
-            .select_related("assignment__booking")
-            .filter(pk=job_id)
-            .first()
-        )
-        if job is None or job.assignment.booking.farmer_id != farmer_id:
-            return "not_owner"
-        if job.farmer_confirmation != Job.FarmerConfirmation.PENDING:
-            return "already_set"
-        job.farmer_confirmation = (
-            Job.FarmerConfirmation.CONFIRMED
-            if action == "ok"
-            else Job.FarmerConfirmation.DISPUTED
-        )
-        job.confirmed_at = timezone.now()
-        job.save(update_fields=["farmer_confirmation", "confirmed_at"])
-        return action
+    job = Job.objects.select_related("assignment__booking").filter(pk=job_id).first()
+    if job is None or job.assignment.booking.farmer_id != farmer_id:
+        return "not_owner"
+    decision = Job.FarmerConfirmation.CONFIRMED if action == "ok" else Job.FarmerConfirmation.DISPUTED
+    try:
+        record_farmer_confirmation(job, decision, via=Job.ConfirmedVia.TELEGRAM)
+    except FarmerAlreadyAnswered as exc:
+        # Answered once already (by Telegram or on the operator's phone): keep that answer.
+        return f"already_{exc.decision.lower()}"
+    except ValidationError:
+        return "not_completed"
+    return action
 
 
 async def job_confirmation_action(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -59,12 +52,10 @@ async def job_confirmation_action(update: Update, context: ContextTypes.DEFAULT_
             "आप केवल अपने काम की पुष्टि कर सकते हैं।",
             "You can only confirm your own job.",
         )
-    elif outcome == "already_set":
-        text = pick(
-            lang,
-            "इस काम पर आपकी प्रतिक्रिया पहले ही दर्ज हो चुकी है।",
-            "Your response for this job has already been recorded.",
-        )
+    elif outcome == "already_confirmed":
+        text = pick(lang, "इस काम की पुष्टि पहले ही हो चुकी है।", "This job is already confirmed. Nothing changed.")
+    elif outcome == "already_disputed":
+        text = pick(lang, "इस काम पर आपत्ति पहले ही दर्ज हो चुकी है।", "This job is already disputed. Nothing changed.")
     elif outcome == "ok":
         text = pick(
             lang,

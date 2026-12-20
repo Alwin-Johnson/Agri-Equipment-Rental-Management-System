@@ -60,3 +60,11 @@
 .op-walk-stats { font-weight: 600; }
 .op-walk-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 .op .toasts { bottom: calc(80px + env(safe-area-inset-bottom)); right: 16px; }
+.op-hand { font-size: 16px; font-weight: 600; margin: 0; }
+.op-facts--big dd { font-size: 20px; font-weight: 700; }
+.op-decide { display: flex; flex-direction: column; gap: 10px; }
+.op-big { min-height: 64px; font-size: 18px; width: 100%; }
+.op-sign { width: 100%; height: 240px; border: 2px dashed var(--line); border-radius: 10px; background: #fff; }
+.op-farmer { margin: 0; font-weight: 600; }
+.op-farmer--confirmed { color: var(--ok, #2F6B3A); }
+.op-farmer--disputed { color: var(--danger, #A43A2A); }

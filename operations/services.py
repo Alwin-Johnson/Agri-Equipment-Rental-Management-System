@@ -368,3 +368,43 @@ def future_assignments_for_machine(machine: Machine) -> list[dict]:
         }
         for assignment in assignments
     ]
+
+
+class FarmerAlreadyAnswered(Exception):
+    """The farmer already answered this job. ``decision`` is the answer on record."""
+
+    def __init__(self, decision: str):
+        super().__init__(decision)
+        self.decision = decision
+
+
+def record_farmer_confirmation(job: Job, decision: str, *, via: str, signature=None, reason: str = "") -> Job:
+    """Store the farmer's one answer for a completed job (``Job.FarmerConfirmation.CONFIRMED`` or ``DISPUTED``).
+
+    Used by the Telegram buttons and the operator's phone. A dispute sets the same field the Telegram
+    dispute always set, which is what billing reads (``billing.queries.in_dispute``). A reason, when given,
+    is kept in the job notes because the dispute itself has no other text field.
+    """
+    confirmed = Job.FarmerConfirmation.CONFIRMED
+    disputed = Job.FarmerConfirmation.DISPUTED
+    if decision not in (confirmed, disputed):
+        raise ValidationError("Unknown farmer decision.")
+    with transaction.atomic():
+        locked = Job.objects.select_for_update().get(pk=job.pk)
+        if locked.ended_at is None:
+            raise ValidationError("The farmer can only confirm a completed job.")
+        if locked.farmer_confirmation != Job.FarmerConfirmation.PENDING:
+            raise FarmerAlreadyAnswered(locked.farmer_confirmation)
+        locked.farmer_confirmation = decision
+        locked.confirmed_at = timezone.now()
+        locked.confirmed_via = via
+        update_fields = ["farmer_confirmation", "confirmed_at", "confirmed_via"]
+        if decision == disputed and reason.strip():
+            stamp = timezone.localtime(locked.confirmed_at).strftime("%d %b %Y %H:%M")
+            locked.notes = "\n".join(filter(None, [locked.notes, f"Farmer disputed on {stamp}: {reason.strip()}"]))
+            update_fields.append("notes")
+        if decision == confirmed and signature:
+            _attach_photo(locked.farmer_signature, signature, "signature", locked.pk)
+            update_fields.append("farmer_signature")
+        locked.save(update_fields=update_fields)
+    return locked

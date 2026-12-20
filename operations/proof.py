@@ -25,6 +25,9 @@ def job_proof(job):
         "field_photo": _photo_url(job.field_photo),
         "stoppage_minutes": job.stoppage_minutes,
         "location_url": location,
+        "confirmed_via": job.get_confirmed_via_display() if job.confirmed_via else "",
+        "confirmed_at": job.confirmed_at,
+        "signature_url": _photo_url(job.farmer_signature),
     }
     proof["has_media"] = bool(proof["start_photo"] or proof["end_photo"] or proof["field_photo"])
     return proof

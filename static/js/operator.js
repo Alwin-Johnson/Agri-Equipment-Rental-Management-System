@@ -34,6 +34,12 @@
             install: "Install app", installTitle: "Install KhetSaathi", installIosSteps: "In Safari, tap the Share button (square with an arrow), then choose \"Add to Home Screen\".",
             installDone: "Installed. Open KhetSaathi from your home screen.",
             installWhy: "Install KhetSaathi on this phone to open it from the home screen and use it without internet.", notNow: "Not now",
+            farmerConfirm: "Farmer confirms", typeFarmer_confirm: "Farmer confirmation", bill: "Bill", hours: "Hours worked",
+            confirmTitle: "Farmer confirms", confirmHand: "Hand this screen to the farmer.", confirmYes: "Yes, this is correct — sign",
+            confirmNo: "No, I disagree", confirmLater: "Skip — farmer will confirm later", billLater: "Shown after sync",
+            signHere: "Farmer, sign here", clearSign: "Clear", submitSign: "Submit", back: "Back",
+            signNeeded: "Ask the farmer to sign first.", reasonLabel: "Why does the farmer disagree?", reasonNeeded: "Write the reason.",
+            sendDispute: "Send dispute", confirmedByFarmer: "Farmer confirmed ✓", disputedByFarmer: "Disputed", awaitingFarmer: "Awaiting farmer",
         },
         hi: {
             logout: "लॉग आउट", syncNow: "अभी सिंक करें", tabToday: "आज", tabUpcoming: "आने वाले", tabActive: "चालू", tabCompleted: "पूरे हुए",
@@ -62,6 +68,12 @@
             install: "ऐप इंस्टॉल करें", installTitle: "KhetSaathi इंस्टॉल करें", installIosSteps: "Safari में शेयर बटन (तीर वाला चौकोर) दबाएँ, फिर \"Add to Home Screen\" चुनें।",
             installDone: "इंस्टॉल हो गया। होम स्क्रीन से KhetSaathi खोलें।",
             installWhy: "KhetSaathi को इस फ़ोन पर इंस्टॉल करें, ताकि होम स्क्रीन से खुले और बिना इंटरनेट भी चले।", notNow: "अभी नहीं",
+            farmerConfirm: "किसान की पुष्टि", typeFarmer_confirm: "किसान की पुष्टि", bill: "बिल", hours: "कुल घंटे",
+            confirmTitle: "किसान की पुष्टि", confirmHand: "यह स्क्रीन किसान को दें।", confirmYes: "हाँ, सही है — दस्तखत करें",
+            confirmNo: "नहीं, मैं सहमत नहीं", confirmLater: "छोड़ें — किसान बाद में पुष्टि करेंगे", billLater: "सिंक के बाद दिखेगा",
+            signHere: "किसान, यहाँ दस्तखत करें", clearSign: "मिटाएँ", submitSign: "भेजें", back: "वापस",
+            signNeeded: "पहले किसान से दस्तखत करवाएँ।", reasonLabel: "किसान क्यों सहमत नहीं हैं?", reasonNeeded: "कारण लिखें।",
+            sendDispute: "आपत्ति भेजें", confirmedByFarmer: "किसान ने पुष्टि की ✓", disputedByFarmer: "आपत्ति दर्ज", awaitingFarmer: "किसान की पुष्टि बाकी",
         },
     };
 
@@ -150,6 +162,23 @@
         return { status: status, waiting: waiting.length, startReading: job.start_meter || (waiting.filter(function (a) { return a.type === "start"; })[0] || { payload: {} }).payload.reading || null };
     }
 
+    /* Farmer answer: a queued answer shows before it reaches the server. */
+    function confirmState(job) {
+        var queued = pendingFor(job.assignment_id).filter(function (a) { return a.type === "farmer_confirm"; });
+        if (queued.length) return queued[queued.length - 1].payload.decision === "confirm" ? "CONFIRMED" : "DISPUTED";
+        return job.farmer_confirmation || "PENDING";
+    }
+
+    /* Figures for the farmer's screen: from the server, or from the queued complete while offline. */
+    function completionFacts(job) {
+        var queuedEnd = pendingFor(job.assignment_id).filter(function (a) { return a.type === "complete"; })[0];
+        var pending = queuedEnd ? queuedEnd.payload : {};
+        var start = job.start_meter, end = job.end_meter || pending.end_reading || null;
+        var acres = job.acres_covered || pending.acres || null;
+        var hours = start !== null && start !== undefined && end ? (Number(end) - Number(start)).toFixed(2) : null;
+        return { machine: job.machine.name, hours: hours, acres: acres, bill: job.bill_total || null };
+    }
+
     /* ---------- render ---------- */
 
     function applyStaticText() {
@@ -175,16 +204,24 @@
                 '<button class="btn" type="button" data-act="location">' + esc(t("shareLocation")) + "</button>" +
                 '<button class="btn" type="button" data-act="diesel">' + esc(t("dieselShort")) + "</button>";
         }
+        var farmer = "";
+        if (status === "COMPLETED") {
+            var answer = confirmState(job);
+            var label = answer === "CONFIRMED" ? t("confirmedByFarmer") : answer === "DISPUTED" ? t("disputedByFarmer") : t("awaitingFarmer");
+            farmer = '<p class="op-farmer op-farmer--' + answer.toLowerCase() + '">' + esc(label) + "</p>";
+            if (answer === "PENDING") actions += '<button class="btn btn-primary" type="button" data-act="confirm">' + esc(t("farmerConfirm")) + "</button>";
+        }
         var meter = info.startReading ? "<div><dt>" + esc(t("meter")) + "</dt><dd>" + esc(info.startReading) + (job.end_meter ? " → " + esc(job.end_meter) : "") + "</dd></div>" : "";
         return '<article class="op-job" data-aid="' + job.assignment_id + '">' +
             '<header class="op-job-head"><h2>' + esc(job.farmer.name) + "</h2>" +
             '<span class="op-status op-status--' + esc(status.toLowerCase()) + '">' + esc(t("st_" + status)) + "</span></header>" +
-            (info.waiting ? '<p class="op-pending">⟳ ' + esc(t("pending")) + "</p>" : "") +
+            (info.waiting ? '<p class="op-pending">⟳ ' + esc(t("pending")) + "</p>" : "") + farmer +
             '<a class="op-call" href="tel:' + esc(job.farmer.phone) + '">☎ ' + esc(job.farmer.phone) + "</a>" +
             "<dl class=\"op-facts\"><div><dt>" + esc(t("village")) + "</dt><dd>" + esc(job.village.name) + "</dd></div>" +
             "<div><dt>" + esc(t("machine")) + "</dt><dd>" + esc(job.machine.name) + "</dd></div>" +
             "<div><dt>" + esc(t("slot")) + "</dt><dd>" + esc(formatSlot(job)) + "</dd></div>" +
-            "<div><dt>" + esc(t("area")) + "</dt><dd>" + esc(job.area_acres) + " " + esc(t("acres")) + "</dd></div>" + meter + "</dl>" +
+            "<div><dt>" + esc(t("area")) + "</dt><dd>" + esc(job.area_acres) + " " + esc(t("acres")) + "</dd></div>" + meter +
+            (job.bill_total ? "<div><dt>" + esc(t("bill")) + "</dt><dd>₹" + esc(job.bill_total) + "</dd></div>" : "") + "</dl>" +
             (actions ? '<div class="op-actions">' + actions + "</div>" : "") + "</article>";
     }
 
@@ -284,6 +321,15 @@
             var data = Object.assign({}, p);
             if (!data.job_id && row.assignmentId) { var found = await resolveJobId(row); if (found) data.job_id = found; }
             return post("diesel/", data, row);
+        }
+        if (row.type === "farmer_confirm") {
+            jobId = await resolveJobId(row);
+            if (!jobId) throw failed(lang === "hi" ? "यह काम सर्वर पर नहीं मिला।" : "This job was not found on the server.");
+            body = new FormData();
+            body.append("decision", p.decision);
+            if (p.reason) body.append("reason", p.reason);
+            if (f.signature) body.append("signature", f.signature, "signature.png");
+            return post("jobs/" + jobId + "/farmer-confirm/", body, row);
         }
         if (row.type === "breakdown") return post("breakdowns/", p, row);
         throw failed("Unknown action " + row.type);
@@ -437,6 +483,9 @@
             if (photos.field_photo) files.field_photo = photos.field_photo;
             closeSheet();
             await enqueue({ type: "complete", assignmentId: job.assignment_id, jobId: job.job_id, payload: payload, files: files });
+            // Hand the phone to the farmer. A complete that failed to save leaves the job open, so no screen.
+            var after = jobByAid(job.assignment_id) || job;
+            if (effective(after).status === "COMPLETED") openFarmerConfirm(after);
         });
     }
 
@@ -486,6 +535,69 @@
             else if (what === "reset") { points = []; paint(); }
         });
         return { stop: function () { if (watchId !== null) navigator.geolocation.clearWatch(watchId); watchId = null; } };
+    }
+
+    /* Farmer's screen: summary, then Yes (signature) or No (reason). Skip leaves the job Awaiting farmer. */
+    function openFarmerConfirm(job) {
+        var facts = completionFacts(job);
+        var rows = "<div><dt>" + esc(t("machine")) + "</dt><dd>" + esc(facts.machine) + "</dd></div>" +
+            "<div><dt>" + esc(t("hours")) + "</dt><dd>" + esc(facts.hours !== null ? facts.hours : "—") + "</dd></div>" +
+            "<div><dt>" + esc(t("acres")) + "</dt><dd>" + esc(facts.acres !== null ? facts.acres : "—") + "</dd></div>" +
+            "<div><dt>" + esc(t("bill")) + "</dt><dd>" + (facts.bill ? "₹" + esc(facts.bill) : esc(t("billLater"))) + "</dd></div>";
+        openSheet(t("confirmTitle") + " · " + job.farmer.name,
+            '<p class="op-hand">' + esc(t("confirmHand")) + '</p><dl class="op-facts op-facts--big">' + rows + "</dl>" +
+            '<div class="op-decide"><button class="btn btn-primary op-big" type="button" data-decide="yes">' + esc(t("confirmYes")) + "</button>" +
+            '<button class="btn op-big" type="button" data-decide="no">' + esc(t("confirmNo")) + "</button></div>" +
+            '<div class="dialog-foot"><button class="btn btn-ghost" type="button" data-close>' + esc(t("confirmLater")) + "</button></div>");
+        $("[data-decide=yes]", el.sheet).addEventListener("click", function () { openSignPad(job); });
+        $("[data-decide=no]", el.sheet).addEventListener("click", function () { openDispute(job); });
+    }
+
+    function openSignPad(job) {
+        var form = openSheet(t("confirmTitle") + " · " + job.farmer.name,
+            '<p>' + esc(t("signHere")) + '</p><canvas class="op-sign" width="600" height="240" aria-label="' + esc(t("signHere")) + '"></canvas>' +
+            '<div class="dialog-foot"><button class="btn" type="button" data-sign="back">' + esc(t("back")) + '</button>' +
+            '<button class="btn" type="button" data-sign="clear">' + esc(t("clearSign")) + '</button>' +
+            '<button class="btn btn-primary" type="button" data-sign="submit">' + esc(t("submitSign")) + "</button></div>");
+        var canvas = $(".op-sign", form), ctx = canvas.getContext("2d"), drawing = false, inked = false;
+        canvas.style.touchAction = "none";
+        ctx.lineWidth = 3; ctx.lineCap = "round"; ctx.strokeStyle = "#1d2b1f";
+        function point(event) {
+            var box = canvas.getBoundingClientRect();
+            return { x: (event.clientX - box.left) * canvas.width / box.width, y: (event.clientY - box.top) * canvas.height / box.height };
+        }
+        canvas.addEventListener("pointerdown", function (event) {
+            drawing = true; inked = true; canvas.setPointerCapture(event.pointerId);
+            var p = point(event); ctx.beginPath(); ctx.moveTo(p.x, p.y);
+        });
+        canvas.addEventListener("pointermove", function (event) {
+            if (!drawing) return;
+            var p = point(event); ctx.lineTo(p.x, p.y); ctx.stroke();
+        });
+        ["pointerup", "pointercancel"].forEach(function (name) { canvas.addEventListener(name, function () { drawing = false; }); });
+        $("[data-sign=back]", form).addEventListener("click", function () { openFarmerConfirm(job); });
+        $("[data-sign=clear]", form).addEventListener("click", function () { ctx.clearRect(0, 0, canvas.width, canvas.height); inked = false; });
+        $("[data-sign=submit]", form).addEventListener("click", function () {
+            if (!inked) { formError(form, t("signNeeded")); return; }
+            canvas.toBlob(async function (blob) {
+                closeSheet();
+                if (blob) await enqueue({ type: "farmer_confirm", assignmentId: job.assignment_id, jobId: job.job_id, payload: { decision: "confirm" }, files: { signature: blob } });
+            }, "image/png");
+        });
+    }
+
+    function openDispute(job) {
+        var form = openSheet(t("confirmTitle") + " · " + job.farmer.name,
+            field("reason", t("reasonLabel"), '<textarea name="reason" maxlength="500" required></textarea>') +
+            '<div class="dialog-foot"><button class="btn" type="button" data-back>' + esc(t("back")) + '</button>' +
+            '<button class="btn btn-primary" type="button" data-send-dispute>' + esc(t("sendDispute")) + "</button></div>");
+        $("[data-back]", form).addEventListener("click", function () { openFarmerConfirm(job); });
+        $("[data-send-dispute]", form).addEventListener("click", async function () {
+            var reason = $("[name=reason]", form).value.trim();
+            if (!reason) { formError(form, t("reasonNeeded")); return; }
+            closeSheet();
+            await enqueue({ type: "farmer_confirm", assignmentId: job.assignment_id, jobId: job.job_id, payload: { decision: "dispute", reason: reason } });
+        });
     }
 
     function machineOptions(selected) {
@@ -640,6 +752,7 @@
             else if (act === "complete") openComplete(job);
             else if (act === "location") shareLocation(job);
             else if (act === "diesel") openDiesel(job);
+            else if (act === "confirm") openFarmerConfirm(job);
         });
         el.attention.addEventListener("click", async function (event) {
             var button = event.target.closest("[data-fix]");
