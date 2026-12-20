@@ -16,6 +16,7 @@ from telegram.ext import (
 from bot.handlers.booking import booking_conversation_handler
 from bot.handlers.confirmation import job_confirmation_action, job_follow_up_action
 from bot.handlers.contact import handle_contact
+from bot.handlers.register import register_conversation_handler
 from bot.handlers.farmer_records import booking_cancel_action, send_bill_pdf
 from bot.handlers.language import (
     handle_language_button,
@@ -41,6 +42,7 @@ def build_application(token: str, request=None) -> Application:
 
     # 1. All ConversationHandlers first so their steps and /start /help fallbacks run first.
     application.add_handler(booking_conversation_handler())
+    application.add_handler(register_conversation_handler())
 
     # 2. Commands outside conversations.
     application.add_handler(

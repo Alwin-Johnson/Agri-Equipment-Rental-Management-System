@@ -287,7 +287,7 @@ def test_build_application_registers_start_and_help_restricted_to_private_chats(
         if isinstance(h, CallbackQueryHandler) and h.callback is menu_action
     )
     msg_indices = [i for i, h in enumerate(handlers) if isinstance(h, MessageHandler)]
-    assert len(conv_indices) == 1
+    assert len(conv_indices) == 2  # booking and registration
     assert all(handlers[i].conversation_timeout == timedelta(minutes=7) for i in conv_indices)
     assert max(conv_indices) < min(cb_indices)
     assert all(i <= menu_index for i in cb_indices if handlers[i].callback is not operator_portal_action)
@@ -608,6 +608,48 @@ def test_booking_conversation_district_switch_custom_date_and_change(monkeypatch
 
 
 @pytest.mark.django_db(transaction=True)
+def test_unknown_number_can_register_as_a_new_farmer(monkeypatch, village):
+    monkeypatch.setattr(CallbackQuery, "answer", AsyncMock())
+    application = build_application("123:dummy")
+    ctx = make_context()
+
+    def send(update):
+        async_to_sync(dispatch_update)(application, update, ctx)
+        return ctx.bot.send_message.call_args.kwargs
+
+    asked = send(make_update(text=None, contact=Contact("+91 98765-43210", "Test", user_id=555)))
+    assert "register now" in asked["text"] and "******3210" in asked["text"]
+    assert [b.callback_data for b in asked["reply_markup"].inline_keyboard[0]] == ["reg:yes", "reg:no"]
+
+    assert "What is your name" in send(make_callback_update("reg:yes", 2, language_code="en"))["text"]
+    assert "full name" in send(make_update(text="12"))["text"]
+    villages = send(make_update(text="  Ramesh   Patel "))
+    assert "Which village" in villages["text"]  # one district, so it goes straight to its villages
+    send(make_callback_update(f"reg:vil:{village.pk}", 3, language_code="en"))
+
+    farmer = Farmer.objects.get(phone="9876543210")
+    assert (farmer.name, farmer.village, farmer.telegram_chat_id, farmer.preferred_language) == ("Ramesh Patel", village, 111, "en")
+    texts = [call.kwargs["text"] for call in ctx.bot.send_message.call_args_list]
+    assert any("You're registered, Ramesh Patel" in text for text in texts)
+
+
+def test_unknown_number_can_decline_registration(monkeypatch, village):
+    monkeypatch.setattr(CallbackQuery, "answer", AsyncMock())
+    application = build_application("123:dummy")
+    ctx = make_context()
+    async_to_sync(dispatch_update)(application, make_update(text=None, contact=Contact("9876543210", "Test", user_id=555)), ctx)
+    async_to_sync(dispatch_update)(application, make_callback_update("reg:no", 2, language_code="en"), ctx)
+    assert "Ask the office" in ctx.bot.send_message.call_args.kwargs["text"]
+    assert not Farmer.objects.filter(phone="9876543210").exists()
+
+
+def test_registering_links_to_a_record_the_office_added_meanwhile(village):
+    Farmer.objects.create(name="Office copy", phone="9876543210", village=village)
+    outcome, record = identity._register_farmer(111, "+919876543210", "Ramesh", village.pk, "hi")
+    assert outcome == identity.LINKED and record.name == "Office copy" and record.telegram_chat_id == 111
+    assert Farmer.objects.count() == 1
+
+
 def test_returning_farmer_picks_a_saved_field_instead_of_retyping_it(monkeypatch, farmer, machine_type):
     farmer.telegram_chat_id = 111
     farmer.preferred_language = Farmer.Language.ENGLISH

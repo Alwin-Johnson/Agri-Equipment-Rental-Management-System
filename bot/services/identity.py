@@ -7,7 +7,7 @@ No new models or fields: linking only fills the existing
 import re
 
 from asgiref.sync import sync_to_async
-from django.db import connection, transaction
+from django.db import IntegrityError, connection, transaction
 from core.models import Farmer, Mechanic, Operator
 from core.phones import matching_mobile_numbers, normalize_indian_phone
 
@@ -102,6 +102,29 @@ def _link_mechanic_by_phone(chat_id: int, raw_phone: str) -> tuple[str, Mechanic
 
 async def link_mechanic_by_phone(chat_id: int, phone: str) -> tuple[str, Mechanic | None]:
     return await sync_to_async(_link_mechanic_by_phone, thread_sensitive=True)(chat_id, phone)
+
+
+def _register_farmer(chat_id: int, raw_phone: str, name: str, village_id: int, language: str) -> tuple[str, Farmer | Operator | None]:
+    """Create a farmer for a verified phone that has no account, and link this chat to it.
+
+    If the office added the number (or another chat linked) in the meantime, link to that record instead.
+    """
+    outcome, record = _link_by_phone(chat_id, raw_phone)
+    if outcome != NOT_FOUND:
+        return outcome, record
+    try:
+        with transaction.atomic():
+            farmer = Farmer.objects.create(
+                name=name, phone=normalize_indian_phone(raw_phone), village_id=village_id,
+                telegram_chat_id=chat_id, preferred_language=language,
+            )
+    except IntegrityError:
+        return _link_by_phone(chat_id, raw_phone)
+    return LINKED, farmer
+
+
+async def register_farmer(chat_id: int, raw_phone: str, name: str, village_id: int, language: str) -> tuple[str, Farmer | Operator | None]:
+    return await sync_to_async(_register_farmer, thread_sensitive=True)(chat_id, raw_phone, name, village_id, language)
 
 
 async def get_linked_account(chat_id: int) -> tuple[str, Farmer | Operator] | None:
