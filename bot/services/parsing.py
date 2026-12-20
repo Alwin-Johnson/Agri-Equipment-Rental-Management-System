@@ -44,17 +44,6 @@ def parse_nonnegative_decimal(raw: str | None) -> Decimal | None:
     return parse_meter_reading(raw)
 
 
-def parse_stoppage_minutes(raw: str | None) -> int | None:
-    """Non-billable stoppage in whole minutes, 0..1440, with Devanagari digits."""
-    if not raw:
-        return None
-    normalized = normalize_digits(raw)
-    if not re.fullmatch(r"\d{1,4}", normalized):
-        return None
-    minutes = int(normalized)
-    return minutes if 0 <= minutes <= 1440 else None
-
-
 def parse_custom_date(raw: str | None, today: date) -> date | None:
     """Parse day/month with an optional year, otherwise use the next occurrence."""
     if not raw:

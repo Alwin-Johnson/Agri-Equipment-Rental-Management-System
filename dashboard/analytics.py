@@ -170,7 +170,7 @@ def type_earnings(lines):
         used = jobs[machine_type.pk].values()
         unit = machine_type.billing_unit
         if unit == MachineType.BillingUnit.HOUR:
-            quantity = sum((job.billable_hours or ZERO for job in used), ZERO)
+            quantity = sum((job.hours_worked or ZERO for job in used), ZERO)
         elif unit == MachineType.BillingUnit.ACRE:
             quantity = sum((job.acres_covered or ZERO for job in used), ZERO)
         else:

@@ -16,7 +16,7 @@ from billing.services import create_bill_for_job
 from bookings.follow_up import offer_for_job
 from bookings.models import Assignment, Booking
 from bookings.status import InvalidTransition, transition
-from core.models import Machine, MachineType, Operator
+from core.models import Machine, Operator
 from notifications.models import NotificationLog
 from notifications.farmer_updates import work_started
 from notifications.messages import job_completed, job_confirmation_markup
@@ -44,14 +44,6 @@ def _attach_photo(field, photo, prefix: str, pk: int) -> None:
         field.save(f"{prefix}-{pk}.jpg", ContentFile(bytes(photo)), save=False)
     else:
         field.save(getattr(photo, "name", f"{prefix}-{pk}.jpg"), photo, save=False)
-
-
-def _validated_stoppage(stoppage_minutes) -> int:
-    if stoppage_minutes is None:
-        return 0
-    if isinstance(stoppage_minutes, bool) or not isinstance(stoppage_minutes, int) or not 0 <= stoppage_minutes <= 1440:
-        raise ValidationError("Stoppage must be whole minutes between 0 and 1440.")
-    return stoppage_minutes
 
 
 def start_job(assignment: Assignment, reading, photo=None) -> Job:
@@ -122,9 +114,7 @@ def set_job_location(job: Job, lat, lng) -> Job:
     return locked_job
 
 
-def complete_job(
-    job: Job, end_reading, acres, photo=None, *, field_photo=None, stoppage_minutes=None
-) -> Job:
+def complete_job(job: Job, end_reading, acres, photo=None, *, field_photo=None) -> Job:
     """Record job completion, move booking IN_PROGRESS -> COMPLETED, and issue a bill."""
     end_meter = _to_decimal(end_reading, "ending hour-meter reading")
     if end_meter < 0:
@@ -133,8 +123,6 @@ def complete_job(
     acres_covered = _to_decimal(acres, "acres covered")
     if acres_covered <= 0:
         raise ValidationError("Acres covered must be greater than zero.")
-
-    stoppage = _validated_stoppage(stoppage_minutes)
 
     with transaction.atomic():
         machine = Machine.objects.select_for_update().get(pk=job.assignment.machine_id)
@@ -157,8 +145,6 @@ def complete_job(
             raise ValidationError("This machine has an unresolved breakdown. Staff must resolve it before completion.")
         if end_meter < locked_job.start_hour_meter:
             raise ValidationError("The ending meter reading must be at least the starting reading.")
-        if booking.machine_type.billing_unit == MachineType.BillingUnit.HOUR and Decimal(stoppage) > (end_meter - locked_job.start_hour_meter) * 60:
-            raise ValidationError("Non-billable stoppage cannot exceed the recorded meter hours.")
 
         locked_job.ended_at = timezone.now()
         locked_job.end_hour_meter = end_meter
@@ -166,11 +152,10 @@ def complete_job(
         _attach_photo(locked_job.end_photo, photo, "end", locked_job.pk)
         if field_photo and not locked_job.field_photo:
             _attach_photo(locked_job.field_photo, field_photo, "field", locked_job.pk)
-        locked_job.stoppage_minutes = stoppage
         locked_job.full_clean(exclude=["start_photo", "end_photo", "field_photo"])
         locked_job.save(
             update_fields=[
-                "ended_at", "end_hour_meter", "acres_covered", "stoppage_minutes", "end_photo", "field_photo",
+                "ended_at", "end_hour_meter", "acres_covered", "end_photo", "field_photo",
             ]
         )
 
