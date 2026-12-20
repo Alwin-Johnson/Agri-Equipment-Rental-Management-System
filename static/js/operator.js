@@ -411,6 +411,23 @@
 
     function jobByAid(aid) { return state.jobs.filter(function (j) { return j.assignment_id === aid; })[0]; }
 
+    // Sends a compressed meter photo to the AI reader and fills `input` with the reading.
+    // The operator still checks and edits the number before submitting (confirm-and-edit).
+    async function readMeter(photo, input, ocr) {
+        if (!navigator.onLine) { ocr.textContent = t("ocrOffline"); return; }
+        ocr.textContent = t("ocrBusy");
+        try {
+            var body = new FormData();
+            body.append("photo", photo, "meter.jpg");
+            var response = await fetch(API + "meter-read/", { method: "POST", credentials: "same-origin", headers: { "X-CSRFToken": csrf() }, body: body });
+            var data = response.ok ? await response.json() : null;
+            if (data && data.reading) {
+                input.value = data.reading; input.focus(); input.select();
+                ocr.textContent = t("ocrReading", { v: data.reading });
+            } else ocr.textContent = t("ocrFailed");
+        } catch (e) { ocr.textContent = t("ocrOffline"); }
+    }
+
     function openStart(job) {
         var form = openSheet(t("startTitle") + " · " + job.farmer.name,
             field("photo", t("meterPhoto"), '<input type="file" name="photo" accept="image/*" capture="environment">') +
@@ -423,19 +440,7 @@
             photo = null; ocr.textContent = "";
             if (!file) return;
             photo = await compress(file);
-            if (!navigator.onLine) { ocr.textContent = t("ocrOffline"); return; }
-            ocr.textContent = t("ocrBusy");
-            try {
-                var body = new FormData();
-                body.append("photo", photo, "meter.jpg");
-                var response = await fetch(API + "meter-read/", { method: "POST", credentials: "same-origin", headers: { "X-CSRFToken": csrf() }, body: body });
-                var data = response.ok ? await response.json() : null;
-                if (data && data.reading) {
-                    var input = $("[name=reading]", form);
-                    input.value = data.reading; input.focus(); input.select();
-                    ocr.textContent = t("ocrReading", { v: data.reading });
-                } else ocr.textContent = t("ocrFailed");
-            } catch (e) { ocr.textContent = t("ocrOffline"); }
+            await readMeter(photo, $("[name=reading]", form), ocr);
         });
         form.addEventListener("submit", async function (event) {
             event.preventDefault();
@@ -453,6 +458,7 @@
         var form = openSheet(t("completeTitle") + " · " + job.farmer.name,
             field("end_reading", t("endReading"), '<input name="end_reading" inputmode="decimal" autocomplete="off" required>', info.startReading ? t("startedAt", { v: info.startReading }) : "") +
             field("end_photo", t("endPhoto"), '<input type="file" name="end_photo" accept="image/*" capture="environment">') +
+            '<p class="op-ocr" id="ocr-end" role="status"></p>' +
             field("field_photo", t("fieldPhoto"), '<input type="file" name="field_photo" accept="image/*" capture="environment">') +
             field("acres", t("acresCovered"), '<input name="acres" inputmode="decimal" autocomplete="off" required>', t("area") + ": " + job.area_acres + " " + t("acres")) +
             '<div class="op-walk" id="walk"></div>' +
@@ -462,6 +468,11 @@
             $("[name=" + name + "]", form).addEventListener("change", async function (event) {
                 var file = event.target.files[0];
                 photos[name] = file ? await compress(file) : null;
+                if (name === "end_photo") {
+                    var ocrEnd = $("#ocr-end", form);
+                    ocrEnd.textContent = "";
+                    if (photos.end_photo) await readMeter(photos.end_photo, $("[name=end_reading]", form), ocrEnd);
+                }
             });
         });
         var walker = mountWalker($("#walk", form), $("[name=acres]", form));
