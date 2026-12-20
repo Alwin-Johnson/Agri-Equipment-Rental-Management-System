@@ -2,6 +2,7 @@
 
 import logging
 from datetime import datetime, time, timedelta
+from functools import partial
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 from django.core.exceptions import ValidationError
@@ -17,6 +18,7 @@ from bookings.models import Assignment, Booking
 from bookings.status import InvalidTransition, transition
 from core.models import Machine, MachineType, Operator
 from notifications.models import NotificationLog
+from notifications.farmer_updates import work_started
 from notifications.messages import job_completed, job_confirmation_markup
 from notifications.service import notify, notify_staff
 from .mechanic_alerts import active_mechanics_with_chat, alert_mechanics
@@ -89,6 +91,10 @@ def start_job(assignment: Assignment, reading, photo=None) -> Job:
             transition(booking, Booking.Status.IN_PROGRESS)
         except InvalidTransition as exc:
             raise ValidationError(str(exc)) from exc
+
+        transaction.on_commit(partial(
+            notify, farmer=booking.farmer, template_key=f"work_started:{job.pk}", text=work_started(job),
+        ))
 
     return job
 

@@ -21,7 +21,7 @@ class Migration(migrations.Migration):
 
     dependencies = [
         ('bookings', '0008_missed_call'),
-        ('core', '0008_farmfield'),
+        ('core', '0010_farmfield'),
     ]
 
     operations = [

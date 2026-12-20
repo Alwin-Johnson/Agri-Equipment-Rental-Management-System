@@ -5,6 +5,10 @@ from django.utils import timezone
 from core.formatting import format_decimal
 from core.phones import normalize_indian_phone as normalize_phone
 
+from .farmer_updates import (  # noqa: F401  (re-exported for existing callers)
+    booking_cancelled, booking_received, has_slot, schedule_changes, scheduled,
+)
+
 
 def whatsapp_url(phone, text):
     number = normalize_phone(phone)
@@ -16,22 +20,15 @@ def farmer_greeting(farmer):
 
 
 def booking_message(booking, assignment=None, position=None):
-    greeting = f"नमस्ते {booking.farmer.name} जी, "
-    signature = " – धरती एग्री रेंटल्स"
-    if assignment and assignment.slot.lower and assignment.slot.upper:
-        start = timezone.localtime(assignment.slot.lower)
-        end = timezone.localtime(assignment.slot.upper)
-        return (
-            greeting + f"आपकी बुकिंग पक्की है: {booking.machine_type}, {start:%d/%m/%Y} को "
-            f"{start:%H:%M}–{end:%H:%M} बजे, गाँव {booking.village}। "
-            f"ऑपरेटर: {assignment.operator} ({assignment.operator.phone})।" + signature
-        )
+    if has_slot(assignment):
+        return scheduled(booking, assignment)
     if position is not None:
-        return (
-            greeting + f"आपकी {booking.machine_type} बुकिंग मिल गई है। कतार में आपका नंबर {position} है। "
-            "मशीन तय होते ही हम बताएँगे।" + signature
-        )
+        return booking_received(booking, position)
     return farmer_greeting(booking.farmer)
+
+
+def booking_changed(booking, assignment, previous=None):
+    return scheduled(booking, assignment, changes=schedule_changes(previous, assignment))
 
 
 def bill_reminder(bill, balance, vpa):
@@ -62,22 +59,6 @@ def payment_received(bill, amount, balance):
     text = f"नमस्ते {bill.farmer.name} जी, बिल {bill.number} के लिए ₹{amount:.2f} का भुगतान मिल गया है।"
     text += " पूरा बिल चुका दिया गया, धन्यवाद!" if balance <= 0 else f" ₹{balance:.2f} अभी बाकी हैं।"
     return text + " – धरती एग्री रेंटल्स"
-
-
-def booking_changed(booking, assignment):
-    start = timezone.localtime(assignment.slot.lower)
-    end = timezone.localtime(assignment.slot.upper)
-    return (
-        f"नमस्ते {booking.farmer.name} जी, आपकी बुकिंग का समय बदला है: {booking.machine_type}, "
-        f"{start:%d/%m/%Y} को {start:%H:%M}–{end:%H:%M} बजे। – धरती एग्री रेंटल्स"
-    )
-
-
-def booking_cancelled(booking):
-    return (
-        f"नमस्ते {booking.farmer.name} जी, आपकी {booking.machine_type} की बुकिंग रद्द कर दी गई है।"
-        " – धरती एग्री रेंटल्स"
-    )
 
 
 def job_tomorrow(assignment):

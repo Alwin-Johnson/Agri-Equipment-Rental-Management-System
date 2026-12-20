@@ -9,6 +9,7 @@ from django.utils import timezone
 
 from core.models import MachineType
 from operations.models import Job
+from .delivery import schedule_bill_delivery
 from .models import Bill, BillLine
 
 BILL_DUE_DAYS = 7
@@ -80,4 +81,5 @@ def create_bill_for_job(job: Job) -> Bill:
             unit=bill_unit,
             rate=rate,
         )
+        schedule_bill_delivery(bill)
         return bill

@@ -21,14 +21,8 @@ class Channel(ABC):
         """Send a message to the given recipient."""
 
 
-def _post(url, payload, *, headers=None):
-    # HTTPX's Client logs the full URL at INFO. Telegram puts its token
-    # in that URL, so use the transport directly.
+def _send(request):
     try:
-        request = httpx.Request(
-            "POST", url, json=payload, headers=headers,
-            extensions={"timeout": httpx.Timeout(10).as_dict()},
-        )
         with httpx.HTTPTransport() as transport:
             response = transport.handle_request(request)
             try:
@@ -42,6 +36,16 @@ def _post(url, payload, *, headers=None):
     raise RuntimeError("The messaging provider could not be reached")
 
 
+def _timeout():
+    return httpx.Timeout(10).as_dict()
+
+
+def _post(url, payload, *, headers=None):
+    # HTTPX's Client logs the full URL at INFO. Telegram puts its token
+    # in that URL, so use the transport directly.
+    return _send(httpx.Request("POST", url, json=payload, headers=headers, extensions={"timeout": _timeout()}))
+
+
 class TelegramChannel(Channel):
     name = "telegram"
 
@@ -53,6 +57,20 @@ class TelegramChannel(Channel):
         if reply_markup is not None:
             payload["reply_markup"] = reply_markup
         result = _post(f"https://api.telegram.org/bot{token}/sendMessage", payload)
+        return isinstance(result, dict) and result.get("ok") is True
+
+    def send_document(self, chat_id, document: bytes, filename: str, caption: str = "") -> bool:
+        """Upload a file (for example a bill PDF) with sendDocument. Returns True when Telegram accepted it."""
+        token = settings.TELEGRAM_BOT_TOKEN
+        if not token:
+            raise ChannelNotConfigured("Telegram bot token not set")
+        request = httpx.Request(
+            "POST", f"https://api.telegram.org/bot{token}/sendDocument",
+            data={"chat_id": str(chat_id), "caption": caption[:1024]},
+            files={"document": (filename, document, "application/pdf")},
+            extensions={"timeout": _timeout()},
+        )
+        result = _send(request)
         return isinstance(result, dict) and result.get("ok") is True
 
 

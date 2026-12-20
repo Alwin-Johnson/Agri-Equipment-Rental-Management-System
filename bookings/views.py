@@ -13,7 +13,7 @@ from billing.models import Bill
 from config.page_views import list_page
 from core.models import Farmer, Machine
 from core.roles import staff_required
-from notifications.messages import booking_cancelled, booking_changed, booking_message
+from notifications.messages import booking_cancelled, booking_message
 from notifications.models import NotificationLog
 from notifications.presentation import HANDOFF_PREFIX
 from notifications.service import notify
@@ -22,6 +22,7 @@ from operations.proof import job_proof
 from .estimates import estimate_price
 from .groups import slot_length
 from .missed_calls import mark_booked
+from .notices import booking_snapshot, notify_back_in_queue, notify_booking_saved, scheduled_replacement_text
 from .forms import (
     AcresPreview, AssignmentForm, AssignmentPrefill, BookingFilters, BookingForm, calculate_acres, saved_field_choices,
 )
@@ -124,6 +125,7 @@ def booking_edit(request, pk=None):
         with transaction.atomic():
             booking = get_object_or_404(Booking.objects.select_for_update(), pk=pk) if pk is not None else Booking()
             previous_type = booking.machine_type_id
+            before = booking_snapshot(booking) if booking.pk else None
             form = BookingForm(request.POST, instance=booking,
                                locked_type=bool(booking.pk and booking.active_assignment))
             if form.is_valid():
@@ -131,6 +133,7 @@ def booking_edit(request, pk=None):
                     booking.requires_rain = booking.machine_type.needs_rain_to_open
                 form.save()
                 mark_booked(missed_call_id, booking, request.user)
+                notify_booking_saved(booking, before)
                 messages.success(request, f"Booking saved for {booking.farmer}.")
                 return redirect("bookings:detail", pk=booking.pk)
         preview = preview_context(request.POST, locked_machine_type=previous_type if form.fields["machine_type"].disabled else None)
@@ -334,12 +337,12 @@ def assign(request, pk):
                     if rain["waiting"]:
                         apply_override(booking, request.user.get_username(), rain)
                     transition(booking, Booking.Status.SCHEDULED)
-                    kind, build_message = (
-                        ("booking_changed", booking_changed) if replacing else ("booking_confirmed", booking_message)
-                    )
+                    if replacing:
+                        kind, text = "booking_changed", scheduled_replacement_text(booking, assignment)
+                    else:
+                        kind, text = "booking_confirmed", booking_message(booking, assignment)
                     transaction.on_commit(partial(
-                        notify, farmer=booking.farmer, template_key=f"{kind}:{assignment.pk}",
-                        text=build_message(booking, assignment),
+                        notify, farmer=booking.farmer, template_key=f"{kind}:{assignment.pk}", text=text,
                     ))
                     messages.success(request, f"Machine and operator assigned for {booking.farmer}.")
                     return redirect("bookings:detail", pk=pk)
@@ -362,6 +365,7 @@ def replan(request, pk):
             messages.success(request, f"Previous assignment kept. Choose a new slot for {booking.farmer}.")
         else:
             messages.success(request, f"Booking moved to queue for {booking.farmer}.")
+        notify_back_in_queue(booking)
     return redirect("bookings:detail", pk=pk)
 
 

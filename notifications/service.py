@@ -72,6 +72,48 @@ def notify(
     return log
 
 
+def notify_document(*, farmer, template_key, document: bytes, filename: str, caption: str) -> NotificationLog:
+    """Send a file to a farmer's Telegram chat and log the attempt like ``notify``. Telegram only."""
+    status = NotificationLog.Status
+    log = NotificationLog(farmer=farmer, template_key=template_key, text=caption, channel="TELEGRAM")
+    try:
+        with transaction.atomic():
+            log.save(force_insert=True)
+    except DatabaseError:
+        logger.error("Could not record a document notification attempt")
+        log.status = status.FAILED
+        log.error = "The notification log is unavailable"
+        return log
+
+    sent_at = None
+    error = ""
+    try:
+        if not farmer.telegram_chat_id:
+            outcome, error = status.NO_CHANNEL, "Farmer has not linked Telegram"
+        elif get_channel("telegram").send_document(farmer.telegram_chat_id, document, filename, caption):
+            outcome, sent_at = status.SENT, timezone.now()
+        else:
+            outcome, error = status.FAILED, "The messaging provider rejected the document"
+    except ChannelNotConfigured as exc:
+        outcome, error = status.NO_CHANNEL, str(exc)
+    except Exception:
+        outcome, error = status.FAILED, "The messaging provider could not send the document"
+
+    if settings.TELEGRAM_BOT_TOKEN:
+        error = error.replace(settings.TELEGRAM_BOT_TOKEN, "[redacted]")
+    log.status, log.error, log.sent_at = outcome, error[:200], sent_at
+    try:
+        with transaction.atomic():
+            log.save(update_fields=["status", "error", "sent_at"])
+    except DatabaseError:
+        logger.error("Could not update the document notification outcome")
+    return log
+
+
+def already_sent(template_key) -> bool:
+    return NotificationLog.objects.filter(template_key=template_key, status=NotificationLog.Status.SENT).exists()
+
+
 def notify_staff(*, template_key, text, repeat_after=None):
     """Email configured staff recipients and log unavailable or failed delivery."""
     sent = NotificationLog.objects.filter(

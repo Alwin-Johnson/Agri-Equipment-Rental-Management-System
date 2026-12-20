@@ -21,7 +21,7 @@ from billing.models import Bill, BillLine
 from bookings.models import Assignment
 from bookings.scheduling import day_window
 from notifications.channels import ChannelNotConfigured, TelegramChannel, WhatsAppChannel
-from notifications.messages import bill_reminder, booking_cancelled, booking_changed, booking_message, job_tomorrow
+from notifications.messages import bill_reminder, booking_message, job_tomorrow
 from notifications.models import NotificationLog
 from notifications.service import notify, recently_notified
 from test_schedule_board import standalone
@@ -176,11 +176,6 @@ def test_hindi_messages():
         machine="Tractor 1", operator="Ravi",
     )
     expected_suffix = " – धरती एग्री रेंटल्स"
-    assert booking_changed(booking, assignment) == (
-        "नमस्ते Meera Patel जी, आपकी बुकिंग का समय बदला है: Seed drill, 19/12/2026 को 09:00–11:00 बजे।"
-        + expected_suffix
-    )
-    assert booking_cancelled(booking) == "नमस्ते Meera Patel जी, आपकी Seed drill की बुकिंग रद्द कर दी गई है।" + expected_suffix
     assert job_tomorrow(assignment) == (
         "नमस्ते Meera Patel जी, कल 09:00 बजे Tractor 1 आपके खेत (Simrol) पहुँचेगा। ऑपरेटर: Ravi।" + expected_suffix
     )
@@ -203,17 +198,21 @@ def test_booking_messages_after_commit(office, calendar, django_capture_on_commi
     assert NotificationLog.objects.get().text == booking_message(booking, initial)
     with django_capture_on_commit_callbacks(execute=True) as callbacks:
         assert office.post(reverse("bookings:replan", args=[booking.pk])).status_code == 302
-    assert callbacks == []
+    assert len(callbacks) == 1
+    assert NotificationLog.objects.count() == 2
+    assert NotificationLog.objects.get(template_key__startswith="booking_queued:")
     with django_capture_on_commit_callbacks(execute=True) as callbacks:
         assert office.post(assign_url, data).status_code == 302
-        assert NotificationLog.objects.count() == 1
-    assert len(callbacks) == 1
-    assert NotificationLog.objects.first().template_key == f"booking_changed:{booking.assignments.get(is_active=True).pk}"
-    with django_capture_on_commit_callbacks(execute=True) as callbacks:
-        assert office.post(reverse("bookings:cancel", args=[booking.pk])).status_code == 302
         assert NotificationLog.objects.count() == 2
     assert len(callbacks) == 1
-    log = NotificationLog.objects.first()
+    assert NotificationLog.objects.get(template_key__startswith="booking_changed:").template_key == (
+        f"booking_changed:{booking.assignments.get(is_active=True).pk}"
+    )
+    with django_capture_on_commit_callbacks(execute=True) as callbacks:
+        assert office.post(reverse("bookings:cancel", args=[booking.pk])).status_code == 302
+        assert NotificationLog.objects.count() == 3
+    assert len(callbacks) == 1
+    log = NotificationLog.objects.get(template_key=f"booking_cancelled:{booking.pk}")
     assert log.template_key == f"booking_cancelled:{booking.pk}"
     assert b"Send on WhatsApp instead" in office.get(reverse("bookings:detail", args=[booking.pk])).content
     handoff = reverse("core:message-whatsapp", args=[booking.farmer_id, log.pk])

@@ -8,6 +8,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from billing.models import Bill, BillLine, Payment, ToolDepositRefund
+from billing.delivery import schedule_bill_delivery
 from billing.services import BILL_DUE_DAYS
 from core.models import Farmer
 from .models import Tool, ToolCheckout
@@ -190,6 +191,7 @@ def create_bill_for_tool_checkout(
             paid_at=preview["returned_at"],
             reference=f"Withheld from tool deposit #{checkout.pk}",
         )
+    schedule_bill_delivery(bill)
     return bill
 
 
