@@ -77,7 +77,14 @@ def service_worker(request):
     with open(path, encoding="utf-8") as handle:
         source = handle.read()
     assets = [static(name) for name in PRECACHE_STATIC] + [reverse("operator:manifest")]
-    version = hashlib.sha256((source + json.dumps(assets)).encode()).hexdigest()[:12]
+    # Hash the precached files too, so editing operator.js alone gives phones a new cache.
+    digest = hashlib.sha256((source + json.dumps(assets)).encode())
+    for name in PRECACHE_STATIC:
+        found = finders.find(name)
+        if found:
+            with open(found, "rb") as handle:
+                digest.update(handle.read())
+    version = digest.hexdigest()[:12]
     header = (
         f"self.KS_VERSION = {json.dumps(version)};\n"
         f"self.KS_SHELL = {json.dumps(reverse('operator:portal'))};\n"
