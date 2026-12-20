@@ -369,14 +369,12 @@ def test_machines_page_links_to_spares(office):
 def test_booking_detail_shows_job_proof_with_location(office, scheduled_job):
     scheduled_job.lat = Decimal("22.719568")
     scheduled_job.lng = Decimal("75.857727")
-    scheduled_job.stoppage_minutes = 15
     scheduled_job.field_photo = "jobs/2026/12/missing-field.jpg"  # file not on disk
     scheduled_job.save()
     booking = scheduled_job.assignment.booking
     html = office.get(reverse("bookings:detail", args=[booking.pk])).content.decode()
     assert "Job proof" in html
     assert "openstreetmap.org/?mlat=22.719568" in html and "mlon=75.857727#map=16/22.719568/75.857727" in html
-    assert "15 min" in html
     assert "No photo on file" in html
 
 

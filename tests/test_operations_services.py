@@ -137,19 +137,16 @@ def test_complete_job_raises_machine_engine_hours(scheduled_assignment):
     assert machine.engine_hours == Decimal("103.50")
 
 
-def test_hourly_stoppage_deducted_without_changing_meter(scheduled_assignment):
+def test_hourly_bill_uses_the_full_meter_hours(scheduled_assignment):
     machine_type = scheduled_assignment.machine.machine_type
     machine_type.billing_unit = MachineType.BillingUnit.HOUR
     machine_type.save(update_fields=["billing_unit"])
     job = start_job(scheduled_assignment, Decimal("100"))
     set_job_location(job, "22.1234567", "75.1234567")
-    with pytest.raises(ValidationError):
-        complete_job(job, Decimal("103"), Decimal("4"), stoppage_minutes=181)
-    completed = complete_job(job, Decimal("103"), Decimal("4"), field_photo=_tiny_jpeg(), stoppage_minutes=30)
+    completed = complete_job(job, Decimal("103"), Decimal("4"), field_photo=_tiny_jpeg())
     assert completed.hours_worked == Decimal("3")
-    assert completed.billable_hours == Decimal("2.50")
-    assert completed.field_photo.name and completed.stoppage_minutes == 30
-    assert create_bill_for_job(completed).lines.get().quantity == Decimal("2.50")
+    assert completed.field_photo.name
+    assert create_bill_for_job(completed).lines.get().quantity == Decimal("3.00")
     with pytest.raises(ValidationError):
         set_job_location(completed, "22", "75")
 

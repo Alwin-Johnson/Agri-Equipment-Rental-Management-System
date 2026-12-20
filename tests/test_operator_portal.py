@@ -201,7 +201,7 @@ def test_complete_is_idempotent_and_does_not_notify_twice(op_client, assignment,
     op_client.post(f"/operator/api/assignments/{assignment.pk}/start/", start_payload())
     job = Job.objects.get()
     url = f"/operator/api/jobs/{job.pk}/complete/"
-    data = {"end_reading": "102.50", "acres": "5.00", "stoppage_minutes": "0", "confirm": "true"}
+    data = {"end_reading": "102.50", "acres": "5.00", "extra_field": "ignored", "confirm": "true"}
     with django_capture_on_commit_callbacks(execute=True):
         first = op_client.post(url, data)
     assert first.status_code == 200 and "replayed" not in first.json()
