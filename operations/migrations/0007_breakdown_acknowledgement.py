@@ -7,7 +7,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('core', '0009_mechanic'),
+        ('core', '0010_mechanic'),
         ('operations', '0006_job_farmer_signature'),
     ]
 
