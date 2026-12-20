@@ -26,7 +26,7 @@ from .notices import booking_snapshot, notify_back_in_queue, notify_booking_save
 from .forms import (
     AcresPreview, AssignmentForm, AssignmentPrefill, BookingFilters, BookingForm, calculate_acres, saved_field_choices,
 )
-from .models import Assignment, Booking, deactivate_assignments
+from .models import COMMON_CROPS, Assignment, Booking, deactivate_assignments
 from .queue import queue_position
 from .rain import RAIN_THRESHOLD_MM, apply_override, rain_line, rain_status, rain_totals, waiting_message
 from .scheduling import day_label, short_time, time_label
@@ -156,7 +156,7 @@ def booking_edit(request, pk=None):
         preview = preview_context({name: form[name].value() for name in PREVIEW_FIELDS})
     return render(request, "bookings/edit.html", {
         "form": form, "heading": "Edit booking" if pk else "New booking",
-        "save_label": "Save booking",
+        "save_label": "Save booking", "common_crops": [crop for crop, _ in COMMON_CROPS],
         "cancel_url": reverse("bookings:detail", args=[pk]) if pk else reverse("bookings:list"),
         "missed_call": missed_call_id, **preview,
     })

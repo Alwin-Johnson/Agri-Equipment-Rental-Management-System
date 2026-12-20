@@ -62,13 +62,15 @@ class BookingForm(forms.ModelForm):
     class Meta:
         model = Booking
         fields = ["farmer_search", "farmer", "saved_field", "machine_type", "village", "area_value", "area_unit",
-                  "preferred_from", "preferred_to", "source", "group", "notes"]
+                  "crop", "preferred_from", "preferred_to", "source", "group", "notes"]
         labels = {"group": "Booking group", "area_value": "Field area"}
         widgets = {
             "preferred_from": forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"}),
             "preferred_to": forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"}),
             "notes": forms.Textarea(attrs={"rows": 3}),
+            "crop": forms.TextInput(attrs={"list": "crop-options", "autocomplete": "off"}),
         }
+        help_texts = {"crop": "Pick a common crop or type another. Leave blank if there is none."}
 
     def __init__(self, *args, locked_type=False, **kwargs):
         super().__init__(*args, **kwargs)
