@@ -19,8 +19,8 @@ from .travel import TRAVEL_SPEED_KMH, travel_for
 
 TRAVEL_HELP = f"Leave blank to work it out from the distance ({TRAVEL_SPEED_KMH:g} km/h)."
 ASSIGN_TRAVEL_HELP = (
-    "Leave blank to use the road time shown next to the machine, "
-    f"or the straight-line distance at {TRAVEL_SPEED_KMH:g} km/h when no road time is known."
+    "Filled in when you pick the slot and machine: the road time shown next to the machine, "
+    f"or the straight-line distance at {TRAVEL_SPEED_KMH:g} km/h when no road time is known. Change it if needed."
 )
 
 
@@ -276,8 +276,8 @@ class AssignmentForm(forms.ModelForm):
         }
         oob = "#id_machine_field, #id_companion_machine_field, #id_operator_field" if required_type else "#id_machine_field, #id_operator_field"
         for name in ("start", "end"):
-            self.fields[name].widget.attrs.update(reload, **{"hx-select-oob": oob})
-        self.fields["machine"].widget.attrs.update(reload, **{"hx-select-oob": "#id_operator_field"})
+            self.fields[name].widget.attrs.update(reload, **{"hx-select-oob": oob + ", #id_travel_minutes_field"})
+        self.fields["machine"].widget.attrs.update(reload, **{"hx-select-oob": "#id_operator_field, #id_travel_minutes_field"})
         if not rain_waiting:
             del self.fields["rain_override"]
 
@@ -322,6 +322,11 @@ class AssignmentForm(forms.ModelForm):
             if not self.is_bound and options:
                 if str(values.get(name) or "") not in {str(option.item.pk) for option in options}:
                     self.initial[name] = options[0].item.pk
+        # Fill in the travel box for the chosen machine, the same way a blank box is worked out on save.
+        chosen = str(self.initial.get("machine") or "")
+        machine = next((option.item for option in machines if str(option.item.pk) == chosen), None)
+        if not self.is_bound and machine is not None:
+            self.initial["travel_minutes"] = travel_for(machine, self.booking, start)[0]
 
     def clean(self):
         data = super().clean()

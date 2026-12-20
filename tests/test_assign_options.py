@@ -116,6 +116,7 @@ def test_osrm_road_time_is_cached_and_a_second_load_makes_no_request(settings, o
     assert first == second
     assert "Tractor 2 · 5 min · at garage (Kampel)" in first  # 4 minutes by road, rounded up to 5
     assert "Tractor 1 · 25 min · at garage (Mhow)" in first
+    assert 'name="travel_minutes" value="5"' in first  # filled in for the preselected nearest machine
     assert VillageTravel.objects.get(from_village=mhow, to_village=simrol).km == Decimal("21.35")
 
 
