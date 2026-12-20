@@ -30,6 +30,8 @@ if NOTIFY_CHANNEL not in {"telegram", "whatsapp"}:
     raise ImproperlyConfigured("NOTIFY_CHANNEL must be telegram or whatsapp")
 
 TELEGRAM_BOT_TOKEN = env("TELEGRAM_BOT_TOKEN", default="").strip()
+# Bot username without the @, for the landing page's "Book on Telegram" link (t.me/<name>). Empty hides the button.
+TELEGRAM_BOT_USERNAME = env("TELEGRAM_BOT_USERNAME", default="").strip().lstrip("@")
 BOT_CONVERSATION_TIMEOUT_MINUTES = env.int("BOT_CONVERSATION_TIMEOUT_MINUTES", default=10)
 TOOL_REMINDER_PERIOD_DAYS = env.int("TOOL_REMINDER_PERIOD_DAYS", default=1)
 SERVICE_REMINDER_PERIOD_DAYS = env.int("SERVICE_REMINDER_PERIOD_DAYS", default=1)
