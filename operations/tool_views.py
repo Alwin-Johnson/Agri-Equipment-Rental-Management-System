@@ -13,6 +13,7 @@ from notifications.models import NotificationLog
 from notifications.reminders import TOOL_REMINDER_PERIOD, send_overdue_tool_reminder
 from .forms import ToolCheckoutForm, ToolDepositRefundForm, ToolForm, ToolReturnForm
 from .models import Tool, ToolCheckout
+from .tool_requests import check_out_request, open_request, open_requests, staff_cancel_request
 from .tool_services import active_checkouts, checkout_tool, record_deposit_refund, return_preview, return_tool
 
 
@@ -27,6 +28,7 @@ def tool_list(request):
     ).select_related("tool", "farmer").order_by("-returned_at", "-pk")
     return render(request, "tools/list.html", {
         "rows": rows,
+        "requests": open_requests(),
         "pending_refunds": pending_refunds,
         "overdue_count": sum(1 for row in rows if row["checkout"] and row["checkout"].is_overdue),
     })
@@ -56,13 +58,34 @@ def tool_checkout(request):
         initial["tool"] = request.GET["tool"]
     if request.GET.get("farmer", "").isdigit():
         initial["farmer"] = request.GET["farmer"]
+    introduction = "The tool’s deposit is collected now. Late days are charged when it comes back."
+    tool_request = None
+    if request.method == "GET" and request.GET.get("request", "").isdigit():
+        tool_request = open_request(int(request.GET["request"]))
+        if tool_request is not None:
+            # Prefill from the farmer's request: the first free tool of the kind, due back on the last rental day.
+            free = Tool.objects.filter(kind=tool_request.kind, status=Tool.Status.AVAILABLE).order_by("name", "pk").first()
+            initial.update({"farmer": tool_request.farmer_id, "due_back": tool_request.due_back, "tool_request": tool_request.pk})
+            if free is not None:
+                initial["tool"] = free.pk
+            introduction = (
+                f"Handing over for request TR-{tool_request.pk}: {tool_request.get_kind_display().lower()} from "
+                f"{tool_request.start_date:%d %b %Y} for {tool_request.days} day(s). The deposit is collected now."
+            )
     form = ToolCheckoutForm(request.POST if request.method == "POST" else None, initial=initial)
     if request.method == "POST" and form.is_valid():
+        request_pk = form.cleaned_data["tool_request"]
         try:
-            checkout = checkout_tool(
-                tool=form.cleaned_data["tool"], farmer=form.cleaned_data["farmer"],
-                due_back=form.cleaned_data["due_back"], condition_out=form.cleaned_data["condition_out"],
-            )
+            if request_pk:
+                checkout = check_out_request(
+                    request_pk, tool=form.cleaned_data["tool"], farmer=form.cleaned_data["farmer"],
+                    due_back=form.cleaned_data["due_back"], condition_out=form.cleaned_data["condition_out"],
+                )
+            else:
+                checkout = checkout_tool(
+                    tool=form.cleaned_data["tool"], farmer=form.cleaned_data["farmer"],
+                    due_back=form.cleaned_data["due_back"], condition_out=form.cleaned_data["condition_out"],
+                )
         except ValidationError as exc:
             form.add_error(None, exc.messages)
         else:
@@ -73,7 +96,7 @@ def tool_checkout(request):
             return redirect("tools:list")
     return render(request, "includes/edit_page.html", {
         "form": form, "heading": "Check out a tool",
-        "introduction": "The tool’s deposit is collected now. Late days are charged when it comes back.",
+        "introduction": introduction,
         "save_label": "Check out", "cancel_url": reverse("tools:list"),
         "unavailable": "" if Tool.objects.filter(status=Tool.Status.AVAILABLE).exists() else "No tools are available to check out right now.",
     })
@@ -194,6 +217,18 @@ def tool_remind(request, pk):
         messages.success(request, f"Reminder sent to {checkout.farmer}.")
     else:
         messages.warning(request, f"Couldn't send the reminder to {checkout.farmer}. Check their Telegram link or phone number.")
+    return redirect("tools:list")
+
+
+@staff_required
+@require_POST
+def tool_request_cancel(request, pk):
+    try:
+        cancelled = staff_cancel_request(pk)
+    except ValidationError as exc:
+        messages.error(request, " ".join(exc.messages))
+    else:
+        messages.success(request, f"TR-{cancelled.pk} cancelled. {cancelled.farmer} has been told.")
     return redirect("tools:list")
 
 

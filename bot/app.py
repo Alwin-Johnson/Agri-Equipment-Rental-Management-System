@@ -25,6 +25,7 @@ from bot.handlers.language import (
 )
 from bot.handlers.mechanic import breakdown_ack_action
 from bot.handlers.menu import menu_action, operator_portal_action
+from bot.handlers.tool_rental import my_tools_action, tool_rent_action
 from bot.handlers.start import GREETING_FILTER, help_command, start
 from bot.services.screen import track_update
 
@@ -71,6 +72,8 @@ def build_application(token: str, request=None) -> Application:
         CallbackQueryHandler(job_follow_up_action, pattern=r"^job:follow(?:_yes)?:\d+$")
     )
     application.add_handler(CallbackQueryHandler(breakdown_ack_action, pattern=r"^brk:ack:\d+$"))
+    application.add_handler(CallbackQueryHandler(tool_rent_action, pattern=r"^(?:menu:tools|trent:(?:kind|when|days|save):)"))
+    application.add_handler(CallbackQueryHandler(my_tools_action, pattern=r"^(?:menu:mytools|trent:cxy?:\d+$)"))
     # 4. Generic menu callbacks.
     application.add_handler(CallbackQueryHandler(menu_action, pattern=r"^menu:"))
     application.add_handler(CallbackQueryHandler(operator_portal_action, pattern=r"^(?:op:|dsl:|tool:|loc:)"))

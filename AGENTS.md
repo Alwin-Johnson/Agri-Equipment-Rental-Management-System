@@ -163,6 +163,10 @@ Breakdown and service-due staff alerts are emailed to `STAFF_ALERT_EMAILS` when 
 
 `uv run python manage.py send_due_reminders` handles overdue or soon-due balances and tomorrow's assignments. Money's **Send due reminders now** uses the same rules. Use `--dry-run` to list candidates without sending or creating logs. The daily 08:00 IST cron entry is in README.
 
+### Tool requests
+
+Farmers request a small tool from the bot (`bot/handlers/tool_rental.py`, callbacks `trent:` and `menu:tools` / `menu:mytools`, stateless: each button carries the kind, start offset and days). `operations.ToolRequest` (`REQUESTED → CHECKED_OUT | CANCELLED`) holds the request; one open request per farmer and kind is enforced by a partial unique constraint. `operations/tool_requests.py` has the rules (start within 7 days of today IST, 1–14 days, kind must have tools), the availability count (AVAILABLE tools minus open requests starting today or earlier), and `check_out_request`. Staff see the requests on `/tools/`: **Check out** opens the normal check-out form prefilled (first free tool of the kind, due back on the last rental day, `due_back = start + days - 1`), and saving links the request to the checkout. Requests never create a checkout themselves. Staff can cancel a request, which tells the farmer. Farmer messages (after commit, once each, keys `tool_request:<id>:received|cancelled`, `tool_checkout:<id>:handed_over`, `tool_refund:<refund id>`) are built in `notifications/farmer_updates.py`. A returned tool's late fee and damage are sent by the bill delivery (see Bill PDF), so there is no separate return message.
+
 ### Operator portal (`/operator/`)
 
 A phone-first web portal for operators, built on the existing `/operator/api/` JSON endpoints (`operations/operator_api.py`). Operators sign in at `/login/` and land on `/operator/`; every staff page still returns 403 for them, and the portal returns 403 for everyone outside the `Operator` group. An operator login with no active `Operator.user` link sees a "No operator profile linked" message.
@@ -192,6 +196,7 @@ Both office roles use `/login/`. The `Owner` group and superusers land on `/busi
 - **(built)** Confirm or dispute a completed job and bill from the completion message buttons.
 - **(built)** After a combine job, book a straw reaper for the same field in one tap (follow-up offer).
 - **(built)** Check the public queue at `/queue/` without signing in.
+- **(built)** Rent a tool (`औज़ार किराए पर लें` / `Rent a tool`): pick the kind (with rate and free count), a start day (today to 7 days ahead), 1–14 days (buttons for 1, 2, 3, 5, 7) and confirm. The office hands it over with the deposit. `मेरे औज़ार` / `My tools` lists open requests (with Cancel) and tools with the farmer, with days late and late fee so far.
 
 **Operator (Telegram bot)**
 

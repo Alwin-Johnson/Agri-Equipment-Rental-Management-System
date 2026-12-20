@@ -14,6 +14,35 @@
     </div>
 </header>
 
+<section aria-labelledby="requests-h">
+    <div class="sec-head"><h2 id="requests-h" class="h2">Requests from farmers ({{ requests|length }})</h2></div>
+    {% if requests %}
+        <div class="tbox">
+            <table class="t stack">
+                <thead><tr><th scope="col">Request</th><th scope="col">Farmer</th><th scope="col">Tool</th><th scope="col">Dates</th><th scope="col"></th></tr></thead>
+                <tbody>
+                    {% for req in requests %}
+                    <tr>
+                        <th scope="row" data-label="Request">TR-{{ req.pk }}<span class="sub">{{ req.created_at|date:"j M, H:i" }}</span></th>
+                        <td data-label="Farmer">{{ req.farmer.name }}{% if req.farmer.phone %}<span class="sub"><a class="link" href="tel:{{ req.farmer.phone }}">{{ req.farmer.phone }}</a></span>{% endif %}</td>
+                        <td data-label="Tool">{{ req.get_kind_display }}</td>
+                        <td data-label="Dates">{{ req.start_date|date:"j M Y" }}, {{ req.days }} day{{ req.days|pluralize }}<span class="sub">back by {{ req.due_back|date:"j M Y" }}</span></td>
+                        <td data-label="">
+                            <div class="actions-row">
+                                <a class="btn btn-primary" href="{% url 'tools:checkout' %}?request={{ req.pk }}">Check out</a>
+                                <form method="post" action="{% url 'tools:request-cancel' req.pk %}">{% csrf_token %}<button class="btn" type="submit">Cancel</button></form>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <p class="empty">No open requests from farmers.</p>
+    {% endif %}
+</section>
+
 <section aria-labelledby="tools-h">
     <div class="sec-head"><h2 id="tools-h" class="h2">All tools</h2></div>
     {% if rows %}

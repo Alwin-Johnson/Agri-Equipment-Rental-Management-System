@@ -123,6 +123,8 @@ class ToolCheckoutForm(forms.Form):
     farmer = forms.ModelChoiceField(label="Farmer", queryset=Farmer.objects.select_related("village").order_by("name"))
     due_back = forms.DateField(label="Due back", widget=forms.DateInput(attrs={"type": "date"}))
     condition_out = forms.CharField(label="Condition when taken", required=False, widget=forms.Textarea(attrs={"rows": 2}))
+    # Set when handing over a farmer's bot request (see operations/tool_requests.py).
+    tool_request = forms.IntegerField(required=False, widget=forms.HiddenInput)
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

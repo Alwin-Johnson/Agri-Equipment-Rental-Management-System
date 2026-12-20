@@ -15,6 +15,8 @@ FARMER_BUTTONS = (
     ("मेरी बुकिंग", "My Bookings", "menu:bookings"),
     ("मेरी मशीन कहाँ है?", "Where is my machine?", "menu:tracking"),
     ("बिल और भुगतान", "Bills and Payments", "menu:bills"),
+    ("औज़ार किराए पर लें", "Rent a tool", "menu:tools"),
+    ("मेरे औज़ार", "My tools", "menu:mytools"),
     ("भाषा", "Language", "menu:language"),
     ("मदद", "Help", "menu:help"),
 )
