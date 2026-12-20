@@ -7,7 +7,7 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import ContextTypes
 
 from billing.models import Bill
-from billing.pdf import bill_pdf
+from billing.pdf import bill_pdf, statement_pdf
 from billing.queries import UNPAID, with_balances
 from bookings.models import Booking
 from bookings.services import booking_summary_text, farmer_bookings, farmer_cancel_booking
@@ -76,6 +76,28 @@ async def send_bill_pdf(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         document=pdf,
         filename=f"{number}.pdf",
         caption=pick(lang, f"बिल {number}", f"Bill {number}"),
+    )
+
+
+def _statement_pdf(farmer_id: int) -> bytes:
+    return statement_pdf(Farmer.objects.select_related("village__district").get(pk=farmer_id))
+
+
+async def send_statement_pdf(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Handle bill:statement: send all of the farmer's unpaid bills as one PDF."""
+    query = update.callback_query
+    farmer = await require_linked_farmer(update, context)
+    if farmer is None:
+        await query.answer()
+        return
+    lang = farmer_language(context)
+    await query.answer(pick(lang, "विवरण भेज रहे हैं…", "Sending your statement…"))
+    pdf = await sync_to_async(_statement_pdf, thread_sensitive=True)(farmer.pk)
+    await context.bot.send_document(
+        chat_id=update.effective_chat.id,
+        document=pdf,
+        filename=f"statement-{farmer.pk}.pdf",
+        caption=pick(lang, "सभी बाकी बिल एक साथ", "All your unpaid bills in one statement"),
     )
 
 
@@ -208,6 +230,10 @@ async def show_my_bills(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
                 f"Pay via UPI: {settings.UPI_VPA}",
             )
         )
+    if len(bills) > 1:
+        buttons.append([InlineKeyboardButton(
+            pick(lang, "📄 सभी बिल एक साथ", "📄 All bills in one statement"), callback_data="bill:statement",
+        )])
     await show(
         context, chat_id=update.effective_chat.id, text="\n".join(lines),
         reply_markup=InlineKeyboardMarkup(buttons + [[back_button(lang, "menu:home")]]),
