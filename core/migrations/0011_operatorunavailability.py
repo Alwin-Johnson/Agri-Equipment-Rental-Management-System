@@ -7,7 +7,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('core', '0010_farmfield'),
+        ('core', '0010_mechanic'),
     ]
 
     operations = [
