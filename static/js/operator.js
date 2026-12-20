@@ -19,7 +19,7 @@
             ocrReading: "Detected {v}. Check it against the meter and fix it if it is wrong.", ocrFailed: "Could not read the photo. Type the reading.",
             ocrOffline: "No connection. Type the reading.", ocrBusy: "Reading the photo…", confirmStart: "Confirm and start",
             completeTitle: "Complete job", endReading: "Ending hour-meter reading", startedAt: "Started at {v}", endPhoto: "Ending meter photo",
-            stoppage: "Stoppage (minutes, not billed)", fieldPhoto: "Field photo", acresCovered: "Acres covered", confirmComplete: "Confirm and complete",
+            fieldPhoto: "Field photo", acresCovered: "Acres covered", confirmComplete: "Confirm and complete",
             walk: "Walk field boundary", walkStart: "Start walking", walkStop: "Stop", walkUndo: "Undo", walkReset: "Reset", walkAdd: "Add point here",
             walkPoints: "{n} points", walkAccuracy: "accuracy {m} m", walkNoFix: "waiting for GPS…", walkNeed: "Walk the edge and add at least 3 points.",
             walkArea: "about {a} acres", walkUnsupported: "This phone cannot give a GPS location.", walkHelp: "Walk once round the field edge. Points are added as you move.",
@@ -53,7 +53,7 @@
             ocrReading: "{v} पढ़ा गया। मीटर से मिलाएँ, गलत हो तो सुधारें।", ocrFailed: "फ़ोटो नहीं पढ़ी जा सकी। रीडिंग लिखें।",
             ocrOffline: "इंटरनेट नहीं है। रीडिंग लिखें।", ocrBusy: "फ़ोटो पढ़ी जा रही है…", confirmStart: "पक्का करें और शुरू करें",
             completeTitle: "काम पूरा करें", endReading: "आख़िरी आवर-मीटर रीडिंग", startedAt: "शुरुआती रीडिंग {v}", endPhoto: "आख़िरी मीटर की फ़ोटो",
-            stoppage: "रुकावट (मिनट, बिल नहीं होगा)", fieldPhoto: "खेत की फ़ोटो", acresCovered: "जोते गए एकड़", confirmComplete: "पक्का करें और पूरा करें",
+            fieldPhoto: "खेत की फ़ोटो", acresCovered: "जोते गए एकड़", confirmComplete: "पक्का करें और पूरा करें",
             walk: "खेत की सीमा पर चलें", walkStart: "चलना शुरू करें", walkStop: "रोकें", walkUndo: "पिछला हटाएँ", walkReset: "फिर से शुरू", walkAdd: "यहाँ का बिंदु जोड़ें",
             walkPoints: "{n} बिंदु", walkAccuracy: "सटीकता {m} मी", walkNoFix: "GPS का इंतज़ार…", walkNeed: "किनारे पर चलें और कम से कम 3 बिंदु जोड़ें।",
             walkArea: "लगभग {a} एकड़", walkUnsupported: "इस फ़ोन से GPS लोकेशन नहीं मिल सकती।", walkHelp: "खेत के किनारे-किनारे एक चक्कर लगाएँ। चलते हुए बिंदु जुड़ते जाएँगे।",
@@ -305,7 +305,6 @@
             body = new FormData();
             body.append("end_reading", p.end_reading);
             body.append("acres", p.acres);
-            body.append("stoppage_minutes", p.stoppage_minutes || "0");
             body.append("confirm", "true");
             if (p.latitude !== undefined) { body.append("latitude", p.latitude); body.append("longitude", p.longitude); }
             if (f.end_photo) body.append("end_photo", f.end_photo, "end-meter.jpg");
@@ -454,7 +453,6 @@
         var form = openSheet(t("completeTitle") + " · " + job.farmer.name,
             field("end_reading", t("endReading"), '<input name="end_reading" inputmode="decimal" autocomplete="off" required>', info.startReading ? t("startedAt", { v: info.startReading }) : "") +
             field("end_photo", t("endPhoto"), '<input type="file" name="end_photo" accept="image/*" capture="environment">') +
-            field("stoppage", t("stoppage"), '<input name="stoppage_minutes" type="number" min="0" max="1440" step="1" inputmode="numeric" value="0">') +
             field("field_photo", t("fieldPhoto"), '<input type="file" name="field_photo" accept="image/*" capture="environment">') +
             field("acres", t("acresCovered"), '<input name="acres" inputmode="decimal" autocomplete="off" required>', t("area") + ": " + job.area_acres + " " + t("acres")) +
             '<div class="op-walk" id="walk"></div>' +
@@ -472,11 +470,10 @@
             event.preventDefault();
             var end = $("[name=end_reading]", form).value.trim().replace(",", ".");
             var acres = $("[name=acres]", form).value.trim().replace(",", ".");
-            var stoppage = $("[name=stoppage_minutes]", form).value.trim() || "0";
             if (!/^\d+(\.\d{1,2})?$/.test(end)) { formError(form, t("needReading")); return; }
             if (!/^\d+(\.\d{1,2})?$/.test(acres) || Number(acres) <= 0) { formError(form, t("needAcres")); return; }
             if (info.startReading && Number(end) < Number(info.startReading)) { formError(form, t("lowerReading", { v: info.startReading })); return; }
-            var payload = { end_reading: end, acres: acres, stoppage_minutes: String(parseInt(stoppage, 10) || 0) };
+            var payload = { end_reading: end, acres: acres };
             if ($("[name=gps]", form).checked) { var fix = await currentFix(); if (fix) Object.assign(payload, fix); }
             var files = {};
             if (photos.end_photo) files.end_photo = photos.end_photo;

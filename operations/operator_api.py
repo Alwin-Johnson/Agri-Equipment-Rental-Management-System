@@ -153,7 +153,6 @@ def job_data(assignment):
         "start_meter": str(job.start_hour_meter) if job and job.start_hour_meter is not None else None,
         "end_meter": str(job.end_hour_meter) if job and job.end_hour_meter is not None else None,
         "acres_covered": str(job.acres_covered) if job and job.acres_covered is not None else None,
-        "stoppage_minutes": job.stoppage_minutes if job else None,
         "latitude": str(job.lat) if job and job.lat is not None else None,
         "longitude": str(job.lng) if job and job.lng is not None else None,
         "notes": job.notes if job else "",
@@ -260,12 +259,11 @@ def complete(request, pk):
     acres = required(data, "acres")
     end_photo = photo(request, "end_photo")
     field_photo = photo(request, "field_photo")
-    stoppage = int(data.get("stoppage_minutes") or 0)
     lat, lng = data.get("latitude"), data.get("longitude")
     if (lat in (None, "")) != (lng in (None, "")):
         return error("Provide both latitude and longitude.", 400)
     if not confirmed(data):
-        return JsonResponse({"preview": {"job_id": pk, "end_reading": str(reading), "acres": str(acres), "stoppage_minutes": stoppage, "has_end_photo": bool(end_photo), "has_field_photo": bool(field_photo)}})
+        return JsonResponse({"preview": {"job_id": pk, "end_reading": str(reading), "acres": str(acres), "has_end_photo": bool(end_photo), "has_field_photo": bool(field_photo)}})
     # A replayed complete (queued offline, reply lost) answers with the bill already issued.
     bill = completed_bill(job)
     if bill is not None:
@@ -275,7 +273,7 @@ def complete(request, pk):
             if lat not in (None, "") and job.lat is None:
                 # The start position wins; this only fills a job that was started without a fix.
                 set_job_location(job, lat, lng)
-            completed = complete_job(job, reading, acres, photo=end_photo, field_photo=field_photo, stoppage_minutes=stoppage)
+            completed = complete_job(job, reading, acres, photo=end_photo, field_photo=field_photo)
             bill = get_bill_for_job(completed)
             if bill is None:
                 raise ValidationError("The completed job has no bill.")

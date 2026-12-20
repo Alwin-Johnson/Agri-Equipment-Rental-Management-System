@@ -21,10 +21,10 @@ POST bodies may be JSON objects or form data. Endpoints accepting photos require
 | `GET /jobs/{job_id}/` | None. Only jobs belonging to the signed in operator are visible. | A job object. |
 | `POST /assignments/{assignment_id}/start/` | `reading` (required), optional `confirm=true`, `latitude`, `longitude`, and multipart `photo`. | Without confirm: `{"preview": {...}}`. Confirmed first start: `201 {"job": job}`; replay: `200 {"job": job, "replayed": true}`. |
 | `POST /meter-read/` | Multipart JPEG field `photo`. | `{"reading": "123.45"}`. If AI is unavailable, returns `422` so the client can request a typed reading. An uncertain reading may be `null`. |
-| `POST /jobs/{job_id}/complete/` | `end_reading`, `acres`, optional `stoppage_minutes`, `latitude`, `longitude`, multipart `end_photo` and `field_photo`; send `confirm=true` to commit. | Without confirm: `{"preview": {...}}`. Completed: `{"job_id": 3, "status": "COMPLETED", "bill": {"number": "KS-2026-00001", "total": "1000.00"}, "notification": "attempted_after_commit"}`. Replay returns `"replayed": true`. |
+| `POST /jobs/{job_id}/complete/` | `end_reading`, `acres`, `latitude`, `longitude`, multipart `end_photo` and `field_photo`; send `confirm=true` to commit. | Without confirm: `{"preview": {...}}`. Completed: `{"job_id": 3, "status": "COMPLETED", "bill": {"number": "KS-2026-00001", "total": "1000.00"}, "notification": "attempted_after_commit"}`. Replay returns `"replayed": true`. |
 | `POST /jobs/{job_id}/location/` | `latitude`, `longitude`. | `{"job_id": 3, "latitude": "22.70", "longitude": "75.85"}`. |
 
-A job object contains `assignment_id`, `job_id`, `booking_id`, `status`, machine/farmer/village objects, scheduled start/end, area, meter readings, acres, stoppage, GPS coordinates and notes. Start and completion support offline retries.
+A job object contains `assignment_id`, `job_id`, `booking_id`, `status`, machine/farmer/village objects, scheduled start/end, area, meter readings, acres, GPS coordinates and notes. Start and completion support offline retries.
 
 ## Field operations
 

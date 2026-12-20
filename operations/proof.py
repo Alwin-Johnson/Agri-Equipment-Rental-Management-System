@@ -1,4 +1,4 @@
-"""Job proof for staff pages: meter photos, field photo, stoppage and location, skipping missing files."""
+"""Job proof for staff pages: meter photos, field photo and location, skipping missing files."""
 
 
 def _photo_url(field):
@@ -23,7 +23,6 @@ def job_proof(job):
         "start_photo": _photo_url(job.start_photo),
         "end_photo": _photo_url(job.end_photo),
         "field_photo": _photo_url(job.field_photo),
-        "stoppage_minutes": job.stoppage_minutes,
         "location_url": location,
         "confirmed_via": job.get_confirmed_via_display() if job.confirmed_via else "",
         "confirmed_at": job.confirmed_at,

@@ -58,10 +58,10 @@ def world(db):
             Assignment.objects.filter(pk=made_assignment.pk).update(created_at=created)
         return made_assignment
 
-    def job(assignment, started, ended, start_meter, end_meter, acres=None, stoppage=0, **extra):
+    def job(assignment, started, ended, start_meter, end_meter, acres=None, **extra):
         return Job.objects.create(
             assignment=assignment, started_at=started, ended_at=ended, start_hour_meter=start_meter,
-            end_hour_meter=end_meter, acres_covered=acres, stoppage_minutes=stoppage, **extra,
+            end_hour_meter=end_meter, acres_covered=acres, **extra,
         )
 
     def bill(farmer, issued, status, *lines):
@@ -78,7 +78,7 @@ def world(db):
     # This week. Waits for the first assignment: 0, 2 and 5 days.
     b1 = booking(f1, at(6, 12), done)
     a1 = assign(b1, m1, ravi, at(7, 6), at(7, 20), at(6, 12))
-    j1 = job(a1, at(7, 6), at(7, 16), 100, 110, acres=4, stoppage=60)
+    j1 = job(a1, at(7, 6), at(7, 16), 100, 110, acres=4)
     b2 = booking(f2, at(6, 9), done)
     a2 = assign(b2, m1, ravi, at(8, 8), at(8, 12), at(8, 9))
     j2 = job(a2, at(8, 8), at(8, 12), 110, 114, acres=2)
@@ -177,7 +177,7 @@ def test_machine_table_for_the_week(world):
 def test_earnings_by_machine_type(world):
     rows = {row["type"].name: row for row in business_analytics(TODAY, "week")["type_rows"]}
     # Billable hours (9 + 4), not metered hours (10 + 4), because that is what the bills charge for.
-    assert (rows["Tractor"]["income"], rows["Tractor"]["quantity"], rows["Tractor"]["per_unit"]) == (D("9100"), D("13.00"), D("700.00"))
+    assert (rows["Tractor"]["income"], rows["Tractor"]["quantity"], rows["Tractor"]["per_unit"]) == (D("9100"), D("14.00"), D("650.00"))
     assert (rows["Seed drill"]["quantity"], rows["Seed drill"]["per_unit"]) == (D("10.00"), D("500.00"))
     # One job that ran 8 June evening to 9 June morning is two days.
     assert (rows["Trolley"]["quantity"], rows["Trolley"]["per_unit"]) == (D("2"), D("1500.00"))
