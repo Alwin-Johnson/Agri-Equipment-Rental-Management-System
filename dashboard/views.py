@@ -17,7 +17,7 @@ from bookings.models import Assignment, Booking
 from bookings.public_queue import schedule_map_points
 from core.machine_status import machine_row
 from core.models import Farmer, Machine, Operator, Village
-from core.roles import owner_required, staff_required
+from core.roles import is_admin, owner_required, staff_required
 from operations.diesel_check import flagged_machines, plain
 from dashboard.templatetags.ks import inr
 from operations.models import Breakdown, SparePart, ToolCheckout
@@ -26,6 +26,7 @@ from operations.tool_services import overdue_checkouts
 from .analytics import business_analytics
 from .business import PERIODS, business_report
 from .business_actions import claim_steps, payment_form
+from .landing import farmer_landing
 
 
 def setup_steps(has_machines):
@@ -122,8 +123,19 @@ def machine_rows_and_alerts(machines):
     return rows, urgent, soon, attention_ids
 
 
-@staff_required
 def home(request):
+    """Today for office staff; the farmer landing page for anonymous visitors."""
+    if not request.user.is_authenticated:
+        return farmer_landing(request)
+    return office_home(request)
+
+
+# Signed-in users keep the login redirect they had before the landing page existed.
+home.role_check = is_admin
+
+
+@staff_required
+def office_home(request):
     local_tz = timezone.get_default_timezone()
     opened_at = timezone.localtime(timezone.now(), local_tz)
     today = opened_at.date()

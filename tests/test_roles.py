@@ -84,7 +84,7 @@ def test_non_office_accounts_receive_403(client, login_user, role):
 
 @pytest.mark.django_db
 def test_anonymous_office_urls_redirect_to_sign_in(client):
-    for url in ("/", "/bookings/", "/business/"):
+    for url in ("/bookings/", "/business/"):
         assert client.get(url).url == f"/login/?next={url}"
 
 
