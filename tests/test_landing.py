@@ -1,7 +1,9 @@
 import re
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
+from django.conf import settings as django_settings
 from django.contrib.auth.models import Group
 from django.test import Client
 
@@ -140,3 +142,19 @@ def test_owner_login_next_root_still_lands_on_home(client, django_user_model, ph
     response = client.post("/login/", {"username": "owner", "password": "test-password", "next": "/"})
     assert response.status_code == 302
     assert response.url == "/"
+
+
+
+def landing_css():
+    return (Path(django_settings.BASE_DIR) / "static/css/landing.css").read_text(encoding="utf-8")
+
+
+def test_landing_stylesheet_is_flat_with_no_gradients_or_shadows():
+    css = landing_css().lower()
+    assert "gradient" not in css
+    assert "box-shadow" not in css and "text-shadow" not in css
+
+
+def test_landing_page_uses_the_scoped_palette(client, phones, db):
+    assert '<body class="landing">' in client.get("/").content.decode()
+    assert "#478049" in landing_css()
