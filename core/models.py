@@ -58,6 +58,28 @@ class Farmer(models.Model):
         return self.name
 
 
+class FarmField(models.Model):
+    """A farmer's field, saved the first time it is booked so the farmer never has to repeat it.
+
+    Booking.save() finds or creates it from the farmer, village and area as entered.
+    """
+    farmer = models.ForeignKey(Farmer, on_delete=models.CASCADE, related_name="fields")
+    village = models.ForeignKey(Village, on_delete=models.PROTECT)
+    area_value = models.DecimalField(max_digits=8, decimal_places=2, validators=[MinValueValidator(0)])
+    area_unit = models.CharField(max_length=5, choices=(("BIGHA", "Bigha"), ("ACRE", "Acre")))
+    area_acres = models.DecimalField(max_digits=8, decimal_places=2, validators=[MinValueValidator(0)])
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-pk",)
+        constraints = [
+            models.UniqueConstraint(fields=["farmer", "village", "area_value", "area_unit"], name="one_field_per_farmer_area"),
+        ]
+
+    def __str__(self):
+        return f"{self.village} · {self.area_value.normalize():f} {self.get_area_unit_display().lower()}"
+
+
 class MachineType(models.Model):
     class BillingUnit(models.TextChoices):
         HOUR = "HOUR", "per hour"

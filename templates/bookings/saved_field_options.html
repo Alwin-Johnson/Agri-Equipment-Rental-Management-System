@@ -1,0 +1,1 @@
+{% for value, label in choices %}<option value="{{ value }}">{% if not value and choices|length == 1 %}No saved fields yet{% else %}{{ label }}{% endif %}</option>{% endfor %}

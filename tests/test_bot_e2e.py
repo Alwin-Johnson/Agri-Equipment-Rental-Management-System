@@ -382,6 +382,8 @@ def test_e2e_text_mid_flow_then_my_bookings_and_repeated_cancel(farmer, machine_
         # Type free text while MACHINE_TYPE is expecting a callback
         await feed(updates.text(111, "hello before picking machine", language_code="en"))
         await feed(updates.callback(111, f"book:mt:{machine_type.pk}", language_code="en"))
+        # The earlier booking saved a field; pick New field to type the village and area again
+        await feed(updates.callback(111, "book:field:new", language_code="en"))
         await feed(updates.callback(111, f"book:vil:{farmer.village_id}", language_code="en"))
         assert set(_inline_labels(fake.screens(111)[-1])) == {"Bigha", "Acre", "◀ Back", "Cancel"}
         await feed(updates.callback(111, "book:unit:ACRE", language_code="en"))

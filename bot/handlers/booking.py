@@ -25,16 +25,16 @@ from bot.language import pick
 from bot.services.screen import show
 from bot.services.booking_data import (
     active_machine_types, all_districts, area_exceeds_limit, create_booking,
-    get_village, get_active_machine_type, summary_data, village_choices,
+    get_saved_field, get_village, get_active_machine_type, saved_fields, summary_data, village_choices,
 )
 from bot.services.parsing import parse_area_number, parse_custom_date
 from bot.services.voice import voice_booking_draft
 from core.formatting import format_decimal
-from core.models import MachineType, TelegramBookingLimits, Village
+from core.models import FarmField, MachineType, TelegramBookingLimits, Village
 from dashboard.templatetags.ks import inr
 
 
-MACHINE_TYPE, VILLAGE, AREA_UNIT, AREA_VALUE, CROP, WHEN, CUSTOM_DATE, CONFIRM, VOICE = range(9)
+MACHINE_TYPE, VILLAGE, AREA_UNIT, AREA_VALUE, CROP, WHEN, CUSTOM_DATE, CONFIRM, VOICE, FIELD = range(10)
 
 
 CROP_PROMPT_HI = "यह काम किस फसल के लिए है?"
@@ -77,6 +77,29 @@ def _village_keyboard(villages: list[Village], show_change_district: bool, lang:
         rows.append([InlineKeyboardButton(pick(lang, "जिला बदलें", "Change district"), callback_data="book:districts")])
     rows.append(nav_row(lang))
     return InlineKeyboardMarkup(rows)
+
+
+def _field_keyboard(fields: list[FarmField], lang: str) -> InlineKeyboardMarkup:
+    units = {"BIGHA": pick(lang, "बीघा", "bigha"), "ACRE": pick(lang, "एकड़", "acre")}
+    rows = [
+        [InlineKeyboardButton(
+            f"{field.village.name} · {format_decimal(field.area_value)} {units[field.area_unit]}",
+            callback_data=f"book:field:{field.pk}",
+        )]
+        for field in fields
+    ]
+    rows.append([InlineKeyboardButton(pick(lang, "➕ नया खेत", "➕ New field"), callback_data="book:field:new")])
+    rows.append(nav_row(lang))
+    return InlineKeyboardMarkup(rows)
+
+
+async def _prompt_field(chat_id: int, context: ContextTypes.DEFAULT_TYPE, fields: list[FarmField], lang: str) -> int:
+    await show(context,
+        chat_id=chat_id,
+        text=pick(lang, "किस खेत के लिए? आपके सहेजे हुए खेत:", "Which field? Your saved fields:"),
+        reply_markup=_field_keyboard(fields, lang),
+    )
+    return FIELD
 
 
 async def _prompt_machine_type(chat_id: int, context: ContextTypes.DEFAULT_TYPE, lang: str) -> int:
@@ -173,6 +196,10 @@ async def _advance_booking(
     draft.pop("_view", None)
     if "machine_type_id" not in draft:
         return await _prompt_machine_type(chat_id, context, lang)
+    if "village_id" not in draft and "field_asked" not in draft:
+        fields = await sync_to_async(saved_fields, thread_sensitive=True)(draft["farmer_id"])
+        if fields:
+            return await _prompt_field(chat_id, context, fields, lang)
     if "village_id" not in draft:
         return await _prompt_village(chat_id, context, draft, lang)
     if "area_unit" not in draft:
@@ -269,6 +296,29 @@ async def choose_machine_type(update: Update, context: ContextTypes.DEFAULT_TYPE
         return await _prompt_machine_type(update.effective_chat.id, context, lang)
 
     draft["machine_type_id"] = mt.pk
+    return await _advance_booking(update.effective_chat.id, context, draft)
+
+
+async def choose_field(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    """A saved field fills in the village and area; New field asks for them as usual."""
+    query = update.callback_query
+    await query.answer()
+    draft = context.user_data.get("booking")
+    if not draft:
+        return ConversationHandler.END
+
+    draft["field_asked"] = True
+    choice = query.data.split(":")[2]
+    field = None
+    if choice != "new":
+        field = await sync_to_async(get_saved_field, thread_sensitive=True)(draft["farmer_id"], int(choice))
+    if field is not None:
+        draft.update(village_id=field.village_id, area_unit=field.area_unit, area_value=str(field.area_value))
+        too_large = await sync_to_async(area_exceeds_limit, thread_sensitive=True)(
+            field.village_id, field.area_value, field.area_unit
+        )
+        if too_large:
+            draft.pop("area_value", None)
     return await _advance_booking(update.effective_chat.id, context, draft)
 
 
@@ -669,6 +719,7 @@ BACK_ORDER = (
     ("area_value",),
     ("area_unit",),
     ("village_id",),
+    ("field_asked",),
     ("machine_type_id",),
 )
 
@@ -756,6 +807,9 @@ def booking_conversation_handler() -> ConversationHandler:
             ],
             MACHINE_TYPE: [
                 CallbackQueryHandler(choose_machine_type, pattern=r"^book:mt:\d+$"),
+            ],
+            FIELD: [
+                CallbackQueryHandler(choose_field, pattern=r"^book:field:(?:\d+|new)$"),
             ],
             VILLAGE: [
                 CallbackQueryHandler(choose_village, pattern=r"^book:vil:\d+$"),
