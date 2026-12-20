@@ -422,7 +422,10 @@ dialog.dialog::backdrop { background: rgb(0 0 0 / 45%); }
 .job-who strong { font-weight: 600; }
 .job-what { flex: 1 1 0; min-width: 0; }
 .job .status { width: 112px; flex: none; }
-.job-contact { display: flex; flex: none; }
+.job-contact { display: flex; flex: none; flex-wrap: wrap; justify-content: flex-end; align-items: baseline; gap: 6px 18px; }
+.inline-details > summary { list-style: none; }
+.inline-details > summary::-webkit-details-marker { display: none; }
+.inline-details[open] .inline-form { display: flex; gap: 8px; margin-top: 6px; }
 .today-pair { display: flex; flex-wrap: wrap; gap: 40px 64px; }
 .today-pair > section { flex: 1 1 280px; }
 .due-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 44px; }
