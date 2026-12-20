@@ -10,6 +10,7 @@ from django.conf import settings
 from django.core.files.base import ContentFile
 from django.db import transaction
 from django.db.backends.postgresql.psycopg_any import DateTimeTZRange
+from django.db.models import Q
 from django.utils import timezone
 
 from billing.services import create_bill_for_job
@@ -263,6 +264,30 @@ def report_breakdown(
         if Breakdown.objects.filter(machine=locked_machine, resolved_at__isnull=True).exists():
             raise ValidationError("This machine already has an open breakdown.")
 
+        from bookings.rain import rain_status
+        from bookings.scheduler import propose
+
+        now = timezone.now()
+        affected_type_ids = [
+            locked_machine.machine_type_id,
+            *MachineType.objects.filter(requires_machine_type_id=locked_machine.machine_type_id).values_list("pk", flat=True),
+        ]
+        waiting_candidates = list(
+            Booking.objects.filter(
+                status__in=(Booking.Status.REQUESTED, Booking.Status.QUEUED),
+                machine_type_id__in=affected_type_ids,
+                preferred_to__gte=timezone.localdate(now),
+            )
+            .exclude(assignments__is_active=True)
+            .select_related("farmer", "machine_type", "village")
+            .order_by("created_at", "pk")
+        )
+        earliest_before = {
+            booking.pk: propose(booking, now=now)
+            for booking in waiting_candidates
+            if not booking.requires_rain or not rain_status(booking)["waiting"]
+        }
+
         breakdown = Breakdown(
             machine=locked_machine,
             reported_by=reported_by,
@@ -277,18 +302,37 @@ def report_breakdown(
 
         affected = list(
             Assignment.objects.filter(
-                machine=locked_machine, is_active=True,
+                Q(machine=locked_machine) | Q(companion_machine=locked_machine),
+                is_active=True,
                 booking__status=Booking.Status.SCHEDULED,
                 slot__overlap=DateTimeTZRange(timezone.now(), None),
             ).select_related("booking__farmer").order_by("pk")
         )
         active_jobs = list(
             Job.objects.select_for_update().filter(
-                assignment__machine=locked_machine, assignment__is_active=True,
+                Q(assignment__machine=locked_machine) | Q(assignment__companion_machine=locked_machine),
+                assignment__is_active=True,
                 assignment__booking__status=Booking.Status.IN_PROGRESS,
                 started_at__isnull=False, ended_at__isnull=True,
             ).select_related("assignment__booking")
         )
+        waiting_bookings = []
+        for booking in waiting_candidates:
+            before = earliest_before.get(booking.pk)
+            if before is None:
+                continue
+            after = propose(booking, now=now)
+            if after is None or after.start > before.start:
+                waiting_bookings.append((booking, after))
+
+        def queue_farmer_notice(farmer, key, message):
+            transaction.on_commit(
+                lambda farmer=farmer, key=key, message=message: (
+                    notify(farmer=farmer, template_key=key, text=message)
+                    if not NotificationLog.objects.filter(template_key=key).exists() else None
+                )
+            )
+
         for job in active_jobs:
             note = f"Breakdown #{breakdown.pk}: work interrupted; staff review required."
             job.notes = f"{job.notes.rstrip()}\n{note}".strip()
@@ -302,12 +346,7 @@ def report_breakdown(
                 f"Booking #{job.assignment.booking_id}: work stopped because {locked_machine.name} broke down. "
                 "The office will confirm the next arrangement."
             )
-            transaction.on_commit(
-                lambda farmer=farmer, key=key, message=message: (
-                    notify(farmer=farmer, template_key=key, text=message)
-                    if not NotificationLog.objects.filter(template_key=key).exists() else None
-                )
-            )
+            queue_farmer_notice(farmer, key, message)
 
         for assignment in affected:
             farmer = assignment.booking.farmer
@@ -316,19 +355,35 @@ def report_breakdown(
                 message = f"बुकिंग #{booking_id}: {locked_machine.name} में खराबी दर्ज हुई है। आपकी बुकिंग अभी निर्धारित है; कार्यालय नई व्यवस्था की पुष्टि करेगा।"
             else:
                 message = f"Booking #{booking_id}: {locked_machine.name} has a reported breakdown. Your scheduled job may be delayed; the office will confirm any new arrangement."
-            key = f"breakdown_booking:{breakdown.pk}:{assignment.pk}"
-            transaction.on_commit(
-                lambda farmer=farmer, key=key, message=message: (
-                    notify(farmer=farmer, template_key=key, text=message)
-                    if not NotificationLog.objects.filter(template_key=key).exists() else None
+            queue_farmer_notice(farmer, f"breakdown_booking:{breakdown.pk}:{assignment.pk}", message)
+
+        for booking, after in waiting_bookings:
+            farmer = booking.farmer
+            if after is None:
+                english = "No free slot remains within your requested dates."
+                hindi = "आपकी चुनी तारीखों में अभी कोई खाली समय नहीं है।"
+            else:
+                proposed_time = timezone.localtime(after.start).strftime("%d/%m/%Y %H:%M")
+                english = f"The earliest available slot is now {proposed_time}."
+                hindi = f"सबसे जल्दी उपलब्ध समय अब {proposed_time} है।"
+            if farmer.preferred_language == "hi":
+                message = (
+                    f"बुकिंग #{booking.pk}: {locked_machine.name} खराब होने से आपकी {booking.machine_type.name} बुकिंग में देरी हो सकती है। "
+                    f"{hindi} आपकी कतार की जगह वही है; कार्यालय अंतिम समय बताएगा।"
                 )
-            )
+            else:
+                message = (
+                    f"Booking #{booking.pk}: {locked_machine.name} broke down. {english} "
+                    "Your place in the queue is unchanged; the office will confirm your schedule."
+                )
+            queue_farmer_notice(farmer, f"breakdown_waiting:{breakdown.pk}:{booking.pk}", message)
 
         staff_text = (
             f"Machine {locked_machine.name} breakdown: {text}. "
             f"Operator: {reported_by.name if reported_by else 'unknown'}. "
             f"Active jobs: {', '.join(str(job.pk) for job in active_jobs) or 'none'}. "
-            f"Affected bookings: {', '.join(str(row.booking_id) for row in affected) or 'none'}."
+            f"Affected bookings: {', '.join(str(row.booking_id) for row in affected) or 'none'}. "
+            f"Waiting bookings: {', '.join(str(booking.pk) for booking, _ in waiting_bookings) or 'none'}."
         )
         transaction.on_commit(
             lambda: notify_staff(template_key=f"breakdown_reported:{breakdown.pk}", text=staff_text)

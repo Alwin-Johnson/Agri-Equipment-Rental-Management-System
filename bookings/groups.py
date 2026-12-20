@@ -17,7 +17,9 @@ from .estimates import estimate_price
 from .models import Assignment, Booking
 from .notices import notify_booking_saved
 from .rain import apply_override, group_waiting_message, rain_waiting
-from .scheduling import CLOSE_HOUR, OPEN_HOUR, day_label, day_window, time_label
+from .scheduling import (
+    CLOSE_HOUR, OPEN_HOUR, day_label, day_window, operator_busy_clash, time_label, unavailability_message,
+)
 from .status import transition
 from .travel import describe_machine_clash, machine_busy_clash, travel_for, travel_minutes as drive_minutes
 
@@ -117,8 +119,14 @@ def clash_message(booking, machine, operator, start, end, travel=0):
         )
     resource, clash = machine, Assignment.objects.filter(is_active=True, machine=machine, slot__overlap=DateTimeTZRange(start, end)).select_related("booking__farmer").first()
     if clash is None:
+        op_clash = operator_busy_clash(operator, start, end, select_booking=True)
+        if op_clash and op_clash.unavailability is not None:
+            return (
+                f"Booking {booking.pk} for {booking.farmer} can't be scheduled: "
+                f"{unavailability_message(operator, op_clash.unavailability)}. Nothing was scheduled."
+            )
         resource = operator
-        clash = Assignment.objects.filter(is_active=True, operator=operator, slot__overlap=DateTimeTZRange(start, end)).select_related("booking__farmer").first()
+        clash = op_clash.assignment if op_clash else None
     other = f" for {clash.booking.farmer}" if clash else ""
     return (
         f"Booking {booking.pk} for {booking.farmer} can't be scheduled from {time_label(start)} on "
@@ -127,7 +135,10 @@ def clash_message(booking, machine, operator, start, end, travel=0):
     )
 
 
-def assign_group(group, *, machine, operator, start, travel_minutes=None, hours_per_acre=None, rain_override_by=None):
+def assign_group(
+    group, *, machine, operator, start, travel_minutes=None, hours_per_acre=None,
+    rain_override_by=None, companion_machine=None,
+):
     """Schedule every open member booking back to back on one machine and operator.
 
     Travel: a typed ``travel_minutes`` is the gap between every pair of bookings. ``None`` (blank) works it out
@@ -162,6 +173,14 @@ def assign_group(group, *, machine, operator, start, travel_minutes=None, hours_
         for booking, status in waiting:
             apply_override(booking, rain_override_by, status)
         for index, booking in enumerate(open_bookings):
+            required_type_id = booking.machine_type.requires_machine_type_id
+            if required_type_id and (
+                companion_machine is None or companion_machine.machine_type_id != required_type_id
+                or companion_machine.pk == machine.pk
+            ):
+                raise ValidationError(
+                    f"Booking {booking.pk} for {booking.farmer} requires a {booking.machine_type.requires_machine_type} companion machine."
+                )
             duration = slot_length(booking, hours_per_acre)
             if duration > WORKING_DAY:
                 raise ValidationError(
@@ -179,23 +198,30 @@ def assign_group(group, *, machine, operator, start, travel_minutes=None, hours_
                 cursor = previous_end + timedelta(minutes=travel)
             slot_start, end = working_slot(cursor, duration)
             cursor = slot_start
-            machine_clash = machine_busy_clash(machine, slot_start, end, travel)
-            if machine_clash is not None:
-                if machine_clash.kind == "slot":
-                    raise ValidationError(clash_message(booking, machine, operator, slot_start, end))
-                raise ValidationError(
-                    f"Booking {booking.pk} for {booking.farmer} can't be scheduled: "
-                    f"{describe_machine_clash(machine, machine_clash, slot_start, travel)} Nothing was scheduled."
-                )
+            for res in (machine, companion_machine if booking.machine_type.requires_machine_type_id else None):
+                if res is None:
+                    continue
+                res_clash = machine_busy_clash(res, slot_start, end, travel)
+                if res_clash is not None:
+                    if res_clash.kind == "slot":
+                        raise ValidationError(clash_message(booking, res, operator, slot_start, end))
+                    raise ValidationError(
+                        f"Booking {booking.pk} for {booking.farmer} can't be scheduled: "
+                        f"{describe_machine_clash(res, res_clash, slot_start, travel)} Nothing was scheduled."
+                    )
+            if operator_busy_clash(operator, slot_start, end) is not None:
+                raise ValidationError(clash_message(booking, machine, operator, slot_start, end, travel))
             try:
                 with transaction.atomic():
                     assignment = Assignment.objects.create(
-                        booking=booking, machine=machine, operator=operator,
+                        booking=booking, machine=machine,
+                        companion_machine=companion_machine if booking.machine_type.requires_machine_type_id else None,
+                        operator=operator,
                         slot=DateTimeTZRange(cursor, end), travel_minutes=travel,
                     )
             except IntegrityError as error:
                 if getattr(getattr(error.__cause__, "diag", None), "constraint_name", None) not in (
-                    "no_machine_double_booking", "no_operator_double_booking",
+                    "no_machine_double_booking", "no_machine_reservation_overlap", "no_operator_double_booking",
                 ):
                     raise
                 raise ValidationError(clash_message(booking, machine, operator, cursor, end, travel)) from error

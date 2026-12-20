@@ -66,6 +66,8 @@ From the README ownership table:
 
 Bookings with `requires_rain` (from `MachineType.needs_rain_to_open`) wait until their village has 100 mm of `RainfallReading` since the most recent 1 June (IST); the rule and its helpers live in `bookings/rain.py`. `assign` and `assign_group` refuse a waiting booking unless the staff member ticks "Field is ready (farmer confirmed)", which appends a `Rain rule overridden by …` line to `booking.notes`. Readings come from the Rainfall page (MANUAL) or `uv run python manage.py fetch_rainfall` (API, which never overwrites a MANUAL reading).
 
+Changing a reading reconsiders unstarted rain-dependent assignments and waiting bookings in fair queue order. Affected farmers are notified after the resulting schedule change commits.
+
 Rain can be fetched from the Rainfall page with **Fetch latest rain** (staff, POST). It runs `bookings.rain.fetch_rainfall`, the same function as `fetch_rainfall`, with a 5 s timeout, and reports "Fetched N readings for M villages; K skipped" (a failure shows an error toast). Manual readings are still never overwritten.
 
 ### Public fair queue and maps

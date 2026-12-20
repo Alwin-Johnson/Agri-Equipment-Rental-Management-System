@@ -17,7 +17,9 @@ from .models import Booking
 from .queue import OPEN_STATUSES
 from .rain import rain_status, waiting_message
 from .schedule_views import assignments_in_window
-from .scheduling import day_label, day_window, time_label
+from .scheduling import (
+    day_label, day_window, operator_unavailabilities_in_window, time_label, unavailability_window,
+)
 from .travel import distance_km, km_label, occupancy, origin_from, overlaps, travel_minutes
 
 
@@ -35,6 +37,7 @@ class Proposal:
     distance_km: object
     origin: object
     reason: str
+    companion_machine: object = None
 
 
 def round_up_quarter(value):
@@ -50,9 +53,10 @@ def is_free(busy, start, end):
     return not any(overlaps(start, end, low, high) for low, high in busy)
 
 
-def proposal_reason(machine, operator, start, travel, origin, km):
+def proposal_reason(machine, operator, start, travel, origin, km, companion_machine=None):
     local = timezone.localtime(start)
-    head = f"Earliest free slot: {machine} with {operator}, {time_label(local)} on {day_label(local)}"
+    equip = f"{machine} + {companion_machine}" if companion_machine else f"{machine}"
+    head = f"Earliest free slot: {equip} with {operator}, {time_label(local)} on {day_label(local)}"
     if origin is None:
         tail = "; no travel time, as the machine has no earlier job that day or base village"
     elif km is None:
@@ -88,20 +92,30 @@ def propose(booking, *, now=None, exclude_machine=None):
     if exclude_machine is not None:
         ready = ready.exclude(pk=exclude_machine.pk)
     machines = list(ready.select_related("base_village").order_by("name", "pk"))
+    required_type = booking.machine_type.requires_machine_type
+    companions = []
+    if required_type is not None:
+        comp_qs = ready_machines(required_type)
+        if exclude_machine is not None:
+            comp_qs = comp_qs.exclude(pk=exclude_machine.pk)
+        companions = list(comp_qs.select_related("base_village").order_by("name", "pk"))
+        if not companions:
+            return None
     operators = list(
         Operator.objects.filter(is_active=True, can_operate=booking.machine_type).order_by("name", "pk")
     )
     if not machines or not operators:
         return None
 
+    all_machines = machines + companions
     left = day_window(first_day)[0] - timedelta(days=1)
     right = day_window(last_day)[1]
     rows = list(
         assignments_in_window(left, right)
-        .filter(Q(machine__in=machines) | Q(operator__in=operators))
+        .filter(Q(machine__in=all_machines) | Q(companion_machine__in=all_machines) | Q(operator__in=operators))
         .select_related("booking__village")
     )
-    machine_rows = {machine.pk: [] for machine in machines}
+    machine_rows = {machine.pk: [] for machine in all_machines}
     operator_busy = {operator.pk: [] for operator in operators}
     for row in rows:
         if row.slot.isempty:
@@ -109,8 +123,13 @@ def propose(booking, *, now=None, exclude_machine=None):
         occupied = occupancy(row)
         if row.machine_id in machine_rows:
             machine_rows[row.machine_id].append(row)
+        if row.companion_machine_id and row.companion_machine_id in machine_rows:
+            machine_rows[row.companion_machine_id].append(row)
         if row.operator_id in operator_busy:
             operator_busy[row.operator_id].append(occupied)
+    for leave in operator_unavailabilities_in_window(operators, day_window(first_day, working=False)[0], right):
+        if leave.operator_id in operator_busy:
+            operator_busy[leave.operator_id].append(unavailability_window(leave))
 
     for day in (first_day + timedelta(days=offset) for offset in range((last_day - first_day).days + 1)):
         opens, closes = day_window(day)
@@ -133,21 +152,35 @@ def propose(booking, *, now=None, exclude_machine=None):
                 if is_free(machine_busy, start - timedelta(minutes=travel), start + duration):
                     options[start] = (travel, origin, km)
             machine_options[machine.pk] = options
+        companion_busy = {c.pk: [occupancy(row) for row in machine_rows[c.pk]] for c in companions}
         for machine in machines:
             for operator in operators:
                 for start, (travel, origin, km) in sorted(machine_options[machine.pk].items()):
-                    if is_free(operator_busy[operator.pk], start, start + duration):
-                        key = (start, travel, machine.name, operator.name)
-                        if best is None or key < best[0]:
-                            best = (key, machine, operator, start, travel, origin, km)
-                        break
+                    if not is_free(operator_busy[operator.pk], start, start + duration):
+                        continue
+                    companion = None
+                    if companions:
+                        companion = next(
+                            (
+                                c for c in companions
+                                if c.pk != machine.pk and is_free(companion_busy[c.pk], start - timedelta(minutes=travel), start + duration)
+                            ),
+                            None,
+                        )
+                        if companion is None:
+                            continue
+                    key = (start, travel, machine.name, companion.name if companion else "", operator.name)
+                    if best is None or key < best[0]:
+                        best = (key, machine, companion, operator, start, travel, origin, km)
+                    break
         if best is not None:
-            _, machine, operator, start, travel, origin, km = best
+            _, machine, companion, operator, start, travel, origin, km = best
             end = start + duration
             return Proposal(
                 booking=booking, machine=machine, operator=operator, start=start, end=end,
                 travel_minutes=travel, distance_km=km, origin=origin,
-                reason=proposal_reason(machine, operator, start, travel, origin, km),
+                reason=proposal_reason(machine, operator, start, travel, origin, km, companion_machine=companion),
+                companion_machine=companion,
             )
     return None
 

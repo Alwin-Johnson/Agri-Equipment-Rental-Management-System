@@ -29,6 +29,7 @@ def posted_choices(post):
         choice = ReplanChoice(booking_id=booking_id)
         if machine_id is not None:
             choice.machine_id = machine_id
+            choice.companion_machine_id = int_or_none(post.get(f"companion_{raw_id}"))
             choice.operator_id = int_or_none(post.get(f"operator_{raw_id}"))
             choice.start = parse_datetime(post.get(f"start_{raw_id}", ""))
             choice.end = parse_datetime(post.get(f"end_{raw_id}", ""))

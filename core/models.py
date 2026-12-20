@@ -1,8 +1,11 @@
+from datetime import datetime, time, timedelta
 from decimal import Decimal
 
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
+from django.utils import timezone
 
 
 class District(models.Model):
@@ -107,9 +110,18 @@ class MachineType(models.Model):
         "self", on_delete=models.SET_NULL, null=True, blank=True, related_name="offered_after",
         help_text="Offered to the farmer after a job of this type completes.",
     )
+    requires_machine_type = models.ForeignKey(
+        "self", on_delete=models.SET_NULL, null=True, blank=True, related_name="required_by_types",
+        help_text="Companion machine type (e.g. a tractor) reserved alongside this equipment.",
+    )
 
     class Meta:
         ordering = ("name", "pk")
+
+    def clean(self):
+        super().clean()
+        if self.pk and self.requires_machine_type_id == self.pk:
+            raise ValidationError({"requires_machine_type": "A machine type cannot require itself."})
 
     def __str__(self):
         return self.name
@@ -214,3 +226,48 @@ class Mechanic(models.Model):
     @property
     def telegram_linked(self) -> bool:
         return self.telegram_chat_id is not None
+
+
+class OperatorUnavailability(models.Model):
+    """Dated leave or unavailability window for an operator (inclusive of start_date and end_date)."""
+
+    operator = models.ForeignKey(Operator, on_delete=models.CASCADE, related_name="unavailabilities")
+    start_date = models.DateField()
+    end_date = models.DateField()
+    reason = models.CharField(max_length=200, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("start_date", "end_date", "pk")
+        verbose_name_plural = "operator unavailabilities"
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(end_date__gte=models.F("start_date")),
+                name="operator_unavailability_end_gte_start",
+            ),
+        ]
+
+    def clean(self):
+        super().clean()
+        if self.start_date and self.end_date and self.end_date < self.start_date:
+            raise ValidationError({"end_date": "End date must be on or after the start date."})
+        if self.operator_id and self.start_date and self.end_date and self.end_date >= self.start_date:
+            from django.db.backends.postgresql.psycopg_any import DateTimeTZRange
+
+            from bookings.models import Assignment
+
+            tz = timezone.get_default_timezone()
+            start = datetime.combine(self.start_date, time.min, tzinfo=tz)
+            end = datetime.combine(self.end_date + timedelta(days=1), time.min, tzinfo=tz)
+            if Assignment.objects.filter(
+                operator_id=self.operator_id, is_active=True,
+                slot__overlap=DateTimeTZRange(start, end),
+            ).exists():
+                raise ValidationError({
+                    "start_date": "This operator already has an assignment during these dates. Re-plan it before recording leave."
+                })
+
+    def __str__(self):
+        if self.start_date == self.end_date:
+            return f"{self.operator} unavailable on {self.start_date}"
+        return f"{self.operator} unavailable {self.start_date} to {self.end_date}"

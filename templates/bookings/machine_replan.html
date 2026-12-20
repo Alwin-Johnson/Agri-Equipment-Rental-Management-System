@@ -28,9 +28,10 @@
                         <td data-label="Now">{{ row.old_assignment.slot|clock_range }}<span class="sub">{{ row.old_assignment.slot.lower|date:"j M" }} · {{ row.old_assignment.machine }}</span></td>
                         <td data-label="Proposed">
                             {% if proposal %}
-                                <strong>{{ proposal.machine }}</strong> with {{ proposal.operator }}
+                                <strong>{{ proposal.machine }}{% if proposal.companion_machine %} + {{ proposal.companion_machine }}{% endif %}</strong> with {{ proposal.operator }}
                                 <span class="sub">{{ proposal.start|date:"j M, H:i" }} to {{ proposal.end|date:"H:i" }}{% if proposal.travel_minutes %} · {{ proposal.travel_minutes }} min travel{% endif %}</span>
                                 <input type="hidden" name="machine_{{ booking.pk }}" value="{{ proposal.machine.pk }}">
+                                {% if proposal.companion_machine %}<input type="hidden" name="companion_{{ booking.pk }}" value="{{ proposal.companion_machine.pk }}">{% endif %}
                                 <input type="hidden" name="operator_{{ booking.pk }}" value="{{ proposal.operator.pk }}">
                                 <input type="hidden" name="start_{{ booking.pk }}" value="{{ proposal.start.isoformat }}">
                                 <input type="hidden" name="end_{{ booking.pk }}" value="{{ proposal.end.isoformat }}">

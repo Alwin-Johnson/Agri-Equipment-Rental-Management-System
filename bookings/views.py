@@ -26,12 +26,14 @@ from .notices import booking_snapshot, notify_back_in_queue, notify_booking_save
 from .forms import (
     AcresPreview, AssignmentForm, AssignmentPrefill, BookingFilters, BookingForm, calculate_acres, saved_field_choices,
 )
-from .models import Assignment, Booking
+from .models import Assignment, Booking, deactivate_assignments
 from .queue import queue_position
 from .rain import RAIN_THRESHOLD_MM, apply_override, rain_line, rain_status, rain_totals, waiting_message
 from .scheduling import day_label, short_time, time_label
 from .schedule_views import assignment_url, assignments_in_window
-from .scheduling import clash_suggestions, day_window
+from .scheduling import (
+    clash_suggestions, day_window, operator_busy_clash, operator_unavailabilities_in_window, unavailability_message,
+)
 from .status import InvalidTransition, can_transition, transition, transition_error
 from .travel import Clash, describe_machine_clash, machine_busy_clash, travel_for, travel_note
 
@@ -247,22 +249,30 @@ def add_clash_error(form, field, clash, kind="slot"):
 
 def handle_assignment_integrity_error(form, error):
     constraint = getattr(getattr(error.__cause__, "diag", None), "constraint_name", None)
-    field = {"no_machine_double_booking": "machine", "no_operator_double_booking": "operator"}.get(constraint)
+    field = {
+        "no_machine_double_booking": "machine",
+        "no_machine_reservation_overlap": "machine",
+        "no_operator_double_booking": "operator",
+    }.get(constraint)
     if not field:
         if constraint == "one_active_assignment_per_booking":
             form.add_error(None, "This booking already has an assignment. Re-plan it to choose a new slot.")
             return
         raise error
-    resource = form.cleaned_data[field]
     if field == "machine":
         # The database also counts travel time, which a plain slot overlap lookup misses.
-        busy = machine_busy_clash(
-            resource, form.cleaned_data["start"], form.cleaned_data["end"], form.cleaned_data["travel_minutes"],
-            exclude_booking=form.instance.booking,
-        )
-        if busy is not None:
-            add_clash_error(form, field, busy.assignment, busy.kind)
-            return field
+        for candidate_field in ("machine", "companion_machine"):
+            resource = form.cleaned_data.get(candidate_field)
+            if resource is None:
+                continue
+            busy = machine_busy_clash(
+                resource, form.cleaned_data["start"], form.cleaned_data["end"], form.cleaned_data["travel_minutes"],
+                exclude_booking=form.instance.booking,
+            )
+            if busy is not None:
+                add_clash_error(form, candidate_field, busy.assignment, busy.kind)
+                return candidate_field
+    resource = form.cleaned_data[field]
     clash = Assignment.objects.filter(
         is_active=True, slot__overlap=form.instance.slot, **{field: resource},
     ).first()
@@ -278,11 +288,14 @@ def assignment_suggestions(booking, form, data):
     left, _ = day_window(local_day)
     _, right = day_window(local_day + timedelta(days=1))
     left = min(left, start - timedelta(minutes=data["travel_minutes"]))
-    assignments = assignments_in_window(left, max(right, end)).filter(
+    window_end = max(right, end)
+    assignments = assignments_in_window(left, window_end).filter(
         Q(machine__in=machines) | Q(operator__in=operators),
     )
+    unavailabilities = list(operator_unavailabilities_in_window(operators, left, window_end))
     alternatives = clash_suggestions(
-        data["machine"], data["operator"], start, end, data["travel_minutes"], machines, operators, list(assignments),
+        data["machine"], data["operator"], start, end, data["travel_minutes"], machines, operators,
+        list(assignments), unavailabilities=unavailabilities,
     )
     return [
         (option.label, assignment_url(
@@ -314,14 +327,22 @@ def assign(request, pk):
                 form.add_error(None, waiting_message(booking, rain))
             else:
                 # The machine is busy for its travel before the job and until each earlier job's travel ends.
-                machine_clash = machine_busy_clash(data["machine"], data["start"], data["end"], data["travel_minutes"])
-                if machine_clash:
-                    add_clash_error(form, "machine", machine_clash.assignment, machine_clash.kind)
-                operator_clash = Assignment.objects.filter(
-                    is_active=True, operator=data["operator"], slot__overlap=form.instance.slot,
-                ).first()
+                for res_field in ("machine", "companion_machine"):
+                    resource = data.get(res_field)
+                    if resource is None:
+                        continue
+                    machine_clash = machine_busy_clash(resource, data["start"], data["end"], data["travel_minutes"])
+                    if machine_clash:
+                        add_clash_error(form, res_field, machine_clash.assignment, machine_clash.kind)
+                operator_clash = operator_busy_clash(data["operator"], data["start"], data["end"])
                 if operator_clash:
-                    add_clash_error(form, "operator", operator_clash)
+                    if operator_clash.unavailability is not None:
+                        form.add_error(
+                            "operator",
+                            f"{unavailability_message(data['operator'], operator_clash.unavailability)}. Pick another time or operator.",
+                        )
+                    else:
+                        add_clash_error(form, "operator", operator_clash.assignment)
             if form.errors:
                 if not rain_blocked:
                     suggestions = assignment_suggestions(booking, form, data)
@@ -380,7 +401,7 @@ def cancel(request, pk):
             except InvalidTransition as exc:
                 messages.error(request, str(exc))
                 return redirect("bookings:detail", pk=pk)
-            booking.assignments.filter(is_active=True).update(is_active=False)
+            deactivate_assignments(booking.assignments.filter(is_active=True))
             transaction.on_commit(partial(
                 notify, farmer=booking.farmer, template_key=f"booking_cancelled:{booking.pk}",
                 text=booking_cancelled(booking),

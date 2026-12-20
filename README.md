@@ -52,6 +52,8 @@ The repository documents the daily schedule but does not install it on a server.
 
 The Rainfall page (`/bookings/rain/`, staff only) lists each village's season rain and lets staff record a manual reading. Manual readings are never overwritten by `fetch_rainfall`. The same page has a **Fetch latest rain** button that runs the same fetch on demand. The public queue is at `/queue/` (no sign-in).
 
+Rainfall changes can requeue future rain-dependent assignments or schedule eligible waiting bookings. Operator leave is managed on the operator's Settings page; an existing assignment must be re-planned before overlapping leave can be recorded. Machine types can require a companion machine type, and the scheduler reserves both for the same job. Fresh demo data links seed drills to tractors.
+
 The Schedule next in queue page (`/bookings/schedule-next/`, staff only) proposes the next booking's machine, operator and slot, with travel from the machine's previous job or base village; it only proposes, and a person confirms through the normal assign form.
 
 ## Book from Telegram

@@ -11,16 +11,16 @@ from functools import partial
 
 from django.db import IntegrityError, transaction
 from django.db.backends.postgresql.psycopg_any import DateTimeTZRange
+from django.db.models import Q
 from django.utils import timezone
 
 from core.models import Machine, Operator
 from notifications.service import notify
-
 from .notices import scheduled_replacement_text
-from .models import Assignment, Booking
+from .models import Assignment, Booking, deactivate_assignments
 from .rain import rain_status, waiting_message
 from .scheduler import propose
-from .scheduling import day_label
+from .scheduling import day_label, operator_busy_clash, unavailability_message
 from .status import transition
 from .travel import machine_busy_clash
 
@@ -56,6 +56,7 @@ class ReplanChoice:
     start: datetime | None = None
     end: datetime | None = None
     travel_minutes: int = 0
+    companion_machine_id: int | None = None
 
 
 @dataclass
@@ -71,8 +72,9 @@ def affected_assignments(machine, now=None):
     now = now or timezone.now()
     return list(
         Assignment.objects.filter(
-            machine=machine, is_active=True, booking__status=Booking.Status.SCHEDULED, slot__endswith__gt=now,
-        ).select_related("booking__farmer", "booking__village", "booking__machine_type", "machine", "operator")
+            Q(machine=machine) | Q(companion_machine=machine),
+            is_active=True, booking__status=Booking.Status.SCHEDULED, slot__endswith__gt=now,
+        ).select_related("booking__farmer", "booking__village", "booking__machine_type", "machine", "companion_machine", "operator")
         .order_by("booking__created_at", "booking__pk")
     )
 
@@ -93,7 +95,7 @@ def preview_replan(machine, now=None):
     rows = [ReplanRow(booking=a.booking, old_assignment=a) for a in assignments]
     try:
         with transaction.atomic():
-            Assignment.objects.filter(pk__in=[a.pk for a in assignments]).update(is_active=False)
+            deactivate_assignments(Assignment.objects.filter(pk__in=[a.pk for a in assignments]))
             Booking.objects.filter(pk__in=[a.booking_id for a in assignments]).update(status=Booking.Status.QUEUED)
             for row in rows:
                 booking = Booking.objects.select_related("farmer", "village", "machine_type").get(pk=row.booking_id)
@@ -102,7 +104,8 @@ def preview_replan(machine, now=None):
                 if proposal is not None:
                     # A real row, so the next proposal sees this slot as taken. It is rolled back below.
                     Assignment.objects.create(
-                        booking=booking, machine=proposal.machine, operator=proposal.operator,
+                        booking=booking, machine=proposal.machine, companion_machine=proposal.companion_machine,
+                        operator=proposal.operator,
                         slot=DateTimeTZRange(proposal.start, proposal.end), travel_minutes=proposal.travel_minutes,
                     )
             raise _Rollback
@@ -120,6 +123,7 @@ def choices_from_rows(rows):
             operator_id=row.proposal.operator.pk if row.proposal else None,
             start=row.proposal.start if row.proposal else None, end=row.proposal.end if row.proposal else None,
             travel_minutes=row.proposal.travel_minutes if row.proposal else 0,
+            companion_machine_id=row.proposal.companion_machine.pk if row.proposal and row.proposal.companion_machine else None,
         )
         for row in rows
     ]
@@ -146,7 +150,9 @@ def apply_replan(machine, staff_user, choices, now=None):
             booking = Booking.objects.select_for_update().select_related("farmer", "village", "machine_type").filter(
                 pk=choice.booking_id,
             ).first()
-            old = booking.assignments.filter(is_active=True, machine=machine).first() if booking else None
+            old = booking.assignments.filter(
+                Q(machine=machine) | Q(companion_machine=machine), is_active=True,
+            ).first() if booking else None
             if booking is None or old is None or booking.status != Booking.Status.SCHEDULED:
                 results.append(ReplanResult(
                     booking or Booking(pk=choice.booking_id), "skipped",
@@ -188,19 +194,30 @@ def _apply_one(booking, old, machine, choice, username):
     operator = Operator.objects.filter(pk=choice.operator_id, is_active=True).first()
     if new_machine is None or operator is None or new_machine.pk == machine.pk or new_machine.status != Machine.Status.AVAILABLE:
         return ReplanResult(booking, "failed", "That machine or operator is no longer available.")
+    companion = None
+    if booking.machine_type.requires_machine_type_id:
+        companion = Machine.objects.filter(
+            pk=choice.companion_machine_id,
+            machine_type_id=booking.machine_type.requires_machine_type_id,
+            status=Machine.Status.AVAILABLE,
+        ).first()
+        if companion is None or companion.pk in (machine.pk, new_machine.pk):
+            return ReplanResult(booking, "failed", "The required companion machine is no longer available.")
     rain = rain_status(booking)
     if rain["waiting"] and "Rain rule overridden" not in booking.notes:
         return ReplanResult(booking, "failed", waiting_message(booking, rain))
     start, end = choice.start, choice.end
     old.is_active = False
     old.save(update_fields=["is_active"])
-    clash = machine_busy_clash(new_machine, start, end, choice.travel_minutes, exclude_booking=booking)
-    if clash:
-        raise _Clash(f"{new_machine} is already booked then.")
-    if Assignment.objects.filter(is_active=True, operator=operator, slot__overlap=DateTimeTZRange(start, end)).exists():
+    for res in (new_machine, companion):
+        if res is not None and machine_busy_clash(res, start, end, choice.travel_minutes, exclude_booking=booking):
+            raise _Clash(f"{res} is already booked then.")
+    if op_clash := operator_busy_clash(operator, start, end):
+        if op_clash.unavailability is not None:
+            raise _Clash(f"{unavailability_message(operator, op_clash.unavailability)}.")
         raise _Clash(f"{operator} is already booked then.")
     assignment = Assignment.objects.create(
-        booking=booking, machine=new_machine, operator=operator, slot=DateTimeTZRange(start, end),
-        travel_minutes=choice.travel_minutes,
+        booking=booking, machine=new_machine, companion_machine=companion, operator=operator,
+        slot=DateTimeTZRange(start, end), travel_minutes=choice.travel_minutes,
     )
     return ReplanResult(booking, "moved", f"Now on {new_machine} with {operator}.", assignment)

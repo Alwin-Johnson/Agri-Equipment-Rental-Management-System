@@ -6,12 +6,11 @@ Only proposes the order. The assign view still checks every clash when the form 
 from collections import namedtuple
 from dataclasses import dataclass
 
-from django.db.backends.postgresql.psycopg_any import DateTimeTZRange
 from django.db.models import Q
 from django.utils import timezone
 
 from .models import Assignment
-from .scheduling import day_window, time_label
+from .scheduling import busy_operator_ids, day_window, time_label
 from .travel import machine_busy_clash, previous_job, road_travel
 
 UNKNOWN = float("inf")
@@ -25,51 +24,50 @@ class Option:
     label: str
 
 
-def assign_options(booking, start, end, machines, operators, selected_machine=None):
-    """``(machine options, operator options)`` free from ``start`` to ``end``, best first. ``selected_machine`` is a pk.
-
-    Machines: free for the slot plus the travel to it, sorted by travel time (unknown last). A machine is at its
-    last job's village if that job ended earlier the same day, otherwise at its garage (base village).
-
-    Operators: free for the slot. First whoever was on the chosen machine (``selected_machine`` if it is free,
-    otherwise the top machine) in its previous job that day, then by travel from their own last job that day,
-    then those with no earlier job, who count as being at that machine's garage. Ties go to the fewest hours
-    booked that day.
-    """
-    machines = list(machines.select_related("base_village"))
-    operators = list(operators)
-    day_start, day_end = day_window(timezone.localtime(start).date(), working=False)
-    today = list(
-        Assignment.objects.filter(is_active=True, slot__endswith__gte=day_start, slot__startswith__lt=day_end)
-        .filter(Q(machine__in=machines) | Q(operator__in=operators))
-        .select_related("booking__village")
-    )
-    machine_last = {m.pk: previous_job([r for r in today if r.machine_id == m.pk], start) for m in machines}
-    operator_last = {o.pk: previous_job([r for r in today if r.operator_id == o.pk], start) for o in operators}
-    places = [m.base_village for m in machines]
-    places += [row.booking.village for row in [*machine_last.values(), *operator_last.values()] if row]
+def _free_machine_candidates(booking, start, end, machines, today):
+    machine_last = {m.pk: previous_job([r for r in today if m.pk in (r.machine_id, r.companion_machine_id)], start) for m in machines}
+    places = [m.base_village for m in machines] + [row.booking.village for row in machine_last.values() if row]
     times = road_travel(places, booking.village)
-
     free = []
     for machine in machines:
         last = machine_last[machine.pk]
         origin = last.booking.village if last else machine.base_village
         minutes = times[origin.pk][0] if origin else None
-        # ponytail: two queries per machine; a fleet of one type is small. Batch them if it grows.
         if not machine_busy_clash(machine, start, end, minutes or 0):
             free.append(Candidate(machine, minutes, last, origin))
     free.sort(key=lambda c: (UNKNOWN if c.minutes is None else c.minutes, c.machine.name, c.machine.pk))
+    return free
+
+
+def assign_options(booking, start, end, machines, operators, selected_machine=None, companion_machines=None):
+    """``(machine options, operator options)`` free from ``start`` to ``end``, best first.
+
+    When ``companion_machines`` is provided, returns ``(machine options, operator options, companion options)``.
+    """
+    machines = list(machines.select_related("base_village"))
+    companions = list(companion_machines.select_related("base_village")) if companion_machines is not None else []
+    all_machines = machines + companions
+    operators = list(operators)
+    day_start, day_end = day_window(timezone.localtime(start).date(), working=False)
+    today = list(
+        Assignment.objects.filter(is_active=True, slot__endswith__gte=day_start, slot__startswith__lt=day_end)
+        .filter(Q(machine__in=all_machines) | Q(companion_machine__in=all_machines) | Q(operator__in=operators))
+        .select_related("booking__village")
+    )
+    free = _free_machine_candidates(booking, start, end, machines, today)
     machine_options = [Option(c.machine, machine_label(c)) for c in free]
 
+    operator_last = {o.pk: previous_job([r for r in today if r.operator_id == o.pk], start) for o in operators}
+    places = [row.booking.village for row in operator_last.values() if row]
     chosen = next((c for c in free if c.machine.pk == selected_machine), free[0] if free else None)
     crew = chosen.last.operator_id if chosen and chosen.last else None
     garage = chosen.machine.base_village if chosen else None
+    if garage:
+        places.append(garage)
+    times = road_travel(places, booking.village)
     garage_minutes = times[garage.pk][0] if garage else None
 
-    busy = set(
-        Assignment.objects.filter(is_active=True, operator__in=operators, slot__overlap=DateTimeTZRange(start, end))
-        .values_list("operator_id", flat=True)
-    )
+    busy = busy_operator_ids(operators, start, end)
     ranked = []
     for operator in operators:
         if operator.pk in busy:
@@ -89,7 +87,11 @@ def assign_options(booking, start, end, machines, operators, selected_machine=No
             reason += f" · {booked:g} h booked today"
         ranked.append(((*key, booked, operator.name, operator.pk), Option(operator, f"{operator} · {reason}")))
     ranked.sort(key=lambda row: row[0])
-    return machine_options, [option for _, option in ranked]
+    operator_options = [option for _, option in ranked]
+    if companion_machines is None:
+        return machine_options, operator_options
+    free_companions = _free_machine_candidates(booking, start, end, companions, today)
+    return machine_options, operator_options, [Option(c.machine, machine_label(c)) for c in free_companions]
 
 
 def machine_label(candidate):

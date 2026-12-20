@@ -62,4 +62,46 @@
         {% if reset_form.errors %}<script>document.getElementById("reset-dialog").showModal();</script>{% endif %}
     {% endif %}
 {% endif %}
+{% if operator %}
+    <section class="portal-login" aria-labelledby="leave-h">
+        <div class="sec-head"><h2 class="h2" id="leave-h">Leave &amp; unavailability</h2></div>
+        <p class="help">Operators are excluded from assignment and scheduling during these dates (inclusive).</p>
+        {% if unavailabilities %}
+            <div class="tbox">
+                <table class="t stack">
+                    <thead><tr>
+                        <th scope="col">From</th><th scope="col">To</th><th scope="col">Reason</th>
+                        <th scope="col"><span class="visually-hidden">Actions</span></th>
+                    </tr></thead>
+                    <tbody>
+                        {% for leave in unavailabilities %}
+                            <tr>
+                                <td data-label="From">{{ leave.start_date }}</td>
+                                <td data-label="To">{{ leave.end_date }}</td>
+                                <td data-label="Reason">{{ leave.reason|default:"—" }}</td>
+                                <td class="actions">
+                                    <form method="post" action="{% url 'settings:operator-leave-delete' operator.pk leave.pk %}">
+                                        {% csrf_token %}
+                                        <button type="submit" class="btn danger-text">Remove</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% endif %}
+        <form class="form" method="post" action="{% url 'settings:operator-leave-add' operator.pk %}">
+            {% csrf_token %}
+            <div class="fields">
+                {% with field=leave_form.start_date %}{% include "includes/field.html" %}{% endwith %}
+                {% with field=leave_form.end_date %}{% include "includes/field.html" %}{% endwith %}
+                {% with field=leave_form.reason %}{% include "includes/field.html" %}{% endwith %}
+            </div>
+            <div class="form-foot">
+                <button type="submit" class="btn">Add leave</button>
+            </div>
+        </form>
+    </section>
+{% endif %}
 {% endblock %}

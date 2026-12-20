@@ -90,6 +90,7 @@
                 <div class="sec-head"><h2 id="plan-h" class="h2">Machine and operator</h2></div>
                 <dl class="dl">
                     <dt>Machine</dt><dd><a class="link" href="{% url 'core:machine-detail' assignment.machine_id %}">{{ assignment.machine }}</a></dd>
+                    {% if assignment.companion_machine %}<dt>Companion</dt><dd><a class="link" href="{% url 'core:machine-detail' assignment.companion_machine_id %}">{{ assignment.companion_machine }}</a></dd>{% endif %}
                     <dt>Operator</dt><dd>{{ assignment.operator }}</dd>
                     <dt>Slot</dt><dd>{{ assignment.slot.lower|date:"D j M"|default:"Open" }}<span class="sub">{{ assignment.slot|clock_range }}</span></dd>
                     <dt>Travel</dt><dd>{{ assignment.travel_minutes }} min</dd>
