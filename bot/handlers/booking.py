@@ -13,7 +13,7 @@ from telegram.ext import (
 )
 
 from bookings.estimates import estimate_price
-from bookings.models import Booking
+from bookings.models import COMMON_CROPS, Booking, crop_label
 from bookings.services import booking_today
 from bot.handlers.access import farmer_language, require_linked_farmer
 from bot.handlers.start import GREETING_FILTER, MENU_PROMPT_EN, MENU_PROMPT_HI, show_menu, start
@@ -37,10 +37,10 @@ from dashboard.templatetags.ks import inr
 MACHINE_TYPE, VILLAGE, AREA_UNIT, AREA_VALUE, CROP, WHEN, CUSTOM_DATE, CONFIRM, VOICE, FIELD = range(10)
 
 
-CROP_PROMPT_HI = "यह काम किस फसल के लिए है?"
+CROP_PROMPT_HI = "यह काम किस फसल के लिए है? नीचे से चुनें या दूसरी फसल का नाम लिखें।"
 
 
-CROP_PROMPT_EN = "Which crop is this job for? Choose No crop if none."
+CROP_PROMPT_EN = "Which crop is this job for? Tap one below or type another crop."
 
 
 CROP_ERROR_HI = "कृपया फसल का नाम दर्ज करें (अधिकतम 100 अक्षर)।"
@@ -462,6 +462,19 @@ async def receive_crop(update: Update, context: ContextTypes.DEFAULT_TYPE) -> in
     return await _advance_booking(update.effective_chat.id, context, draft)
 
 
+async def choose_crop(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    query = update.callback_query
+    await query.answer()
+    draft = context.user_data.get("booking")
+    if not draft:
+        return ConversationHandler.END
+    index = int(query.data.rsplit(":", 1)[1])
+    if index < len(COMMON_CROPS):
+        draft["crop"] = COMMON_CROPS[index][0]
+        draft["crop_done"] = True
+    return await _advance_booking(update.effective_chat.id, context, draft)
+
+
 async def skip_crop(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     query = update.callback_query
     await query.answer()
@@ -517,7 +530,7 @@ async def _send_confirmation_summary(
     unit_en = "Bigha" if area_unit == Booking.AreaUnit.BIGHA else "Acre"
 
     crop = draft.get("crop")
-    crop_line_hi = f"\nफसल: {crop or 'कोई फसल नहीं'}"
+    crop_line_hi = f"\nफसल: {crop_label(crop, hindi=True) if crop else 'कोई फसल नहीं'}"
     crop_line_en = f"\nCrop: {crop or 'No crop'}"
 
     est_line_hi = est_line_en = ""
@@ -824,6 +837,7 @@ def booking_conversation_handler() -> ConversationHandler:
             ],
             CROP: [
                 CallbackQueryHandler(skip_crop, pattern=r"^book:crop:skip$"),
+                CallbackQueryHandler(choose_crop, pattern=r"^book:crop:pick:\d+$"),
                 MessageHandler(private_text, receive_crop),
             ],
             WHEN: [

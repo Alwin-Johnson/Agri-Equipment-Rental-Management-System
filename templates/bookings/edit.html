@@ -1,4 +1,5 @@
 {% extends "includes/edit_page.html" %}
 {% block extra_fields %}
+    <datalist id="crop-options">{% for crop in common_crops %}<option value="{{ crop }}">{% endfor %}</datalist>
     <div id="booking-preview" class="booking-preview" aria-live="polite">{% include "bookings/acres_preview.html" %}</div>
 {% endblock %}

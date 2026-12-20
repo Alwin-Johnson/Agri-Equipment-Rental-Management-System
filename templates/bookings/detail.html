@@ -23,6 +23,7 @@
                 <dt>Village</dt><dd>{{ booking.village.name }}</dd>
                 <dt>Machine type</dt><dd>{{ booking.machine_type }}</dd>
                 <dt>Area</dt><dd>{{ booking.area_value|floatformat:"-2" }} {{ booking.get_area_unit_display }}{% if booking.area_unit == "BIGHA" %}<span class="sub">{{ booking.area_acres|floatformat:"-2" }} acres</span>{% endif %}</dd>
+                {% if booking.crop %}<dt>Crop</dt><dd>{{ booking.crop }}</dd>{% endif %}
                 <dt>Preferred dates</dt><dd>{{ booking|date_range }}</dd>
                 <dt>Source</dt><dd>{{ booking.get_source_display }}</dd>
                 {% if booking.group %}<dt>Booking group</dt><dd><a class="link" href="{% url 'bookings:group-detail' booking.group_id %}">{{ booking.group }}</a></dd>{% endif %}

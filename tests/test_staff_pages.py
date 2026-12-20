@@ -300,3 +300,12 @@ def test_render_staff_previews(office, demo):
             '<link rel="stylesheet" href="/static/css/app.css">', f"<style>\n{css}</style>",
         ).replace('src="/static/js/htmx.min.js"', f'src="{htmx}"')
         (target / f"{name}.html").write_text(html, encoding="utf-8")
+
+
+def test_booking_form_suggests_crops_and_saves_the_crop(office, farmer, machine_type):
+    page = office.get(reverse("bookings:new")).content.decode()
+    assert 'list="crop-options"' in page and '<option value="Soybean">' in page
+    office.post(reverse("bookings:new"), booking_data(farmer, machine_type, crop="Soybean"))
+    booking = Booking.objects.get()
+    assert booking.crop == "Soybean"
+    assert "Soybean" in office.get(reverse("bookings:detail", args=[booking.pk])).content.decode()
