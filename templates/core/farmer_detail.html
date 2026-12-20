@@ -10,6 +10,7 @@
     </div>
     <div class="head-actions">
         {% contact_actions farmer %}
+        {% if owed %}<a class="btn" href="{% url 'billing:statement' farmer.pk %}">Statement</a>{% endif %}
         <a class="btn" href="{% url 'core:farmer-edit' farmer.pk %}">Edit</a>
         <a class="btn btn-primary" href="{% url 'bookings:new' %}?farmer={{ farmer.pk }}">{% include "includes/icon_plus.html" %}New booking</a>
     </div>

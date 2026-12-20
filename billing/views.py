@@ -5,10 +5,12 @@ from django.db.models import Q
 from django.db.models.functions import Coalesce
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods, require_POST, require_safe
 
 from config.page_views import list_page
+from core.models import Farmer
 from core.roles import staff_required
 from dashboard.templatetags.ks import inr
 from notifications.messages import bill_reminder, dispute_resolved, normalize_phone, payment_received, whatsapp_url
@@ -20,7 +22,7 @@ from operations.models import Job
 from operations.proof import job_proof
 from .forms import BillFilters, DisputeForm, PaymentForm
 from .models import Bill
-from .pdf import bill_pdf
+from .pdf import bill_pdf, statement_html, statement_pdf
 from .queries import UNPAID, collection_summary, in_dispute, with_balances
 from .upi import payment_qr
 
@@ -96,6 +98,19 @@ def bill_pdf_view(request, pk):
     response = HttpResponse(bill_pdf(bill), content_type="application/pdf")
     response["Content-Disposition"] = f'{disposition}; filename="{bill.number}.pdf"'
     return response
+
+
+@staff_required
+@require_safe
+def farmer_statement(request, pk):
+    """Everything a farmer still owes in one page; ?pdf=1 downloads it as a PDF."""
+    farmer = get_object_or_404(Farmer.objects.select_related("village__district"), pk=pk)
+    if request.GET.get("pdf"):
+        response = HttpResponse(statement_pdf(farmer), content_type="application/pdf")
+        response["Content-Disposition"] = f'attachment; filename="statement-{farmer.pk}.pdf"'
+        return response
+    url = reverse("billing:statement", args=[pk])
+    return HttpResponse(statement_html(farmer, back_url=reverse("core:farmer-detail", args=[pk]), pdf_url=f"{url}?pdf=1"))
 
 
 @staff_required

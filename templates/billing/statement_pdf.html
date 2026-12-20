@@ -1,0 +1,98 @@
+{% load ks %}<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ farmer.name }}: खाता विवरण / Statement</title>
+{% include "billing/pdf_style.html" %}
+{% if not for_pdf %}<style>
+body { max-width: 190mm; margin: 12mm auto; padding: 0 12px; }
+.actions { display: flex; gap: 16px; margin-bottom: 16px; }
+@media print { .actions { display: none; } body { margin: 0; padding: 0; } }
+</style>{% endif %}
+</head>
+<body>
+{% if not for_pdf %}
+    <nav class="actions">
+        {% if back_url %}<a href="{{ back_url }}">← Back</a>{% endif %}
+        <a href="#" onclick="print(); return false">Print</a>
+        {% if pdf_url %}<a href="{{ pdf_url }}">Download PDF</a>{% endif %}
+    </nav>
+{% endif %}
+
+<div class="top">
+    <div>
+        <div class="brand">{{ business }}</div>
+        {% for line in address_lines %}<div class="sub">{{ line }}</div>{% endfor %}
+        {% if phone %}<div class="sub">फ़ोन / Phone: {{ phone }}</div>{% endif %}
+        {% if gstin %}<div class="sub strong">GSTIN: {{ gstin }}</div>{% endif %}
+    </div>
+    <div class="doc">खाता विवरण / Statement</div>
+</div>
+
+<div class="meta">
+    <div>
+        <h2>विवरण / Details</h2>
+        <div class="kv"><span>तारीख / Date</span><span>{{ today|date:"j M Y" }}</span></div>
+        <div class="kv"><span>बाकी बिल / Unpaid bills</span><span class="strong">{{ bills|length }}</span></div>
+    </div>
+    <div>
+        <h2>किसान / Farmer</h2>
+        <div class="strong">{{ farmer.name }}</div>
+        <div>{{ farmer.phone }}</div>
+        <div>{{ farmer.village.name }}, {{ farmer.village.district.name }}</div>
+    </div>
+</div>
+
+<table>
+    <thead><tr>
+        <th>बिल / Bill</th><th>विवरण / Description</th><th class="r">मात्रा / Quantity</th><th class="r">दर / Rate</th><th class="r">राशि / Amount</th>
+    </tr></thead>
+    <tbody>
+        {% for row in bills %}
+            {% for item in row.lines %}
+                <tr>
+                    <td>{% if forloop.first %}<span class="strong">{{ row.bill.number }}</span><br><span class="sub">{{ row.bill.issued_on|date:"j M Y" }}</span>{% endif %}</td>
+                    <td>{{ item.line.description }}{% if item.job_date %}<br><span class="sub">{{ item.job_date|date:"j M Y" }}</span>{% endif %}</td>
+                    <td class="r">{{ item.line.quantity|floatformat:"-2" }} {{ item.unit }}</td>
+                    <td class="r">{{ item.line.rate|inr }}</td>
+                    <td class="r">{{ item.line.amount|inr }}</td>
+                </tr>
+            {% endfor %}
+            <tr>
+                <td></td>
+                <td colspan="3" class="sub">{% if row.disputed %}विवाद में / Under dispute · {% endif %}भुगतान / Paid {{ row.bill.paid_amount|inr }} · देय तिथि / Due {{ row.bill.due_date|date:"j M Y" }}</td>
+                <td class="r strong">{{ row.bill.outstanding|inr }}</td>
+            </tr>
+        {% empty %}<tr><td colspan="5" class="empty">कोई बकाया नहीं / Nothing due</td></tr>{% endfor %}
+    </tbody>
+</table>
+
+<div class="bottom">
+    <div>
+        {% if upi_vpa %}
+            <div class="qr">
+                <div>{{ qr }}</div>
+                <div>
+                    <div class="strong">UPI से भुगतान करें / Pay by UPI</div>
+                    <div>{{ upi_vpa }}</div>
+                    <div class="sub">{{ balance|inr }}</div>
+                </div>
+            </div>
+        {% endif %}
+    </div>
+    <div class="totals">
+        <h2>कुल / Total</h2>
+        <div class="kv"><span>कुल बिल / Total billed</span><span class="strong">{{ total|inr }}</span></div>
+        <div class="kv"><span>भुगतान / Paid</span><span>{{ paid|inr }}</span></div>
+        <div class="kv due"><span>कुल बकाया / Total due</span><span>{{ balance|inr }}</span></div>
+        <div class="words sub">शब्दों में / In words: {{ balance_words }}</div>
+    </div>
+</div>
+
+<div class="foot">
+    <p>GST छूट: अधिसूचना 12/2017-केंद्रीय कर (दर), क्रम सं. 54(घ) — कृषि मशीनरी का किराया / Exempt from GST: Notification No. 12/2017-Central Tax (Rate), Sl. No. 54(d), renting of agro machinery.</p>
+    <p class="gen sub">यह कंप्यूटर से बना विवरण है / This is a computer-generated statement.</p>
+</div>
+</body>
+</html>
