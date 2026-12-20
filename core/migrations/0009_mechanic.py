@@ -8,7 +8,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('core', '0007_link_combine_to_straw_reaper'),
+        ('core', '0008_machine_type_diesel_norm'),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
