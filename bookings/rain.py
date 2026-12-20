@@ -81,8 +81,7 @@ def record_reading(village, day, mm, source=RainfallReading.Source.MANUAL, *, re
     reading, _ = RainfallReading.objects.update_or_create(
         village=village, date=day, defaults={"mm": mm, "source": source},
     )
-    if reschedule and changed:
-        reschedule_for_rainfall(village)
+    reading.schedule_changes = reschedule_for_rainfall(village) if reschedule and changed else RainRescheduleResult()
     return reading
 
 
@@ -191,6 +190,18 @@ def format_mm(value):
     return format(Decimal(value).normalize(), "f")
 
 
+def schedule_change_summary(changes):
+    """Describe bookings that really changed, using their own references."""
+    scheduled = sorted({booking.pk for booking in changes.scheduled})
+    requeued = sorted({booking.pk for booking in changes.requeued})
+    parts = [f"{len(scheduled)} scheduled", f"{len(requeued)} returned to queue"]
+    if scheduled:
+        parts.append("scheduled: " + ", ".join(f"KS-{pk}" for pk in scheduled))
+    if requeued:
+        parts.append("returned: " + ", ".join(f"KS-{pk}" for pk in requeued))
+    return "; ".join(parts)
+
+
 def rain_waiting(bookings, upto=None):
     """``[(booking, status)]`` for the bookings that need rain and are still short. One rain query for all of them."""
     needing = [booking for booking in bookings if booking.requires_rain]
@@ -288,6 +299,8 @@ class RainFetch:
     villages_without_coordinates: int = 0
     lines: list = field(default_factory=list)
     warnings: list = field(default_factory=list)
+    scheduled: list = field(default_factory=list)
+    requeued: list = field(default_factory=list)
 
 
 def fetch_rainfall(days=7, village_ids=None, dry_run=False, timeout=FETCH_TIMEOUT_SECONDS):
@@ -312,6 +325,7 @@ def fetch_rainfall(days=7, village_ids=None, dry_run=False, timeout=FETCH_TIMEOU
             continue
         result.villages_fetched += 1
         village_saved = village_manual = 0
+        changed = False
         for day, mm in readings:
             if day > today:
                 continue
@@ -321,7 +335,12 @@ def fetch_rainfall(days=7, village_ids=None, dry_run=False, timeout=FETCH_TIMEOU
                 continue
             village_saved += 1
             if not dry_run:
-                record_reading(village, day, mm, source=RainfallReading.Source.API)
+                changed = changed or existing is None or existing.mm != mm
+                record_reading(village, day, mm, source=RainfallReading.Source.API, reschedule=False)
+        if changed:
+            changes = reschedule_for_rainfall(village)
+            result.scheduled.extend(changes.scheduled)
+            result.requeued.extend(changes.requeued)
         result.readings_saved += village_saved
         result.skipped_manual += village_manual
         result.lines.append(f"{village} (id {village.pk}): {village_saved} to save, {village_manual} manual kept")

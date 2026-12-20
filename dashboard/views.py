@@ -4,6 +4,7 @@ from decimal import Decimal
 
 from django.db.backends.postgresql.psycopg_any import DateTimeTZRange
 from django.db.models import DateTimeField, F, Func
+from django.http import JsonResponse
 from django.shortcuts import render
 from django.urls import reverse
 from django.utils import timezone
@@ -12,7 +13,7 @@ from django.views.decorators.http import require_safe
 from billing.models import Bill
 from billing.queries import in_dispute
 from bookings.missed_calls import attach_start_urls, open_missed_calls
-from bookings.models import Assignment
+from bookings.models import Assignment, Booking
 from bookings.public_queue import schedule_map_points
 from core.machine_status import machine_row
 from core.models import Farmer, Machine, Operator, Village
@@ -20,6 +21,7 @@ from core.roles import owner_required, staff_required
 from operations.diesel_check import flagged_machines, plain
 from dashboard.templatetags.ks import inr
 from operations.models import Breakdown, SparePart, ToolCheckout
+from operations.tool_services import overdue_checkouts
 
 from .analytics import business_analytics
 from .business import PERIODS, business_report
@@ -195,6 +197,67 @@ def home(request):
         "map_points": schedule_map_points(),
         "missed_calls": missed,
     })
+
+
+@owner_required
+@require_safe
+def attention_center(request):
+    """Current actionable issues for the owner, using the same queries as Today."""
+    today = timezone.localdate()
+    now = timezone.now()
+    machine_rows, _, _, _ = machine_rows_and_alerts(
+        Machine.objects.select_related("machine_type").order_by("name", "pk")
+    )
+    overdue_service = [
+        {"machine_id": row["machine"].pk, "machine": str(row["machine"]),
+         "hours_overdue": str(-row["remaining"]),
+         "url": reverse("core:machine-detail", args=[row["machine"].pk], fragment="service")}
+        for row in machine_rows if row["machine"].is_service_overdue
+    ]
+    broken = [
+        {"machine_id": row["machine"].pk, "machine": str(row["machine"]),
+         "url": reverse("core:machine-detail", args=[row["machine"].pk], fragment="breakdowns")}
+        for row in machine_rows if row["machine"].status == Machine.Status.BROKEN
+    ]
+    delayed_waiting = Booking.objects.filter(
+        status__in=(Booking.Status.REQUESTED, Booking.Status.QUEUED), preferred_to__lt=today,
+    ).exclude(assignments__is_active=True).select_related("machine_type").order_by("preferred_to", "pk")
+    delayed = [
+        {"booking_id": booking.pk, "machine_type": booking.machine_type.name,
+         "requested_by": booking.preferred_to.isoformat(), "reason": "Requested dates passed without an assignment",
+         "url": reverse("bookings:detail", args=[booking.pk])}
+        for booking in delayed_waiting
+    ]
+    expired_assignments = Assignment.objects.filter(
+        is_active=True, booking__status=Booking.Status.SCHEDULED, slot__endswith__lt=now,
+        job__isnull=True,
+    ).select_related("booking__machine_type").order_by("slot", "pk")
+    delayed.extend(
+        {"booking_id": assignment.booking_id, "machine_type": assignment.booking.machine_type.name,
+         "requested_by": assignment.slot.upper.isoformat(), "reason": "Scheduled job has not started",
+         "url": reverse("bookings:detail", args=[assignment.booking_id])}
+        for assignment in expired_assignments
+    )
+    tools = [
+        {"checkout_id": checkout.pk, "tool": str(checkout.tool), "due_back": checkout.due_back.isoformat(),
+         "url": reverse("core:farmer-detail", args=[checkout.farmer_id], fragment="tools")}
+        for checkout in overdue_checkouts()
+    ]
+    disputes = [
+        {"bill_id": bill.pk, "number": bill.number, "url": reverse("billing:detail", args=[bill.pk])}
+        for bill in Bill.objects.filter(in_dispute()).order_by("issued_on", "pk")
+    ]
+    money = money_to_collect(today)
+    categories = {
+        "overdue_maintenance": {"count": len(overdue_service), "items": overdue_service},
+        "broken_machines": {"count": len(broken), "items": broken},
+        "delayed_bookings": {"count": len(delayed), "items": delayed},
+        "overdue_tools": {"count": len(tools), "items": tools},
+        "outstanding_payments": {"amount": str(money["total"]), "farmer_count": money["farmer_count"],
+                                 "overdue_amount": str(money["overdue"]), "url": reverse("billing:list")},
+        "unresolved_disputes": {"count": len(disputes), "items": disputes},
+    }
+    return JsonResponse({"generated_at": now.isoformat(), "categories": categories})
 
 
 BUSINESS_TABS = {

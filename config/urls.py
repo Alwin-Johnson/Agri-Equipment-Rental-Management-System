@@ -10,7 +10,7 @@ from core.roles import all_records_allowed
 from bookings.missed_call_views import missed_call_webhook
 from bookings.public_queue import public_queue
 from dashboard.business_actions import advance_subsidy_claim, business_export, record_loan_payment
-from dashboard.views import business, home
+from dashboard.views import attention_center, business, home
 
 admin.site.site_header = "Dharti Agri Rentals"
 admin.site.site_title = "KhetSaathi"
@@ -22,6 +22,7 @@ admin.site.login_template = "admin/khetsaathi_login.html"
 urlpatterns = [
     path("", home, name="home"),
     path("business/", business, name="business"),
+    path("business/attention.json", attention_center, name="attention-center"),
     path("business/export.csv", business_export, name="business-export"),
     path("business/loans/<int:pk>/payment/", record_loan_payment, name="loan-payment"),
     path("business/claims/<int:pk>/status/", advance_subsidy_claim, name="claim-status"),
