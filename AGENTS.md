@@ -17,6 +17,7 @@ uv run python manage.py runserver      # dashboard at /, admin at /admin/
 uv run python manage.py createsuperuser
 ```
 
+- If `migrate` reports InconsistentMigrationHistory for core after pulling main on 20 Dec, run `uv run python manage.py repair_migration_history` once, then `migrate`. Never rename or delete a migration that is already on main.
 - `createsuperuser` needs a real TTY. Without one: `DJANGO_SUPERUSER_PASSWORD=... uv run python manage.py createsuperuser --noinput --username ... --email ...`
 - The Postgres image mounts its volume at `/var/lib/postgresql`, so moving from the old 17 volume needs `compose down -v` (this deletes the data).
 - Tests: `uv run pytest -q`. One test: `uv run pytest tests/test_bookings.py::test_active_assignments_cannot_overlap_on_same_machine`.

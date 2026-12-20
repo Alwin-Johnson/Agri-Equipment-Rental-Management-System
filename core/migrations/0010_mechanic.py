@@ -8,7 +8,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('core', '0008_machine_type_diesel_norm'),
+        ('core', '0009_merge_0008_farmfield_0008_machine_type_diesel_norm'),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
