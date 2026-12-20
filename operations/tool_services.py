@@ -1,6 +1,7 @@
 """Check-out, return and billing of small rental tools."""
 
 from datetime import timedelta
+from functools import partial
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 from django.core.exceptions import ValidationError
@@ -11,6 +12,8 @@ from billing.models import Bill, BillLine, Payment, ToolDepositRefund
 from billing.delivery import schedule_bill_delivery
 from billing.services import BILL_DUE_DAYS
 from core.models import Farmer
+from notifications import farmer_updates
+from notifications.service import notify
 from .models import Tool, ToolCheckout
 
 CENT = Decimal("0.01")
@@ -80,6 +83,10 @@ def checkout_tool(
 
         locked_tool.status = Tool.Status.CHECKED_OUT
         locked_tool.save(update_fields=["status"])
+        transaction.on_commit(partial(
+            notify, farmer=farmer, template_key=f"tool_checkout:{checkout.pk}:handed_over",
+            text=farmer_updates.tool_handed_over(checkout),
+        ))
 
     return checkout
 
@@ -273,4 +280,8 @@ def record_deposit_refund(*, checkout: ToolCheckout, amount, method, reference="
         )
         locked.deposit_refunded += amount
         locked.save(update_fields=["deposit_refunded"])
+        transaction.on_commit(partial(
+            notify, farmer=locked.farmer, template_key=f"tool_refund:{refund.pk}",
+            text=farmer_updates.tool_deposit_refunded(refund, locked),
+        ))
         return refund

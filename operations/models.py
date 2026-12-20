@@ -1,3 +1,4 @@
+from datetime import timedelta
 from decimal import Decimal
 
 from django.core.exceptions import ValidationError
@@ -245,3 +246,52 @@ class ToolCheckout(models.Model):
     @property
     def deposit_refund_remaining(self):
         return max(Decimal("0"), self.deposit_collected - self.damage_deduction - self.deposit_refunded)
+
+
+class ToolRequest(models.Model):
+    """A farmer's request, made in the bot, for a tool of one kind from a start date for some days.
+
+    Staff hand the tool over at the office through the normal check-out form; that links the
+    request to the checkout and marks it CHECKED_OUT.
+    """
+
+    class Status(models.TextChoices):
+        REQUESTED = "REQUESTED", "Requested"
+        CHECKED_OUT = "CHECKED_OUT", "Checked out"
+        CANCELLED = "CANCELLED", "Cancelled"
+
+    MAX_DAYS = 14
+
+    farmer = models.ForeignKey("core.Farmer", on_delete=models.PROTECT, related_name="tool_requests")
+    kind = models.CharField(max_length=7, choices=Tool.Kind)
+    start_date = models.DateField()
+    days = models.PositiveSmallIntegerField()
+    status = models.CharField(max_length=11, choices=Status, default=Status.REQUESTED)
+    checkout = models.OneToOneField(
+        ToolCheckout, on_delete=models.SET_NULL, null=True, blank=True, related_name="request",
+    )
+    notes = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("created_at", "pk")
+        constraints = [
+            models.UniqueConstraint(
+                fields=("farmer", "kind"),
+                condition=Q(status="REQUESTED"),
+                name="one_open_tool_request_per_farmer_kind",
+            ),
+            models.CheckConstraint(
+                condition=Q(days__gte=1, days__lte=14),
+                name="tool_request_days_1_to_14",
+            ),
+        ]
+
+    def __str__(self):
+        return f"Tool request TR-{self.pk or '(new)'}"
+
+    @property
+    def due_back(self):
+        """The last day of the rental: a 1-day rental is due back on its start day."""
+        return self.start_date + timedelta(days=self.days - 1)

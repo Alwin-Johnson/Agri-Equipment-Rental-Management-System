@@ -233,3 +233,92 @@ def bill_summary(bill, upi="") -> str:
     )
     pay = f" UPI से भुगतान करें: {upi}।" if upi else ""
     return "\n".join([head, *lines, totals + pay, SIGNATURE_HI])
+
+
+TOOL_KIND_NAMES = {
+    "SPRAYER": ("स्प्रेयर", "Sprayer"),
+    "PUMP": ("पंप", "Pump"),
+    "OTHER": ("अन्य औज़ार", "Other tool"),
+}
+
+
+def _tool_kind(kind: str, english: bool) -> str:
+    hindi_name, english_name = TOOL_KIND_NAMES.get(kind, (kind, kind))
+    return english_name if english else hindi_name
+
+
+def _rupees(value) -> str:
+    return f"₹{format_decimal(value)}"
+
+
+def tool_request_received(request, *, daily_rate, deposit) -> str:
+    """The farmer's tool request is saved. Pickup happens at the office with the deposit."""
+    farmer = request.farmer
+    english = is_english(farmer)
+    ref = f"TR-{request.pk}"
+    kind = _tool_kind(request.kind, english)
+    if english:
+        return (
+            f"Hello {farmer.name}, we have received your {kind.lower()} request {ref} for "
+            f"{request.start_date:%d %b %Y} to {request.due_back:%d %b %Y} ({request.days} days, "
+            f"about {_rupees(daily_rate * request.days)} rent). Come to the office with {_rupees(deposit)} "
+            f"deposit to collect it; the deposit is returned when you bring the tool back. {sign(farmer)}"
+        )
+    return (
+        f"नमस्ते {farmer.name} जी, आपका {kind} का अनुरोध {ref} मिल गया है: "
+        f"{request.start_date:%d/%m/%Y} से {request.due_back:%d/%m/%Y} तक ({request.days} दिन, "
+        f"लगभग {_rupees(daily_rate * request.days)} किराया)। लेने के लिए दफ्तर आकर {_rupees(deposit)} "
+        f"जमा करें; औज़ार लौटाने पर जमा राशि वापस मिलेगी। {sign(farmer)}"
+    )
+
+
+def tool_handed_over(checkout) -> str:
+    """Staff handed the tool over and collected the deposit."""
+    farmer = checkout.farmer
+    english = is_english(farmer)
+    name = checkout.tool.name
+    deposit = _rupees(checkout.deposit_collected)
+    if english:
+        return (
+            f"Hello {farmer.name}, {name} has been handed over to you. Please return it by "
+            f"{checkout.due_back:%d %b %Y}. Deposit of {deposit} collected; it comes back when the tool is returned. "
+            f"Each late day is charged at the daily rate. {sign(farmer)}"
+        )
+    return (
+        f"नमस्ते {farmer.name} जी, {name} आपको दे दिया गया है। कृपया {checkout.due_back:%d/%m/%Y} तक लौटाएँ। "
+        f"{deposit} जमा राशि ली गई है; औज़ार लौटाने पर वापस मिलेगी। देर होने पर हर दिन का किराया लगेगा। {sign(farmer)}"
+    )
+
+
+def tool_deposit_refunded(refund, checkout) -> str:
+    """A part of the deposit was handed back. Shows what was kept (late fee, damage) and what is left."""
+    farmer = checkout.farmer
+    english = is_english(farmer)
+    name = checkout.tool.name
+    remaining = checkout.deposit_refund_remaining
+    if english:
+        return (
+            f"Hello {farmer.name}, {_rupees(refund.amount)} of the deposit for {name} was refunded by "
+            f"{refund.get_method_display().lower()}. Late fee {_rupees(checkout.late_fee)}, damage deduction "
+            f"{_rupees(checkout.damage_deduction)}, still to refund {_rupees(remaining)}. {sign(farmer)}"
+        )
+    return (
+        f"नमस्ते {farmer.name} जी, {name} की जमा राशि में से {_rupees(refund.amount)} "
+        f"{refund.get_method_display()} से लौटाए गए। देर शुल्क {_rupees(checkout.late_fee)}, "
+        f"नुकसान की कटौती {_rupees(checkout.damage_deduction)}, बाकी वापस देना है {_rupees(remaining)}। {sign(farmer)}"
+    )
+
+
+def tool_request_cancelled(request) -> str:
+    """Staff cancelled an open tool request."""
+    farmer = request.farmer
+    ref = f"TR-{request.pk}"
+    if is_english(farmer):
+        return (
+            f"Hello {farmer.name}, your tool request {ref} has been cancelled. "
+            f"Please contact the office if you still need the tool. {sign(farmer)}"
+        )
+    return (
+        f"नमस्ते {farmer.name} जी, आपका औज़ार का अनुरोध {ref} रद्द कर दिया गया है। "
+        f"औज़ार अब भी चाहिए तो दफ्तर से संपर्क करें। {sign(farmer)}"
+    )
