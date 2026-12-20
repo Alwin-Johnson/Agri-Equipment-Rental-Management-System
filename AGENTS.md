@@ -115,6 +115,18 @@ Re-planning means setting the old assignment's `is_active=False` and creating a 
 
 **Bill format.** The PDF follows the usual Indian bill layout: supplier block, "Bill to" with place of supply, bill number and dates, a lines table with an SAC heading (`9986`, heading only, no unverified 6-digit sub-code), total with amount in words (`billing/words.py`, lakh/crore grouping), the GST exemption note, an authorised-signatory block and a computer-generated line. The supplier details come from optional settings: `BUSINESS_NAME` (defaults to `UPI_PAYEE_NAME`), `BUSINESS_ADDRESS` (use `\n` for new lines), `BUSINESS_PHONE`, `BUSINESS_GSTIN` (uppercased; must be a valid 15-character GSTIN shape or startup fails; see `config/gstin.py`), `BUSINESS_STATE` and `BUSINESS_STATE_CODE` (default Madhya Pradesh, 23). Empty values are not printed. If `BUSINESS_GSTIN` is set the heading is "Bill of Supply" and shows the GSTIN; if empty it is a plain "Bill" with a line saying the business is not registered under GST. Bill numbers are unchanged. The exemption note cites Notification 12/2017-Central Tax (Rate), Sl. No. 54(d), whose entry says "renting or leasing" of agro machinery; whether hire with an operator qualifies should be confirmed with a GST practitioner.
 
+### Missed calls
+
+Most farmers have basic phones and give a missed call. A provider's missed-call number (Exotel, Knowlarity or similar) can call the webhook at `/calls/missed/` (GET or POST, CSRF-exempt). The caller number comes from the first non-empty `From`, `CallFrom`, `caller` or `phone` parameter, in the query string, form body or a JSON body. The request must carry the shared secret `MISSED_CALL_TOKEN` as the `X-KhetSaathi-Token` header or `?token=`. The endpoint answers 503 while the setting is empty, 403 for a wrong or missing token, 400 for a missing or invalid number, and 200 with `{"ok": true, "id": ..., "count": ...}` otherwise.
+
+`bookings/missed_calls.py::record_missed_call` does the work. A number with an OPEN or NO_ANSWER `MissedCall` only bumps `count` and `last_at` (a partial unique constraint enforces one open record per phone). A linked farmer with Telegram gets one Hindi acknowledgement after commit, on the first call of a new record only. Staff work the list on Today (**Missed calls to call back**): Call (`tel:`), **Start booking** (the booking form with the farmer and `source=MISSED_CALL`, or the farmer form with the phone filled in for a new caller), **No answer** (counts an attempt) and **Close** (optional note). Saving that booking marks the call `BOOKED` and links the booking. The full history is at `/bookings/missed-calls/`.
+
+Demo without a provider or tunnel: `uv run python manage.py simulate_missed_call +919000000002`. Or with curl (the token is whatever `MISSED_CALL_TOKEN` is set to):
+
+```sh
+curl -X POST http://localhost:8000/calls/missed/ -H "X-KhetSaathi-Token: $MISSED_CALL_TOKEN" -d From=+919000000002
+```
+
 ### Notifications
 
 `NOTIFY_CHANNEL` selects Telegram by default or WhatsApp Cloud API in production. Telegram can reach farmers after they link their chats through the bot. Business-initiated WhatsApp messages outside the 24-hour window require an approved template. Map each message type to its approved name with `WHATSAPP_TEMPLATES` (see README).
@@ -169,6 +181,7 @@ Both office roles use `/login/`. The `Owner` group and superusers land on `/busi
 - **(built)** See the booking queue in fair order and filter it by village, machine, status or dates.
 - **(built)** Assign a free machine and operator to a booking, including travel time. Staff pick the slot first; the machine and operator lists then hold only who is free, nearest first (`bookings/assign_options.py`), with road times from OSRM cached in `VillageTravel` and straight-line distance as the fallback. The system refuses double-booking. Re-plan when rain or a breakdown changes things, keeping history.
 - **(built)** Cancel a booking, with confirmation.
+- **(built)** Missed calls: the webhook at `/calls/missed/` records each ring; Today lists them to call back (Call, Start booking, No answer, Close), and `/bookings/missed-calls/` keeps the history. See Missed calls under Architecture.
 - **(built)** After a breakdown, re-plan every affected scheduled booking in one go from the machine page (preview, tick, confirm).
 - **(built)** Fetch the latest rain from the Rainfall page, and share the public queue page.
 - **(built)** Add and edit farmers and select a `BookingGroup` on a booking. **(built)** Group or sarpanch bookings at the agreed rate: staff add each member's field and assign all open bookings to one machine and operator in one go (`bookings/groups.py`). Only Owners set `agreed_rate`.

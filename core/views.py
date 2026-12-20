@@ -10,6 +10,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_http_methods, require_POST, require_safe
 
 from billing.models import Bill
+from bookings.missed_calls import booking_url_for_farmer
 from bookings.replan import affected_bookings
 from billing.queries import UNPAID, with_balances
 from config.page_views import list_page
@@ -109,7 +110,9 @@ def farmers(request):
 @require_http_methods(["GET", "POST"])
 def farmer_edit(request, pk=None):
     farmer = get_object_or_404(Farmer, pk=pk) if pk is not None else Farmer()
-    form = FarmerForm(request.POST if request.method == "POST" else None, instance=farmer)
+    missed_call = request.GET.get("missed_call", "")
+    initial = {"phone": request.GET.get("phone", "")} if pk is None else None
+    form = FarmerForm(request.POST if request.method == "POST" else None, instance=farmer, initial=initial)
     if form.is_valid():
         try:
             with transaction.atomic():
@@ -120,11 +123,14 @@ def farmer_edit(request, pk=None):
             form.add_error("phone", "A farmer already uses this phone number.")
         else:
             messages.success(request, f"Farmer saved for {farmer}.")
+            if missed_call.isdigit() and pk is None:
+                return redirect(booking_url_for_farmer(farmer, missed_call))
             return redirect("core:farmer-detail", pk=farmer.pk)
     return render(request, "includes/edit_page.html", {
         "form": form, "heading": "Edit farmer" if pk else "Add a farmer",
         "introduction": "Enter the farmer’s contact details and village.", "save_label": "Save farmer",
         "cancel_url": reverse("core:farmer-detail", args=[pk]) if pk else reverse("core:farmers"),
+        "missed_call": missed_call,
     })
 
 
