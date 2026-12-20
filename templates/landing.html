@@ -1,0 +1,124 @@
+{% load static ks %}
+<!doctype html>
+<html lang="hi">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="description" content="खेत के लिए मशीन, एक कॉल पर। Farm machines, one call away. {{ business_name }}">
+    <meta name="theme-color" content="#2F6B3A">
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%232F6B3A'/%3E%3Ctext x='16' y='23' text-anchor='middle' font-family='system-ui,sans-serif' font-size='22' font-weight='700' fill='white'%3EK%3C/text%3E%3C/svg%3E">
+    <title>{{ business_name }} · खेत के लिए मशीन</title>
+    <script>try { var t = localStorage.getItem("theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
+    <link rel="stylesheet" href="{% static 'css/app.css' %}">
+    <link rel="stylesheet" href="{% static 'css/landing.css' %}">
+</head>
+<body>
+<main class="lp">
+    <div class="lp-wrap">
+
+        <header class="lp-head">
+            <a class="lp-brand" href="{% url 'public-queue' %}" aria-label="{{ business_name }}">
+                <span class="lp-mark" aria-hidden="true">K</span>
+                <span class="lp-name">{{ business_name }}</span>
+            </a>
+            <a class="lp-staff-link" href="{% url 'login' %}">स्टाफ लॉगिन <span lang="en">/ Staff sign in</span></a>
+        </header>
+
+        <section class="lp-hero" aria-labelledby="lp-title">
+            <h1 class="lp-h1" id="lp-title" lang="hi">खेत के लिए मशीन, एक कॉल पर</h1>
+            <span class="lp-en" lang="en">Farm machines, one call away</span>
+            <p class="lp-lead" lang="hi">ट्रैक्टर, सीड ड्रिल, कंबाइन हार्वेस्टर और छोटे औज़ार। कोई ऐप नहीं, कोई फॉर्म नहीं।</p>
+            <p class="lp-en" lang="en">Tractor, seed drill, combine harvester and small tools. No app, no form.</p>
+        </section>
+
+        <section class="lp-cta" aria-label="Book a machine">
+            {% if business_phone %}
+                <a class="lp-btn lp-btn--call" href="{{ call_href }}">
+                    <svg class="lp-ico" aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/></svg>
+                    <span>
+                        <span lang="hi">अभी कॉल करें या मिस्ड कॉल दें</span>
+                        <span class="lp-btn-en" lang="en">Call now or give a missed call</span>
+                    </span>
+                </a>
+                <p class="lp-number"><a href="{{ call_href }}">{{ business_phone }}</a></p>
+                <p class="lp-note" lang="hi">मिस्ड कॉल दें, हम आपको वापस कॉल करेंगे।<span class="lp-en" lang="en">Give a missed call and we will call you back.</span></p>
+            {% else %}
+                <div class="lp-address">
+                    <p class="lp-note" lang="hi">ऑफ़िस का पता</p>
+                    <p class="lp-en" lang="en">Office address</p>
+                    <p class="lp-addr">{{ business_address|linebreaksbr }}</p>
+                </div>
+            {% endif %}
+
+            {% if telegram_url %}
+                <a class="lp-btn lp-btn--tg" href="{{ telegram_url }}">
+                    <svg class="lp-ico" aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/></svg>
+                    <span>
+                        <span lang="hi">टेलीग्राम पर मेरी मशीन बुक करें</span>
+                        <span class="lp-btn-en" lang="en">Book my machine on Telegram</span>
+                    </span>
+                </a>
+                <p class="lp-note" lang="hi">हिंदी में बोलकर भी बुक करें, वॉइस नोट भेजें।<span class="lp-en" lang="en">You can also book by sending a Hindi voice note.</span></p>
+            {% endif %}
+        </section>
+
+        <section class="lp-section" aria-labelledby="lp-new">
+            <h2 class="lp-h2" id="lp-new" lang="hi">नए किसान?</h2>
+            <span class="lp-en" lang="en">New farmer?</span>
+            <p class="lp-lead" lang="hi">बस कॉल करें या टेलीग्राम खोलें, हम आपका नाम जोड़ लेंगे।</p>
+            <p class="lp-en" lang="en">Just call or open Telegram — we will add you.</p>
+        </section>
+
+        {% if rates %}
+        <section class="lp-section" aria-labelledby="lp-rates">
+            <h2 class="lp-h2" id="lp-rates" lang="hi">दरें</h2>
+            <span class="lp-en" lang="en">Rates</span>
+            <ul class="lp-rates">
+                {% for item in rates %}
+                <li>
+                    <span>{{ item.name }}</span>
+                    <span class="lp-rate">{{ item.rate|inr }} <span lang="hi">/ {{ item.unit_hi }}</span><span class="lp-en" lang="en">/ {{ item.unit_en }}</span></span>
+                </li>
+                {% endfor %}
+            </ul>
+        </section>
+        {% endif %}
+
+        <section class="lp-section" aria-labelledby="lp-how">
+            <h2 class="lp-h2" id="lp-how" lang="hi">ऐसे काम होता है</h2>
+            <span class="lp-en" lang="en">How it works</span>
+            <ol class="lp-steps">
+                <li>
+                    <span class="lp-step-ico" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/></svg></span>
+                    <span><span lang="hi">कॉल करें या टेलीग्राम पर बुक करें</span><span class="lp-en" lang="en">Call or book on Telegram</span></span>
+                </li>
+                <li>
+                    <span class="lp-step-ico" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.6 6.6a2.1 2.1 0 0 1-3-3l6.6-6.6a6 6 0 0 1 7.9-7.9z"/></svg></span>
+                    <span><span lang="hi">ऑपरेटर मशीन लेकर आता है और काम दर्ज करता है</span><span class="lp-en" lang="en">The operator brings the machine and records the work</span></span>
+                </li>
+                <li>
+                    <span class="lp-step-ico" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2v20l3-2 3 2 2-2 2 2 3-2 3 2V2l-3 2-3-2-2 2-2-2-3 2-3-2z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg></span>
+                    <span><span lang="hi">बिल आपके फ़ोन पर आता है</span><span class="lp-en" lang="en">The bill comes to your phone</span></span>
+                </li>
+            </ol>
+        </section>
+
+        <section class="lp-section" aria-labelledby="lp-fair">
+            <h2 class="lp-h2" id="lp-fair" lang="hi">सबको बारी से मशीन। अपनी बारी देखें</h2>
+            <span class="lp-en" lang="en">Everyone gets a machine in turn. See your place</span>
+            <p><a class="lp-link" href="{% url 'public-queue' %}">बारी देखें <span lang="en">/ See the queue</span> &rarr;</a></p>
+        </section>
+
+        <footer class="lp-foot">
+            {% if business_address %}<p class="lp-addr">{{ business_address|linebreaksbr }}</p>{% endif %}
+            {% if business_phone %}<p><a href="{{ call_href }}">{{ business_phone }}</a></p>{% endif %}
+            <a class="lp-btn lp-btn--outline" href="{% url 'login' %}">
+                <span lang="hi">स्टाफ, मालिक और ऑपरेटर लॉगिन</span>
+                <span class="lp-btn-en" lang="en">Staff, owner and operator sign in</span>
+            </a>
+        </footer>
+
+    </div>
+</main>
+</body>
+</html>

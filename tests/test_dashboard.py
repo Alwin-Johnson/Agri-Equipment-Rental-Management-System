@@ -27,18 +27,18 @@ def staff_client(client, django_user_model, db):
     return client
 
 
-def test_today_requires_login(client, django_user_model, db):
+def test_office_pages_require_login(client, django_user_model, db):
     user = django_user_model.objects.create_superuser(username="owner", password="test-password")
-    response = client.get("/")
+    response = client.get("/bookings/")
     assert response.status_code == 302
-    assert response.url == f"{reverse('login')}?next=/"
+    assert response.url == f"{reverse('login')}?next=/bookings/"
     login = client.get(response.url)
     assert "Sign in to KhetSaathi" in login.content.decode()
     signed_in = client.post(response.url, {
         "username": user.username, "password": "test-password", "next": login.context["next"],
     })
     assert signed_in.status_code == 302
-    assert signed_in.url == "/"
+    assert signed_in.url == "/bookings/"
 
 
 def test_empty_today(staff_client):
