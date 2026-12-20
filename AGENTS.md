@@ -142,6 +142,10 @@ Demo without a provider or tunnel: `uv run python manage.py simulate_missed_call
 curl -X POST http://localhost:8000/calls/missed/ -H "X-KhetSaathi-Token: $MISSED_CALL_TOKEN" -d From=+919000000002
 ```
 
+### Farmer landing page
+
+`/` (`dashboard/landing.py`, `templates/landing.html`, `static/css/landing.css`) is the public farmer page for anonymous visitors. Signed-in users get the same Today, Business or 403 responses as before. The page has a `tel:` call button for `BUSINESS_PHONE` (hidden when empty, with the office address shown instead) and a `t.me/<TELEGRAM_BOT_USERNAME>` button (hidden when empty), then rates from `MachineType`, three steps, a link to `/queue/` and a staff sign-in link. It uses app.css tokens and the self-hosted Mukta font, has no images, no external assets and no script beyond the theme line. Its only settings are `BUSINESS_NAME`, `BUSINESS_ADDRESS`, `BUSINESS_PHONE` and `TELEGRAM_BOT_USERNAME` (see `.env.example`).
+
 ### Notifications
 
 `NOTIFY_CHANNEL` selects Telegram by default or WhatsApp Cloud API in production. Telegram can reach farmers after they link their chats through the bot. Business-initiated WhatsApp messages outside the 24-hour window require an approved template. Map each message type to its approved name with `WHATSAPP_TEMPLATES` (see README).
