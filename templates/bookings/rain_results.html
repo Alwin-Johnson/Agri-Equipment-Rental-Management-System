@@ -6,22 +6,24 @@
             <table class="t stack">
                 <thead><tr>
                     <th scope="col">Village</th><th scope="col">Season rain</th>
-                    <th scope="col">Last reading</th><th scope="col">Source</th><th scope="col">Sowing</th>
+                    <th scope="col">Last reading</th><th scope="col">Source</th><th scope="col">Sowing</th><th scope="col">Waiting bookings</th>
                 </tr></thead>
                 <tbody>
                     {% for village in page %}
                         {% village_rain village.pk rain_by_village as rain %}
+                        {% affected_bookings village.pk affected_by_village as affected %}
                         <tr>
                             <th scope="row" data-label="">{{ village.name }}<span class="sub">{{ village.district.name }}</span></th>
                             <td data-label="Season rain">
                                 <div class="meter-row">
                                     <span class="meter{% if not rain.ready %} soon{% endif %}" aria-hidden="true"><span style="--used: {{ rain.pct }}%"></span></span>
-                                    <span>{{ rain.mm|floatformat:"-1" }} of 100 mm</span>
+                                    <span>{{ rain.mm|floatformat:"-1" }} of {{ rain_threshold|floatformat:"-1" }} mm</span>
                                 </div>
                             </td>
                             <td data-label="Last reading">{% if village.last_date %}{{ village.last_date|date:"j M" }}{% else %}<span class="muted">None</span>{% endif %}</td>
                             <td data-label="Source">{% if village.last_source == "MANUAL" %}Manual{% elif village.last_source == "API" %}Open-Meteo{% elif village.last_source == "SIMULATED" %}Simulated{% else %}—{% endif %}</td>
                             <td data-label="Sowing">{% if rain.ready %}<span class="status"><span class="dot s-ready" aria-hidden="true"></span>Ready</span>{% else %}<span class="status"><span class="dot s-waiting" aria-hidden="true"></span>Waiting for rain</span>{% endif %}</td>
+                            <td data-label="Waiting bookings">{{ affected }}</td>
                         </tr>
                     {% endfor %}
                 </tbody>

@@ -2,7 +2,7 @@
 
 from django.core.management.base import BaseCommand, CommandError
 
-from bookings.rain import MAX_PAST_DAYS, fetch_rainfall, fetch_village  # noqa: F401  (fetch_village kept importable)
+from bookings.rain import MAX_PAST_DAYS, fetch_rainfall, fetch_village, schedule_change_summary  # noqa: F401
 
 
 class Command(BaseCommand):
@@ -34,3 +34,5 @@ class Command(BaseCommand):
         )
         if dry_run:
             self.stdout.write("Dry run: nothing was written.")
+        else:
+            self.stdout.write(f"Scheduling changes: {schedule_change_summary(result)}.")

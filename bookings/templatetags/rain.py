@@ -20,3 +20,8 @@ def village_rain(village_id, totals):
     """Season total and ready flag for a village from a ``{village_id: mm}`` dict."""
     mm = (totals or {}).get(village_id, Decimal("0"))
     return {"mm": mm, "ready": mm >= RAIN_THRESHOLD_MM, "pct": int(min(mm / RAIN_THRESHOLD_MM, 1) * 100)}
+
+
+@register.simple_tag
+def affected_bookings(village_id, counts):
+    return (counts or {}).get(village_id, 0)

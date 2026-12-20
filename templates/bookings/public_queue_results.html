@@ -3,9 +3,9 @@
         <section aria-labelledby="rain-h" class="stack-sm">
             <h2 id="rain-h" class="h2">Rain so far (since {{ season_start }})</h2>
             <ul class="rows">
-                {% for name, rain in rain_progress %}
+                {% for name, rain, affected in rain_progress %}
                     <li class="row">
-                        <span class="row-main">{{ name }}<span class="sub">{% if rain.ready %}Open for sowing{% else %}Waiting for {{ threshold }} mm{% endif %}</span></span>
+                        <span class="row-main">{{ name }}<span class="sub">{% if rain.ready %}Open for sowing{% else %}Waiting for {{ threshold }} mm; {{ affected }} shown booking{{ affected|pluralize }} affected{% endif %}</span></span>
                         <div class="meter-row">
                             <span class="meter{% if not rain.ready %} soon{% endif %}" aria-hidden="true"><span style="--used: {{ rain.pct }}%"></span></span>
                             <span>{{ rain.mm_label }} of {{ threshold }} mm</span>
@@ -32,8 +32,8 @@
                                 <td data-label="Machine">{{ row.machine_type }}</td>
                                 <td data-label="Village">{{ row.village }}</td>
                                 <td data-label="Area" class="r">{{ row.acres|floatformat:"-2" }} ac</td>
-                                <td data-label="Expected">{{ row.window }}<span class="sub">{% if row.window_kind == "slot" %}Booked slot{% else %}Requested dates{% endif %}</span></td>
-                                <td data-label="Status"><span class="status"><span class="dot s-{{ row.status|lower }}" aria-hidden="true"></span>{{ row.status_label }}</span>{% if row.rain and not row.rain.ready %}<span class="sub">Waiting for rain · {{ row.rain.mm_label }}/{{ threshold }} mm</span>{% endif %}</td>
+                                <td data-label="Expected">{{ row.window }}<span class="sub">{% if row.window_kind == "slot" %}Confirmed assignment{% elif row.window_kind == "proposal" %}Available slot; staff confirmation needed{% else %}Requested dates; no arrival estimate{% endif %}</span></td>
+                                <td data-label="Status"><span class="status"><span class="dot s-{{ row.status|lower }}" aria-hidden="true"></span>{{ row.status_label }}</span>{% if row.waiting_reason %}<span class="sub">{{ row.waiting_reason }}</span>{% endif %}</td>
                             </tr>
                         {% endfor %}
                     </tbody>

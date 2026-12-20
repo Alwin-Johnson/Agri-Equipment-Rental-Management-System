@@ -56,6 +56,12 @@ Rainfall changes can requeue future rain-dependent assignments or schedule eligi
 
 The Schedule next in queue page (`/bookings/schedule-next/`, staff only) proposes the next booking's machine, operator and slot, with travel from the machine's previous job or base village; it only proposes, and a person confirms through the normal assign form.
 
+The public `/queue/` page shows each open booking's place, rainfall readiness and a plain-language waiting reason. A time is shown as confirmed only when an active assignment exists. For the first eligible request in an equipment queue, the scheduling service may show an available slot; it remains tentative until staff confirm it. Other unassigned rows show the farmer's requested dates, not an arrival promise. No operator names, farmer phone numbers, private notes or bill amounts are exposed.
+
+The staff rainfall page shows each village's recorded season total against the sowing threshold and the number of open unassigned bookings still blocked by rain. Manual and fetched rain updates report booking references that were actually scheduled or returned to the queue; the fetch reconsiders each village once after saving its readings.
+
+Owners can read `GET /business/attention.json` for one JSON response with overdue maintenance, broken machines, delayed bookings, overdue tools, outstanding payment totals and unresolved disputes. It requires an Owner login; each actionable item includes a staff page URL. Delayed means an unassigned request passed its preferred end date, or a scheduled slot ended without a job starting.
+
 ## Book from Telegram
 
 1. Set `TELEGRAM_BOT_TOKEN` in `.env` and start the bot with `uv run python manage.py run_telegram_bot`.
