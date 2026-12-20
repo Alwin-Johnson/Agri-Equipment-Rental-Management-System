@@ -13,9 +13,20 @@
     <link rel="stylesheet" href="{% static 'css/landing.css' %}">
 </head>
 <body class="landing">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+    <symbol id="i-phone" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M22 2 11 13M22 2 15 22l-4-9-9-4z"/></symbol>
+    <symbol id="i-tool" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.6 6.6a2.1 2.1 0 0 1-3-3l6.6-6.6a6 6 0 0 1 7.9-7.9z"/></symbol>
+    <symbol id="i-bill" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 2v20l3-2 3 2 2-2 2 2 3-2 3 2V2l-3 2-3-2-2 2-2-2-3 2-3-2zM8 8h8M8 12h8M8 16h5"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+    <symbol id="r-tractor" viewBox="0 0 64 64"><rect x="30" y="14" width="3" height="12" fill="#8B5B29"/><rect x="10" y="18" width="20" height="3" fill="#8B5B29"/><path d="M11 21h17v14H11z" fill="#478049"/><rect x="14" y="24" width="10" height="7" fill="#FBF5D6"/><path d="M28 28h26a2 2 0 0 1 2 2v8H28z" fill="#478049"/><circle cx="19" cy="44" r="13" fill="#3B2410"/><circle cx="19" cy="44" r="6" fill="#EAA653"/><circle cx="48" cy="48" r="9" fill="#3B2410"/><circle cx="48" cy="48" r="4" fill="#EAA653"/></symbol>
+    <symbol id="r-seed" viewBox="0 0 64 64"><path d="M10 12h44l-6 18H16z" fill="#478049"/><rect x="8" y="30" width="48" height="5" fill="#8B5B29"/><path d="M16 35h4v16h-4zM30 35h4v16h-4zM44 35h4v16h-4z" fill="#8B5B29"/><circle cx="18" cy="54" r="3" fill="#EAA653"/><circle cx="32" cy="54" r="3" fill="#EAA653"/><circle cx="46" cy="54" r="3" fill="#EAA653"/><circle cx="14" cy="45" r="7" fill="#3B2410"/><circle cx="14" cy="45" r="3" fill="#EAA653"/></symbol>
+    <symbol id="r-combine" viewBox="0 0 64 64"><path d="M2 18l12-4 4 22H4z" fill="#EAA653"/><path d="M2 40h18v5H2z" fill="#8B5B29"/><rect x="20" y="22" width="40" height="22" rx="2" fill="#478049"/><path d="M22 10h16v12H22z" fill="#478049"/><rect x="25" y="13" width="10" height="7" fill="#FBF5D6"/><rect x="44" y="14" width="14" height="8" fill="#8B5B29"/><circle cx="32" cy="48" r="9" fill="#3B2410"/><circle cx="32" cy="48" r="4" fill="#EAA653"/><circle cx="54" cy="51" r="6" fill="#3B2410"/><circle cx="54" cy="51" r="2.5" fill="#EAA653"/></symbol>
+    <symbol id="r-tool" viewBox="0 0 64 64"><path d="M40 8a14 14 0 0 0-11 20L8 49a6 6 0 0 0 9 9l21-21A14 14 0 0 0 56 24l-9 9-9-3-3-9 9-9a14 14 0 0 0-4-4z" fill="#8B5B29"/><circle cx="13" cy="53" r="3" fill="#EAA653"/></symbol>
+</svg>
 <main class="lp">
-    <div class="lp-wrap">
 
+    <div class="lp-wrap">
         <header class="lp-head">
             <a class="lp-brand" href="{% url 'public-queue' %}" aria-label="{{ business_name }}">
                 <span class="lp-mark" aria-hidden="true">K</span>
@@ -25,102 +36,160 @@
         </header>
 
         <section class="lp-hero" aria-labelledby="lp-title">
-            <h1 class="lp-h1" id="lp-title" lang="hi">खेत के लिए मशीन, एक कॉल पर</h1>
-            <span class="lp-en" lang="en">Farm machines, one call away</span>
-            <p class="lp-lead" lang="hi">ट्रैक्टर, सीड ड्रिल, कंबाइन हार्वेस्टर और छोटे औज़ार। कोई ऐप नहीं, कोई फॉर्म नहीं।</p>
-            <p class="lp-en" lang="en">Tractor, seed drill, combine harvester and small tools. No app, no form.</p>
-        </section>
+            <div class="lp-hero-text">
+                <h1 class="lp-h1" id="lp-title" lang="hi">खेत के लिए मशीन, एक कॉल पर</h1>
+                <span class="lp-en lp-sub" lang="en">Farm machines, one call away</span>
+                <p class="lp-lead" lang="hi">ट्रैक्टर, सीड ड्रिल, कंबाइन हार्वेस्टर और छोटे औज़ार। कोई ऐप नहीं, कोई फॉर्म नहीं।</p>
+                <p class="lp-en" lang="en">Tractor, seed drill, combine harvester and small tools. No app, no form.</p>
 
-        <section class="lp-cta" aria-label="Book a machine">
-            {% if business_phone %}
-                <a class="lp-btn lp-btn--call" href="{{ call_href }}">
-                    <svg class="lp-ico" aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/></svg>
-                    <span>
-                        <span lang="hi">अभी कॉल करें या मिस्ड कॉल दें</span>
-                        <span class="lp-btn-en" lang="en">Call now or give a missed call</span>
-                    </span>
-                </a>
-                <p class="lp-number"><a href="{{ call_href }}">{{ business_phone }}</a></p>
-                <p class="lp-note" lang="hi">मिस्ड कॉल दें, हम आपको वापस कॉल करेंगे।<span class="lp-en" lang="en">Give a missed call and we will call you back.</span></p>
-            {% else %}
-                <div class="lp-address">
-                    <p class="lp-note" lang="hi">ऑफ़िस का पता</p>
-                    <p class="lp-en" lang="en">Office address</p>
-                    <p class="lp-addr">{{ business_address|linebreaksbr }}</p>
+                <div class="lp-cta" aria-label="Book a machine">
+                    <div class="lp-cta-col">
+                    {% if business_phone %}
+                        <a class="lp-btn lp-btn--call" href="{{ call_href }}">
+                            <svg class="lp-ico" aria-hidden="true" width="26" height="26"><use href="#i-phone"/></svg>
+                            <span>
+                                <span lang="hi">अभी कॉल करें या मिस्ड कॉल दें</span>
+                                <span class="lp-btn-en" lang="en">Call now or give a missed call</span>
+                            </span>
+                        </a>
+                        <p class="lp-number"><a href="{{ call_href }}">{{ business_phone }}</a></p>
+                        <p class="lp-note" lang="hi">मिस्ड कॉल दें, हम आपको वापस कॉल करेंगे।<span class="lp-en" lang="en">Give a missed call and we will call you back.</span></p>
+                    {% else %}
+                        <div class="lp-address">
+                            <p class="lp-note" lang="hi">ऑफ़िस का पता</p>
+                            <p class="lp-en" lang="en">Office address</p>
+                            <p class="lp-addr">{{ business_address|linebreaksbr }}</p>
+                        </div>
+                    {% endif %}
+                    </div>
+                    {% if telegram_url %}
+                    <div class="lp-cta-col">
+                        <a class="lp-btn lp-btn--tg" href="{{ telegram_url }}">
+                            <svg class="lp-ico" aria-hidden="true" width="26" height="26"><use href="#i-send"/></svg>
+                            <span>
+                                <span lang="hi">टेलीग्राम पर मेरी मशीन बुक करें</span>
+                                <span class="lp-btn-en" lang="en">Book my machine on Telegram</span>
+                            </span>
+                        </a>
+                        <p class="lp-note" lang="hi">हिंदी में बोलकर भी बुक करें, वॉइस नोट भेजें।<span class="lp-en" lang="en">You can also book by sending a Hindi voice note.</span></p>
+                    </div>
+                    {% endif %}
                 </div>
-            {% endif %}
 
-            {% if telegram_url %}
-                <a class="lp-btn lp-btn--tg" href="{{ telegram_url }}">
-                    <svg class="lp-ico" aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/></svg>
-                    <span>
-                        <span lang="hi">टेलीग्राम पर मेरी मशीन बुक करें</span>
-                        <span class="lp-btn-en" lang="en">Book my machine on Telegram</span>
-                    </span>
-                </a>
-                <p class="lp-note" lang="hi">हिंदी में बोलकर भी बुक करें, वॉइस नोट भेजें।<span class="lp-en" lang="en">You can also book by sending a Hindi voice note.</span></p>
-            {% endif %}
+                <ul class="lp-trust">
+                    <li><svg aria-hidden="true" width="18" height="18"><use href="#i-check"/></svg><span lang="hi">हिंदी में बात</span></li>
+                    <li><svg aria-hidden="true" width="18" height="18"><use href="#i-check"/></svg><span lang="hi">बारी से मशीन</span></li>
+                    <li><svg aria-hidden="true" width="18" height="18"><use href="#i-check"/></svg><span lang="hi">बिल आपके फ़ोन पर</span></li>
+                </ul>
+            </div>
+
+            <div class="lp-hero-art">
+                <svg class="lp-art" viewBox="0 0 600 460" aria-hidden="true" focusable="false">
+                    <rect class="art-sky" width="600" height="460" rx="24"/>
+                    <circle cx="470" cy="105" r="54" fill="#EAA653"/>
+                    <path d="M0 270Q150 225 310 255T600 240V460H0z" fill="#99C270"/>
+                    <path d="M0 315Q170 280 340 305T600 290V460H0z" fill="#478049"/>
+                    <path d="M0 345Q300 315 600 340V362Q300 338 0 368z" fill="#99C270"/>
+                    <path d="M0 395Q300 365 600 390V460H0z" fill="#EAA653"/>
+                    <path d="M0 425Q300 398 600 420V440Q300 418 0 446z" fill="#8B5B29" opacity=".35"/>
+                    <ellipse cx="320" cy="392" rx="275" ry="11" fill="#2F5631"/>
+                    <rect x="398" y="176" width="12" height="70" rx="3" fill="#8B5B29"/>
+                    <rect x="391" y="170" width="26" height="9" rx="3" fill="#8B5B29"/>
+                    <path d="M245 255h215a16 16 0 0 1 16 16v33H245z" fill="#478049"/>
+                    <path d="M440 262h36v14h-36z" fill="#99C270"/>
+                    <rect x="215" y="296" width="262" height="14" rx="4" fill="#8B5B29"/>
+                    <path d="M130 150h140v14H130z" fill="#8B5B29"/>
+                    <path d="M140 164h118v92H140z" fill="#478049"/>
+                    <path d="M154 176h90v52h-90z" fill="#FBF5D6"/>
+                    <path d="M199 176h45v52h-45z" fill="#99C270" opacity=".55"/>
+                    <circle cx="190" cy="304" r="86" fill="#3B2410"/>
+                    <circle cx="190" cy="304" r="56" fill="#8B5B29"/>
+                    <circle cx="190" cy="304" r="38" fill="#EAA653"/>
+                    <circle cx="190" cy="304" r="12" fill="#3B2410"/>
+                    <circle cx="438" cy="344" r="48" fill="#3B2410"/>
+                    <circle cx="438" cy="344" r="30" fill="#8B5B29"/>
+                    <circle cx="438" cy="344" r="20" fill="#EAA653"/>
+                    <circle cx="438" cy="344" r="7" fill="#3B2410"/>
+                </svg>
+            </div>
         </section>
+    </div>
 
-        <section class="lp-strip" aria-labelledby="lp-new">
-            <h2 class="lp-h2" id="lp-new" lang="hi">नए किसान?</h2>
-            <span class="lp-en" lang="en">New farmer?</span>
-            <p class="lp-lead" lang="hi">बस कॉल करें या टेलीग्राम खोलें, हम आपका नाम जोड़ लेंगे।</p>
-            <p class="lp-en" lang="en">Just call or open Telegram — we will add you.</p>
-        </section>
-
-        {% if rates %}
-        <section class="lp-section" aria-labelledby="lp-rates">
+    {% if rates %}
+    <section class="lp-section" aria-labelledby="lp-rates">
+        <div class="lp-wrap">
             <h2 class="lp-h2" id="lp-rates" lang="hi">दरें</h2>
-            <span class="lp-en" lang="en">Rates</span>
+            <span class="lp-en lp-sub" lang="en">Rates</span>
             <ul class="lp-rates">
                 {% for item in rates %}
                 <li>
-                    <span>{{ item.name }}</span>
+                    <svg class="lp-rate-ico" aria-hidden="true" width="56" height="56"><use href="#r-{{ item.icon }}"/></svg>
+                    <span class="lp-rate-name">{{ item.name }}</span>
                     <span class="lp-rate">{{ item.rate|inr }} <span lang="hi">/ {{ item.unit_hi }}</span><span class="lp-en" lang="en">/ {{ item.unit_en }}</span></span>
                 </li>
                 {% endfor %}
             </ul>
-        </section>
-        {% endif %}
+        </div>
+    </section>
+    {% endif %}
 
-        <section class="lp-section" aria-labelledby="lp-how">
+    <section class="lp-section lp-section--alt" aria-labelledby="lp-how">
+        <div class="lp-wrap">
             <h2 class="lp-h2" id="lp-how" lang="hi">ऐसे काम होता है</h2>
-            <span class="lp-en" lang="en">How it works</span>
+            <span class="lp-en lp-sub" lang="en">How it works</span>
             <ol class="lp-steps">
                 <li>
-                    <span class="lp-step-ico" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/></svg></span>
-                    <span><span class="lp-step-no">1.</span> <span lang="hi">कॉल करें या टेलीग्राम पर बुक करें</span><span class="lp-en" lang="en">Call or book on Telegram</span></span>
+                    <span class="lp-step-no" aria-hidden="true">1</span>
+                    <svg class="lp-step-ico" aria-hidden="true" width="28" height="28"><use href="#i-phone"/></svg>
+                    <span class="lp-step-text"><span lang="hi">कॉल करें या टेलीग्राम पर बुक करें</span><span class="lp-en" lang="en">Call or book on Telegram</span></span>
                 </li>
                 <li>
-                    <span class="lp-step-ico" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.6 6.6a2.1 2.1 0 0 1-3-3l6.6-6.6a6 6 0 0 1 7.9-7.9z"/></svg></span>
-                    <span><span class="lp-step-no">2.</span> <span lang="hi">ऑपरेटर मशीन लेकर आता है और काम दर्ज करता है</span><span class="lp-en" lang="en">The operator brings the machine and records the work</span></span>
+                    <span class="lp-step-no" aria-hidden="true">2</span>
+                    <svg class="lp-step-ico" aria-hidden="true" width="28" height="28"><use href="#i-tool"/></svg>
+                    <span class="lp-step-text"><span lang="hi">ऑपरेटर मशीन लेकर आता है और काम दर्ज करता है</span><span class="lp-en" lang="en">The operator brings the machine and records the work</span></span>
                 </li>
                 <li>
-                    <span class="lp-step-ico" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2v20l3-2 3 2 2-2 2 2 3-2 3 2V2l-3 2-3-2-2 2-2-2-3 2-3-2z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg></span>
-                    <span><span class="lp-step-no">3.</span> <span lang="hi">बिल आपके फ़ोन पर आता है</span><span class="lp-en" lang="en">The bill comes to your phone</span></span>
+                    <span class="lp-step-no" aria-hidden="true">3</span>
+                    <svg class="lp-step-ico" aria-hidden="true" width="28" height="28"><use href="#i-bill"/></svg>
+                    <span class="lp-step-text"><span lang="hi">बिल आपके फ़ोन पर आता है</span><span class="lp-en" lang="en">The bill comes to your phone</span></span>
                 </li>
             </ol>
-        </section>
+        </div>
+    </section>
 
-        <section class="lp-section" aria-labelledby="lp-fair">
-            <h2 class="lp-h2" id="lp-fair" lang="hi">सबको बारी से मशीन। अपनी बारी देखें</h2>
-            <span class="lp-en" lang="en">Everyone gets a machine in turn. See your place</span>
-            <p><a class="lp-link" href="{% url 'public-queue' %}">बारी देखें <span lang="en">/ See the queue</span> &rarr;</a></p>
-        </section>
+    <section class="lp-strip" aria-labelledby="lp-new">
+        <div class="lp-wrap">
+            <h2 class="lp-h2" id="lp-new" lang="hi">नए किसान?</h2>
+            <span class="lp-en" lang="en">New farmer?</span>
+            <p class="lp-lead" lang="hi">बस कॉल करें या टेलीग्राम खोलें, हम आपका नाम जोड़ लेंगे।</p>
+            <p class="lp-en" lang="en">Just call or open Telegram — we will add you.</p>
+        </div>
+    </section>
 
+    <section class="lp-section" aria-labelledby="lp-fair">
+        <div class="lp-wrap lp-fair">
+            <div>
+                <h2 class="lp-h2" id="lp-fair" lang="hi">सबको बारी से मशीन। अपनी बारी देखें</h2>
+                <span class="lp-en lp-sub" lang="en">Everyone gets a machine in turn. See your place</span>
+            </div>
+            <a class="lp-link" href="{% url 'public-queue' %}">बारी देखें <span lang="en">/ See the queue</span></a>
+        </div>
+    </section>
 
-    </div>
-<footer class="lp-foot">
-    <div class="lp-foot-in">
-            {% if business_address %}<p class="lp-addr">{{ business_address|linebreaksbr }}</p>{% endif %}
-            {% if business_phone %}<p><a href="{{ call_href }}">{{ business_phone }}</a></p>{% endif %}
+    <footer class="lp-foot">
+        <div class="lp-wrap lp-foot-in">
+            <div class="lp-foot-info">
+                {% if business_address %}<p class="lp-addr">{{ business_address|linebreaksbr }}</p>{% endif %}
+                {% if business_phone %}<p class="lp-foot-phone"><a href="{{ call_href }}">{{ business_phone }}</a></p>{% endif %}
+            </div>
             <a class="lp-btn lp-btn--outline" href="{% url 'login' %}">
-                <span lang="hi">स्टाफ, मालिक और ऑपरेटर लॉगिन</span>
-                <span class="lp-btn-en" lang="en">Staff, owner and operator sign in</span>
+                <span>
+                    <span lang="hi">स्टाफ, मालिक और ऑपरेटर लॉगिन</span>
+                    <span class="lp-btn-en" lang="en">Staff, owner and operator sign in</span>
+                </span>
             </a>
-    </div>
-</footer>
+        </div>
+    </footer>
 </main>
 </body>
 </html>

@@ -14,12 +14,22 @@ UNIT_LABELS = {
 }
 
 
+def rate_icon(name):
+    name = name.lower()
+    for key, icon in (("tractor", "tractor"), ("seed", "seed"), ("drill", "seed"),
+                      ("combine", "combine"), ("reaper", "combine"), ("spray", "tool")):
+        if key in name:
+            return icon
+    return "tool"
+
+
 def farmer_landing(request):
     phone = settings.BUSINESS_PHONE
     bot = settings.TELEGRAM_BOT_USERNAME
     rates = [
         {
             "name": machine_type.name,
+            "icon": rate_icon(machine_type.name),
             "rate": machine_type.rate,
             "unit_hi": UNIT_LABELS[machine_type.billing_unit][0],
             "unit_en": UNIT_LABELS[machine_type.billing_unit][1],
