@@ -118,6 +118,7 @@ def group_assign(request, pk):
                 group, machine=data["machine"], operator=data["operator"],
                 start=data["start"], travel_minutes=data["travel_minutes"],
                 rain_override_by=request.user.get_username() if data.get("rain_override") else None,
+                companion_machine=data.get("companion_machine"),
             )
         except ValidationError as error:
             form.add_error(None, error)

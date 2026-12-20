@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import District, FarmField, Farmer, Machine, MachineType, Operator, Village
+from .models import District, FarmField, Farmer, Machine, MachineType, Operator, OperatorUnavailability, Village
 
 
 @admin.register(District)
@@ -51,9 +51,15 @@ class MachineAdmin(admin.ModelAdmin):
         return None
 
 
+class OperatorUnavailabilityInline(admin.TabularInline):
+    model = OperatorUnavailability
+    extra = 0
+
+
 @admin.register(Operator)
 class OperatorAdmin(admin.ModelAdmin):
     list_display = ("name", "phone", "hourly_pay", "is_active")
     list_filter = ("is_active", "can_operate")
     search_fields = ("name", "phone", "user__username")
     filter_horizontal = ("can_operate",)
+    inlines = [OperatorUnavailabilityInline]

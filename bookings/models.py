@@ -5,7 +5,7 @@ from django.contrib.postgres.constraints import ExclusionConstraint
 from django.contrib.postgres.fields import DateTimeRangeField, RangeOperators
 from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
-from django.db import models
+from django.db import models, transaction
 from django.db.models import F, Func, Q
 from django.utils import timezone
 
@@ -146,6 +146,9 @@ class Booking(models.Model):
 class Assignment(models.Model):
     booking = models.ForeignKey(Booking, on_delete=models.PROTECT, related_name="assignments")
     machine = models.ForeignKey("core.Machine", on_delete=models.PROTECT)
+    companion_machine = models.ForeignKey(
+        "core.Machine", on_delete=models.PROTECT, null=True, blank=True, related_name="companion_assignments",
+    )
     operator = models.ForeignKey("core.Operator", on_delete=models.PROTECT)
     slot = DateTimeRangeField()
     travel_minutes = models.PositiveIntegerField(default=0, validators=[MinValueValidator(0)])
@@ -182,8 +185,70 @@ class Assignment(models.Model):
             ),
         ]
 
+    @property
+    def reserved_machines(self):
+        return [m for m in (self.machine, self.companion_machine) if m is not None]
+
+    def sync_reservations(self):
+        machine_ids = [self.machine_id]
+        if self.companion_machine_id and self.companion_machine_id != self.machine_id:
+            machine_ids.append(self.companion_machine_id)
+        self.reservations.exclude(machine_id__in=machine_ids).delete()
+        for machine_id in machine_ids:
+            MachineReservation.objects.update_or_create(
+                assignment=self,
+                machine_id=machine_id,
+                defaults={
+                    "slot": self.slot,
+                    "travel_minutes": self.travel_minutes,
+                    "is_active": self.is_active,
+                },
+            )
+
+    def save(self, *args, **kwargs):
+        with transaction.atomic():
+            super().save(*args, **kwargs)
+            self.sync_reservations()
+
     def __str__(self):
         return f"Assignment {self.pk or '(new)'}"
+
+
+class MachineReservation(models.Model):
+    """Per-machine reservation row for an Assignment, enforcing overlap checks across primary and companion machines."""
+
+    assignment = models.ForeignKey(Assignment, on_delete=models.CASCADE, related_name="reservations")
+    machine = models.ForeignKey("core.Machine", on_delete=models.PROTECT, related_name="reservations")
+    slot = DateTimeRangeField()
+    travel_minutes = models.PositiveIntegerField(default=0, validators=[MinValueValidator(0)])
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["assignment", "machine"], name="unique_reservation_per_assignment_machine",
+            ),
+            ExclusionConstraint(
+                name="no_machine_reservation_overlap",
+                expressions=[
+                    ("machine", RangeOperators.EQUAL),
+                    (
+                        Func(F("slot"), F("travel_minutes"), function="ks_machine_occupancy", output_field=DateTimeRangeField()),
+                        RangeOperators.OVERLAPS,
+                    ),
+                ],
+                condition=models.Q(is_active=True),
+                index_type="gist",
+            ),
+        ]
+
+
+def deactivate_assignments(queryset):
+    """Deactivate assignments and their machine reservations together."""
+    ids = list(queryset.values_list("pk", flat=True))
+    if ids:
+        Assignment.objects.filter(pk__in=ids).update(is_active=False)
+        MachineReservation.objects.filter(assignment_id__in=ids, is_active=True).update(is_active=False)
 
 
 class RainfallReading(models.Model):

@@ -10,7 +10,7 @@ from django.db import transaction
 from django.db.models import Q
 
 from .forms import clean_indian_phone
-from .models import District, Machine, MachineType, Mechanic, Operator, TelegramBookingLimits, Village
+from .models import District, Machine, MachineType, Mechanic, Operator, OperatorUnavailability, TelegramBookingLimits, Village
 
 STAFF_ROLE_NAMES = ("Owner", "Admin", "Operator", "Mechanic")
 STAFF_ROLE_CHOICES = [(name, name) for name in STAFF_ROLE_NAMES]
@@ -19,11 +19,12 @@ STAFF_ROLE_CHOICES = [(name, name) for name in STAFF_ROLE_NAMES]
 class MachineTypeForm(forms.ModelForm):
     class Meta:
         model = MachineType
-        fields = ["name", "code", "billing_unit", "rate", "needs_rain_to_open", "service_interval_hours", "expected_litres_per_hour", "follow_up_type", "voice_aliases"]
+        fields = ["name", "code", "billing_unit", "rate", "needs_rain_to_open", "service_interval_hours", "expected_litres_per_hour", "requires_machine_type", "follow_up_type", "voice_aliases"]
         widgets = {"voice_aliases": forms.Textarea(attrs={"rows": 3})}
         labels = {
             "service_interval_hours": "Service interval (hours)",
             "expected_litres_per_hour": "Diesel norm (litres per engine hour)",
+            "requires_machine_type": "Requires companion machine",
             "follow_up_type": "Offer afterwards",
         }
         help_texts = {
@@ -32,11 +33,14 @@ class MachineTypeForm(forms.ModelForm):
             "needs_rain_to_open": "Sowing machines wait for 100 mm of rain.",
             "service_interval_hours": "Engine hours between scheduled services.",
             "expected_litres_per_hour": "Litres a machine of this type should burn per engine hour. Fills well above this for the work done are flagged. Leave blank to skip the check.",
+            "requires_machine_type": "Companion machine type (for example a tractor) that must be reserved alongside this equipment. Leave blank for standalone machines.",
             "follow_up_type": "Offered to the farmer in Telegram after a job of this type completes, for example a straw reaper after a combine. Leave blank for none.",
         }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        if self.instance.pk:
+            self.fields["requires_machine_type"].queryset = MachineType.objects.exclude(pk=self.instance.pk)
         if self.instance.pk:
             self.fields["follow_up_type"].queryset = MachineType.objects.exclude(pk=self.instance.pk)
 
@@ -263,6 +267,16 @@ class OperatorForm(forms.ModelForm):
                 elif (self.cleaned_data.get("username") or "").strip():
                     self.instance.user = self._create_login()
             return super().save(commit=commit)
+
+
+class OperatorUnavailabilityForm(forms.ModelForm):
+    class Meta:
+        model = OperatorUnavailability
+        fields = ["start_date", "end_date", "reason"]
+        widgets = {
+            "start_date": forms.DateInput(attrs={"type": "date"}),
+            "end_date": forms.DateInput(attrs={"type": "date"}),
+        }
 
 
 class StaffFilters(forms.Form):

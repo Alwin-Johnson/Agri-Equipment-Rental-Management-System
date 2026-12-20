@@ -307,6 +307,9 @@ def seed_fleet():
     ]
     # After a combine harvest the farmer is offered a straw reaper (instead of burning the stubble).
     MachineType.objects.filter(pk=kinds[2].pk).update(follow_up_type=kinds[3])
+    # Seed drills are separate implements and need a tractor for the same slot.
+    MachineType.objects.filter(pk=kinds[1].pk).update(requires_machine_type=kinds[0])
+    kinds[1].requires_machine_type = kinds[0]
     machines = [
         Machine.objects.create(
             name=name, machine_type=kinds[kind], engine_hours=hours, last_service_engine_hours=last,
@@ -372,7 +375,9 @@ def seed_bookings(today, farmers, group, machines, operators):
         start = datetime.combine(day, time(9 if index < 20 else 14), tzinfo=timezone.get_default_timezone())
         end = start + timedelta(hours=2)
         assignment = Assignment.objects.create(
-            booking=booking, machine=machine, operator=operators[kind], slot=(start, end), travel_minutes=15 + 5 * kind,
+            booking=booking, machine=machine,
+            companion_machine=machines[8] if kind == 1 else None,
+            operator=operators[kind], slot=(start, end), travel_minutes=15 + 5 * kind,
         )
         if status == Booking.Status.COMPLETED:
             reading = Decimal(machine.engine_hours - 45 + index * 2)

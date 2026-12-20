@@ -1,9 +1,13 @@
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
+from types import SimpleNamespace
 
+from django.db.backends.postgresql.psycopg_any import DateTimeTZRange
 from django.utils import timezone
 
 from core.machine_status import machine_row
+from core.models import OperatorUnavailability
+from .models import Assignment
 
 
 OPEN_HOUR = 6
@@ -115,17 +119,20 @@ def range_label(start, end):
     return f"{first} to {last}"
 
 
-def clash_suggestions(machine, operator, start, end, travel_minutes, machines, operators, assignments):
+def clash_suggestions(machine, operator, start, end, travel_minutes, machines, operators, assignments, unavailabilities=()):
     start = timezone.localtime(start, timezone.get_default_timezone())
     end = timezone.localtime(end, timezone.get_default_timezone())
     duration = end - start
     travel = timedelta(minutes=travel_minutes)
+    unavailability_rows = [unavailability_slot(u) for u in unavailabilities]
 
     def for_machine(resource):
         return [row for row in assignments if row.machine_id == resource.pk]
 
     def for_operator(resource):
-        return [row for row in assignments if row.operator_id == resource.pk]
+        return [row for row in assignments if row.operator_id == resource.pk] + [
+            row for row in unavailability_rows if row.operator_id == resource.pk
+        ]
 
     def free(rows):
         return bool(free_gaps((start - travel, end), rows) == [(start - travel, end)])
@@ -158,3 +165,74 @@ def clash_suggestions(machine, operator, start, end, travel_minutes, machines, o
                 suggestions.append(Alternative(machine, other, start, end, f"{other} is free then. Use {other}."))
                 break
     return suggestions
+
+
+@dataclass(frozen=True)
+class OperatorClash:
+    assignment: object = None
+    unavailability: object = None
+
+
+def unavailability_window(unavailability):
+    """Half-open local datetime range [start, end) covered by an OperatorUnavailability."""
+    return (
+        day_window(unavailability.start_date, working=False)[0],
+        day_window(unavailability.end_date, working=False)[1],
+    )
+
+
+def unavailability_slot(unavailability):
+    """Adapter with ``.slot`` and ``.travel_minutes`` so ``free_gaps`` can treat leave like an assignment."""
+    start, end = unavailability_window(unavailability)
+    return SimpleNamespace(
+        operator_id=unavailability.operator_id,
+        slot=DateTimeTZRange(start, end),
+        travel_minutes=0,
+    )
+
+
+def _local_date_bounds(start, end):
+    tz = timezone.get_default_timezone()
+    first = timezone.localtime(start, tz).date()
+    last = timezone.localtime(end - timedelta(microseconds=1), tz).date() if end > start else first
+    return first, last
+
+
+def operator_unavailabilities_in_window(operators, start, end):
+    first, last = _local_date_bounds(start, end)
+    return OperatorUnavailability.objects.filter(
+        operator__in=operators,
+        start_date__lte=last,
+        end_date__gte=first,
+    )
+
+
+def operator_busy_clash(operator, start, end, *, select_booking=False):
+    """Return an ``OperatorClash`` if ``operator`` has an overlapping assignment or leave, else ``None``."""
+    qs = Assignment.objects.filter(is_active=True, operator=operator, slot__overlap=DateTimeTZRange(start, end))
+    if select_booking:
+        qs = qs.select_related("booking__farmer")
+    if clash := qs.first():
+        return OperatorClash(assignment=clash)
+    if leave := operator_unavailabilities_in_window([operator], start, end).first():
+        return OperatorClash(unavailability=leave)
+    return None
+
+
+def busy_operator_ids(operators, start, end):
+    """IDs of ``operators`` that have an active assignment or leave overlapping ``[start, end)``."""
+    busy = set(
+        Assignment.objects.filter(is_active=True, operator__in=operators, slot__overlap=DateTimeTZRange(start, end))
+        .values_list("operator_id", flat=True)
+    )
+    busy.update(operator_unavailabilities_in_window(operators, start, end).values_list("operator_id", flat=True))
+    return busy
+
+
+def unavailability_message(operator, unavailability):
+    if unavailability.start_date == unavailability.end_date:
+        when = f"on {day_label(unavailability.start_date)}"
+    else:
+        when = f"from {day_label(unavailability.start_date)} to {day_label(unavailability.end_date)}"
+    reason = f" ({unavailability.reason})" if unavailability.reason else ""
+    return f"{operator} is unavailable {when}{reason}"

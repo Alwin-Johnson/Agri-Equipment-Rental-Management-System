@@ -7,7 +7,7 @@ from django.urls import reverse
 from django.views.decorators.http import require_POST, require_http_methods, require_safe
 
 from config.page_views import list_page
-from core.models import District, Machine, MachineType, Mechanic, Operator, TelegramBookingLimits, Village
+from core.models import District, Machine, MachineType, Mechanic, Operator, OperatorUnavailability, TelegramBookingLimits, Village
 from core.roles import owner_required
 from core.settings_forms import (
     PORTAL_FIELD_NAMES,
@@ -17,6 +17,7 @@ from core.settings_forms import (
     MechanicForm,
     OperatorFilters,
     OperatorForm,
+    OperatorUnavailabilityForm,
     StaffCreateForm,
     StaffEditForm,
     StaffFilters,
@@ -240,7 +241,7 @@ def mechanic_edit(request, pk=None):
     })
 
 
-def _render_operator_edit(request, operator, form, reset_form=None):
+def _render_operator_edit(request, operator, form, reset_form=None, leave_form=None):
     linked_user = operator.user if operator.pk and operator.user_id else None
     return render(request, "core/settings/operator_edit.html", {
         "form": form,
@@ -249,6 +250,8 @@ def _render_operator_edit(request, operator, form, reset_form=None):
         "linked_is_operator": bool(linked_user) and is_operator_login(linked_user),
         "reset_form": (reset_form or StaffSetPasswordForm(linked_user)) if linked_user else None,
         "reset_url": reverse("settings:operator-login-password", args=[operator.pk]) if operator.pk else "",
+        "unavailabilities": operator.unavailabilities.all() if operator.pk else (),
+        "leave_form": leave_form or OperatorUnavailabilityForm(),
         "portal_field_names": PORTAL_FIELD_NAMES,
         "heading": "Edit operator" if operator.pk else "Add operator",
         "save_label": "Save operator",
@@ -288,6 +291,30 @@ def operator_edit(request, pk=None):
 def _operator_login_or_none(operator):
     user = operator.user if operator.user_id else None
     return user if user and is_operator_login(user) else None
+
+
+@owner_required
+@require_POST
+def operator_leave_add(request, pk):
+    operator = get_object_or_404(Operator.objects.select_related("user"), pk=pk)
+    leave_form = OperatorUnavailabilityForm(request.POST, instance=OperatorUnavailability(operator=operator))
+    if leave_form.is_valid():
+        leave = leave_form.save(commit=False)
+        leave.operator = operator
+        leave.save()
+        messages.success(request, f"Leave added for {operator}.")
+        return redirect("settings:operator-edit", pk=operator.pk)
+    return _render_operator_edit(request, operator, OperatorForm(instance=operator), leave_form=leave_form)
+
+
+@owner_required
+@require_POST
+def operator_leave_delete(request, pk, leave_pk):
+    operator = get_object_or_404(Operator, pk=pk)
+    leave = get_object_or_404(OperatorUnavailability, pk=leave_pk, operator=operator)
+    leave.delete()
+    messages.success(request, f"Leave removed for {operator}.")
+    return redirect("settings:operator-edit", pk=operator.pk)
 
 
 @owner_required

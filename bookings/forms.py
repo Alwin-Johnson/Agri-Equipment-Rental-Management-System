@@ -176,6 +176,10 @@ class AddMemberForm(forms.Form):
 
 class AssignGroupForm(forms.Form):
     machine = forms.ModelChoiceField(queryset=Machine.objects.none(), help_text="Only ready machines of the group's machine type are listed.")
+    companion_machine = forms.ModelChoiceField(
+        queryset=Machine.objects.none(), required=False,
+        help_text="Required companion machine (for example a tractor) reserved alongside this equipment.",
+    )
     operator = forms.ModelChoiceField(queryset=Operator.objects.none(), help_text="Only active operators who can operate this type are listed.")
     start = forms.DateTimeField(label="Start date and time", widget=forms.DateTimeInput(format="%Y-%m-%dT%H:%M", attrs={"type": "datetime-local"}))
     travel_minutes = forms.IntegerField(label="Travel minutes", min_value=0, max_value=2**31 - 1, required=False, help_text=TRAVEL_HELP)
@@ -183,11 +187,24 @@ class AssignGroupForm(forms.Form):
 
     def __init__(self, *args, group, rain_waiting=False, **kwargs):
         super().__init__(*args, **kwargs)
+        required_type = group.machine_type.requires_machine_type if group.machine_type_id else None
         if group.machine_type_id:
             self.fields["machine"].queryset = ready_machines(group.machine_type)
             self.fields["operator"].queryset = Operator.objects.filter(is_active=True, can_operate=group.machine_type)
+        if required_type is not None:
+            self.fields["companion_machine"].queryset = ready_machines(required_type)
+            self.fields["companion_machine"].label = f"Required {required_type.name}"
+            self.fields["companion_machine"].required = True
+        else:
+            del self.fields["companion_machine"]
         if not rain_waiting:
             del self.fields["rain_override"]
+
+    def clean(self):
+        data = super().clean()
+        if data.get("machine") and data.get("companion_machine") == data.get("machine"):
+            self.add_error("companion_machine", "Choose a different companion machine.")
+        return data
 
     def clean_travel_minutes(self):
         """Blank means work it out from the villages (see ``assign_group``). A typed 0 stays 0."""
@@ -217,13 +234,14 @@ class AssignmentForm(forms.ModelForm):
     rain_override = forms.BooleanField(label=OVERRIDE_LABEL, required=False)
     travel_minutes = forms.IntegerField(label="Travel minutes", min_value=0, max_value=2**31 - 1, required=False, help_text=ASSIGN_TRAVEL_HELP)
 
-    field_order = ["start", "end", "machine", "operator", "travel_minutes"]
+    field_order = ["start", "end", "machine", "companion_machine", "operator", "travel_minutes"]
 
     class Meta:
         model = Assignment
-        fields = ["machine", "operator", "start", "end", "travel_minutes"]
+        fields = ["machine", "companion_machine", "operator", "start", "end", "travel_minutes"]
         help_texts = {
             "machine": "Pick the start time first to list only the machines free then, nearest first. Broken, in service, retired and overdue machines are never listed.",
+            "companion_machine": "Companion machine (for example a tractor) reserved alongside this equipment.",
             "operator": "Pick the start time first to list only the operators free then. Only active operators who can operate this type are listed.",
         }
 
@@ -235,6 +253,13 @@ class AssignmentForm(forms.ModelForm):
         self.travel_auto = False
         self.default_length = slot_length(booking)
         self.fields["machine"].queryset = ready_machines(booking.machine_type)
+        required_type = booking.machine_type.requires_machine_type
+        if required_type is not None:
+            self.fields["companion_machine"].queryset = ready_machines(required_type)
+            self.fields["companion_machine"].label = f"Required {required_type.name}"
+            self.fields["companion_machine"].required = True
+        else:
+            del self.fields["companion_machine"]
         self.fields["operator"].queryset = Operator.objects.filter(is_active=True, can_operate=booking.machine_type)
         self.fields["start"].help_text = "The machine and operator lists below show who is free for this slot."
         acres = booking.area_acres.normalize()
@@ -247,8 +272,9 @@ class AssignmentForm(forms.ModelForm):
             "hx-include": "#id_start, #id_end, #id_machine, #id_operator", "hx-swap": "none",
             "hx-sync": "closest form:replace",
         }
+        oob = "#id_machine_field, #id_companion_machine_field, #id_operator_field" if required_type else "#id_machine_field, #id_operator_field"
         for name in ("start", "end"):
-            self.fields[name].widget.attrs.update(reload, **{"hx-select-oob": "#id_machine_field, #id_operator_field"})
+            self.fields[name].widget.attrs.update(reload, **{"hx-select-oob": oob})
         self.fields["machine"].widget.attrs.update(reload, **{"hx-select-oob": "#id_operator_field"})
         if not rain_waiting:
             del self.fields["rain_override"]
@@ -264,17 +290,29 @@ class AssignmentForm(forms.ModelForm):
         if not end or end <= start:
             end = start + self.default_length
         selected = str(values.get("machine") or "")
-        machines, operators = assign_options(
+        companion_qs = self.fields["companion_machine"].queryset if "companion_machine" in self.fields else None
+        result = assign_options(
             self.booking, start, end,
             self.fields["machine"].queryset, self.fields["operator"].queryset,
             int(selected) if selected.isascii() and selected.isdigit() else None,
+            companion_machines=companion_qs,
         )
+        if companion_qs is not None:
+            machines, operators, companions = result
+        else:
+            machines, operators = result
+            companions = None
         lists = {
             "machine": (machines, "Pick a machine", "No machine is free for this slot",
                         "Ready machines free for this slot with their travel time, nearest first."),
             "operator": (operators, "Pick an operator", "No operator is free for this slot",
                          "Operators free for this slot: whoever is already on the machine first, then the nearest."),
         }
+        if companions is not None:
+            lists["companion_machine"] = (
+                companions, "Pick a companion machine", "No companion machine is free for this slot",
+                "Ready companion machines free for this slot, nearest first.",
+            )
         for name, (options, pick, none_free, help_text) in lists.items():
             field = self.fields[name]
             field.choices = [("", pick if options else none_free), *((option.item.pk, option.label) for option in options)]
@@ -292,6 +330,8 @@ class AssignmentForm(forms.ModelForm):
                 self.add_error("end", "Choose an end time after the start time.")
             else:
                 self.instance.slot = DateTimeTZRange(data["start"], data["end"])
+        if data.get("machine") and data.get("companion_machine") == data.get("machine"):
+            self.add_error("companion_machine", "Choose a different companion machine.")
         if data.get("travel_minutes") is None:
             data["travel_minutes"] = 0
             if data.get("machine") and data.get("start"):

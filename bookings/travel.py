@@ -16,7 +16,7 @@ from django.db.backends.postgresql.psycopg_any import DateTimeTZRange
 from django.db.models import Max
 from django.utils import timezone
 
-from .models import Assignment, VillageTravel
+from .models import Assignment, MachineReservation, VillageTravel
 from .scheduling import day_label, day_window, time_label
 
 
@@ -220,14 +220,14 @@ def machine_busy_clash(machine, start, end, travel_minutes, exclude_booking=None
     on this machine (one aggregate query), and the exact test runs in Python.
     """
     new_start = start - timedelta(minutes=travel_minutes)
-    widest = Assignment.objects.filter(machine=machine, is_active=True).aggregate(widest=Max("travel_minutes"))["widest"] or 0
+    widest = MachineReservation.objects.filter(machine=machine, is_active=True).aggregate(widest=Max("travel_minutes"))["widest"] or 0
     margin = timedelta(minutes=widest)
-    rows = Assignment.objects.filter(
+    rows = MachineReservation.objects.filter(
         machine=machine, is_active=True, slot__overlap=DateTimeTZRange(new_start - margin, end + margin),
     )
     if exclude_booking is not None:
-        rows = rows.exclude(booking=exclude_booking)
-    for row in rows.select_related("booking__farmer").order_by("slot", "pk"):
+        rows = rows.exclude(assignment__booking=exclude_booking)
+    for row in rows.select_related("assignment__booking__farmer").order_by("slot", "pk"):
         if row.slot.isempty or not overlaps(new_start, end, *occupancy(row)):
             continue
         lower, upper = row.slot.lower or LOW, row.slot.upper or HIGH
@@ -237,7 +237,7 @@ def machine_busy_clash(machine, start, end, travel_minutes, exclude_booking=None
             kind = "new_travel"
         else:
             kind = "existing_travel"
-        return Clash(row, kind)
+        return Clash(row.assignment, kind)
     return None
 
 
